@@ -31,7 +31,6 @@ const SelectField: React.FC<SelectFieldType> = (props) => {
     ...fieldParams,
     ...eventHandlers.htmlHandlers,
     value: fieldValue as string | number,
-    hasError: !!fieldErrors,
     className: processedProps.className, // Pass through any className
   };
 
@@ -56,7 +55,9 @@ const SelectField: React.FC<SelectFieldType> = (props) => {
   );
 
   return hasDefaultStyling ? (
-    <Select {...commonSelectProps}>{OptionList}</Select>
+    <Select {...commonSelectProps} hasError={!!fieldErrors}>
+      {OptionList}
+    </Select>
   ) : (
     <select {...commonSelectProps} className={processedProps.className}>
       {OptionList}

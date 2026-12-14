@@ -43,12 +43,41 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
     [fieldProps.buttonType, props.onClick, formValues, props.fieldId]
   );
 
+  const { variant, size, icon, loading } = fieldProps;
+  const className = [
+    fieldParams.className,
+    variant && `form-button-${variant}`,
+    size && `form-button-${size}`,
+    loading && "form-button-loading",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   // Create button props without conflicting event handlers
   const buttonProps = {
     ...fieldParams,
+    className: className || undefined,
+    size: undefined, // the schema's size is a modifier, not the HTML attribute
     type: fieldProps.buttonType || "button",
+    disabled: fieldParams.disabled || loading || undefined,
+    "aria-busy": loading || undefined,
     // hasError: !!fieldErrors,
   };
+
+  const content = (
+    <>
+      {loading ? (
+        <span className="form-button-spinner" aria-hidden="true" />
+      ) : (
+        icon && (
+          <span className="form-button-icon" aria-hidden="true">
+            {icon}
+          </span>
+        )
+      )}
+      {props.text as string}
+    </>
+  );
 
   // Handle click separately to avoid type conflicts
   const handleButtonClick = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -56,11 +85,11 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
   };
   return !fieldProps.disableDefaultStyling ? (
     <Button {...buttonProps} onClick={handleButtonClick}>
-      {props.text as string}
+      {content}
     </Button>
   ) : (
     <button {...buttonProps} onClick={handleButtonClick}>
-      {props.text as string}
+      {content}
     </button>
   );
   // return !fieldProps.disableDefaultStyling ? (

@@ -1,5 +1,6 @@
 import { FieldWrapper } from "@/components/FieldWrapper";
 import { useForm } from "@/hooks";
+import { findFieldById } from "@/utils";
 import {
   dynamicOptionsType,
   GridViewFieldType,
@@ -36,9 +37,8 @@ const GridViewField: React.FC<GridViewFieldType> = ({
   const [items, setItems] = useState<GridItem[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const field = formSchema.fields.find(
-    (f) => f.fieldId === fieldId
-  ) as DynamicField;
+  // Recursive: a gridview can sit inside a group or container.
+  const field = findFieldById(fieldId, formSchema.fields) as DynamicField;
   const pagination = field?.dynamicOptions?.pagination;
   const limit = pagination?.limit || 10;
 
@@ -61,6 +61,16 @@ const GridViewField: React.FC<GridViewFieldType> = ({
     setValue(fieldId, item.value);
   };
 
+  const handleItemKeyDown = (
+    e: React.KeyboardEvent<HTMLDivElement>,
+    item: GridItem
+  ) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleSelect(item);
+    }
+  };
+
   const handleNext = () => setPage((p) => p + 1);
   const handlePrev = () => setPage((p) => Math.max(p - 1, 1));
 
@@ -72,7 +82,13 @@ const GridViewField: React.FC<GridViewFieldType> = ({
       className={containerClassName}
       styles={containerStyles}
     >
-      <div className={`grid-view-container ${className}`} style={styles}>
+      <div
+        className={`grid-view-container ${className}`}
+        style={styles}
+        role="radiogroup"
+        aria-label={label as string}
+        aria-busy={loading || undefined}
+      >
         {loading ? (
           <div className="grid-view-loading">Loading...</div>
         ) : (
@@ -83,7 +99,11 @@ const GridViewField: React.FC<GridViewFieldType> = ({
                 values[fieldId] === item.value ? "selected" : ""
               }`}
               style={itemsStyles}
+              role="radio"
+              aria-checked={values[fieldId] === item.value}
+              tabIndex={0}
               onClick={() => handleSelect(item)}
+              onKeyDown={(e) => handleItemKeyDown(e, item)}
             >
               {item.image && (
                 <img
@@ -103,6 +123,7 @@ const GridViewField: React.FC<GridViewFieldType> = ({
 
       <div className="grid-view-pagination">
         <button
+          type="button"
           className="grid-view-button"
           onClick={handlePrev}
           disabled={page <= 1 || loading}
@@ -111,6 +132,7 @@ const GridViewField: React.FC<GridViewFieldType> = ({
         </button>
         <span className="text-sm">Page {page}</span>
         <button
+          type="button"
           className="grid-view-button"
           onClick={handleNext}
           disabled={Boolean(

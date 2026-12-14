@@ -49,7 +49,12 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
           value={optionValue}
           checked={fieldValue === optionValue}
         />
-        <RadioLabelText>{optionLabel}</RadioLabelText>
+        <RadioLabelText
+          style={processedProps.innerItemsStyles}
+          className={processedProps.innerItemsClassName}
+        >
+          {optionLabel}
+        </RadioLabelText>
       </RadioLabel>
     ) : (
       <label
