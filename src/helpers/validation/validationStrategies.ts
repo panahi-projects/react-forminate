@@ -149,12 +149,26 @@ class UrlValidationStrategy extends BaseValidationStrategy {
     ip: /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/,
     ipPort:
       /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?):(\d{1,5})$/,
-    absolute: /^(https?:\/\/)?([\da-z.-]+)\.([a-z.]{2,6})([\/\w .-]*)*\/?$/,
-    relative: /^([\/\w.-]+)+(\/)?(\?[\w.%-=&]*)?(#[\w-]*)?$/,
+    // Scheme + host (localhost, IPv4, [IPv6], a dotted name with a TLD, or a
+    // single-label name such as a LAN/docker service that isn't all digits),
+    // then optional port and path/query/fragment.
+    absolute:
+      /^https?:\/\/(?:[^\s/?#@]+@)?(?:localhost|\[[\da-f:.]+\]|(?:\d{1,3}\.){3}\d{1,3}|(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z\d-]+)|(?!\d+(?![\p{L}\p{N}-]))[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)(?::\d{1,5})?(?:[/?#]\S*)?$/iu,
+    relative: /^[\/\w.-]+(\/)?(\?[\w.%-=&]*)?(#[\w-]*)?$/,
     protocolRelative: /^\/\/[\w.-]+\.[a-z]{2,}(\/.*)?$/,
-    localhost: /^(https?:\/\/)?localhost(:\d+)?([\/\w.-]*)*\/?$/,
-    ipUrl: /^(https?:\/\/)?(\d{1,3}\.){3}\d{1,3}(:\d+)?([\/\w.-]*)*\/?$/,
+    localhost: /^(https?:\/\/)?localhost(:\d+)?[\/\w.-]*\/?$/,
+    ipUrl: /^(https?:\/\/)?(\d{1,3}\.){3}\d{1,3}(:\d+)?[\/\w.-]*\/?$/,
   };
+
+  private isAbsoluteUrl(value: string): boolean {
+    if (!this.patterns.absolute.test(value)) return false;
+    try {
+      new URL(value); // rejects out-of-range IPv4 octets and ports
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (this.isEmpty(value)) return this.createResponse(true);
@@ -194,10 +208,7 @@ class UrlValidationStrategy extends BaseValidationStrategy {
     }
 
     // Handle URL validation
-    const isAbsolute =
-      this.patterns.absolute.test(trimmedValue) ||
-      this.patterns.protocolRelative.test(trimmedValue) ||
-      this.patterns.ipUrl.test(trimmedValue);
+    const isAbsolute = this.isAbsoluteUrl(trimmedValue);
     const isRelative = this.patterns.relative.test(trimmedValue);
     const isHttps = trimmedValue.startsWith("https://");
     const hasProtocol = /^https?:\/\//i.test(trimmedValue);
@@ -226,6 +237,7 @@ class UrlValidationStrategy extends BaseValidationStrategy {
     const isValid =
       isAbsolute ||
       isRelative ||
+      this.patterns.protocolRelative.test(trimmedValue) ||
       this.patterns.localhost.test(trimmedValue) ||
       this.patterns.ipUrl.test(trimmedValue);
 
@@ -394,10 +406,115 @@ class CustomValidationStrategy extends BaseValidationStrategy {
 }
 
 class RequiredValidationStrategy extends BaseValidationStrategy {
-  validate(value: any): ValidationResponseType {
+  validate(value: any, rule: ValidationRule): ValidationResponseType {
     const isValid =
       !this.isEmpty(value) && (!this.isArray(value) || value.length > 0);
-    return this.createResponse(isValid, "This field is required.");
+    return this.createResponse(
+      isValid,
+      rule?.message || "This field is required."
+    );
+  }
+}
+
+type FileInfo = { name?: string; type?: string; size?: number };
+
+class FileValidationStrategy extends BaseValidationStrategy {
+  private toList(value: any): any[] {
+    if (value === undefined || value === null || value === "") return [];
+    if (this.isArray(value)) return value;
+    if (typeof FileList !== "undefined" && value instanceof FileList)
+      return Array.from(value);
+    // An empty plain object is the file field's "nothing selected" fallback.
+    if (
+      typeof value === "object" &&
+      !(value instanceof Blob) &&
+      !(value instanceof ArrayBuffer) &&
+      Object.keys(value).length === 0
+    )
+      return [];
+    return [value];
+  }
+
+  private getInfo(item: any): FileInfo {
+    if (typeof Blob !== "undefined" && item instanceof Blob)
+      return {
+        name: (item as File).name,
+        type: item.type,
+        size: item.size,
+      };
+    if (item instanceof ArrayBuffer) return { size: item.byteLength };
+    if (typeof item === "string") {
+      const dataUrl = /^data:([^;,]*)(;[^,]*)?,(.*)$/s.exec(item);
+      if (!dataUrl) return {};
+      const [, type, params = "", payload] = dataUrl;
+      const isBase64 = /;base64/i.test(params);
+      const padding = isBase64 ? (payload.match(/=+$/)?.[0].length ?? 0) : 0;
+      return {
+        type,
+        size: isBase64
+          ? Math.floor((payload.length * 3) / 4) - padding
+          : decodeURIComponent(payload).length,
+      };
+    }
+    if (item && typeof item === "object")
+      return { name: item.name, type: item.type, size: item.size };
+    return {};
+  }
+
+  private matchesType(info: FileInfo, accepted: string): boolean {
+    const pattern = accepted.trim().toLowerCase();
+    if (!pattern) return false;
+    if (pattern.startsWith("."))
+      return !!info.name && info.name.toLowerCase().endsWith(pattern);
+    const type = (info.type || "").toLowerCase();
+    if (pattern.endsWith("/*")) return type.startsWith(pattern.slice(0, -1));
+    return type === pattern;
+  }
+
+  validate(value: any, rule: ValidationRule): ValidationResponseType {
+    const files = this.toList(value);
+    // Emptiness is the required rule's job.
+    if (!files.length) return this.createResponse(true);
+
+    if (rule.minFiles !== undefined && files.length < rule.minFiles) {
+      return this.createResponse(
+        false,
+        rule.message ||
+          `Select at least ${rule.minFiles} file${rule.minFiles === 1 ? "" : "s"}.`
+      );
+    }
+
+    for (const file of files) {
+      const info = this.getInfo(file);
+      const label = info.name ? `"${info.name}"` : "A file";
+
+      if (
+        rule.maxSizeMB !== undefined &&
+        info.size !== undefined &&
+        info.size > rule.maxSizeMB * 1024 * 1024
+      ) {
+        return this.createResponse(
+          false,
+          rule.message ||
+            `${label} is larger than the ${rule.maxSizeMB} MB limit.`
+        );
+      }
+
+      const hasTypeInfo = info.type !== undefined || info.name !== undefined;
+      if (
+        rule.fileTypes?.length &&
+        hasTypeInfo &&
+        !rule.fileTypes.some((accepted) => this.matchesType(info, accepted))
+      ) {
+        return this.createResponse(
+          false,
+          rule.message ||
+            `${label} is not an allowed file type (${rule.fileTypes.join(", ")}).`
+        );
+      }
+    }
+
+    return this.createResponse(true);
   }
 }
 
@@ -422,6 +539,7 @@ export class ValidationEngine {
     this.registerStrategy("array", new ArrayValidationStrategy());
     this.registerStrategy("custom", new CustomValidationStrategy());
     this.registerStrategy("required", new RequiredValidationStrategy());
+    this.registerStrategy("file", new FileValidationStrategy());
   }
 
   private determineRuleType(rule: ValidationRule): string {
@@ -443,6 +561,9 @@ export class ValidationEngine {
       url: "url",
       password: "password",
       required: "required",
+      maxSizeMB: "file",
+      minFiles: "file",
+      fileTypes: "file",
     };
 
     for (const [key, strategy] of Object.entries(typeMappings)) {

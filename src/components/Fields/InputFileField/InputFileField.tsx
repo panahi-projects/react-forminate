@@ -1,4 +1,4 @@
-import { useField } from "@/hooks";
+import { useField, useFormActions } from "@/hooks";
 import {
   FileMetadata,
   FileStorageFormatType,
@@ -53,6 +53,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
     isTouched,
     setValue,
   } = useField(props);
+  const { setTouched, setBlurred } = useFormActions();
 
   const storageFormat: FileStorageFormatType = props.storageFormat || "file";
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
@@ -118,10 +119,22 @@ const InputFileField: React.FC<InputFileType> = (props) => {
             ? processedFiles[0]
             : processedFiles;
 
+      // Picking files completes the interaction, so validate right away
+      // instead of waiting for a blur (maxSizeMB, minFiles, fileTypes).
+      setTouched(props.fieldId, true);
+      setBlurred(props.fieldId, true);
       setValue(props.fieldId, newValue);
       customHandlers?.onUpload?.(processedFiles as File[], props.fieldId);
     },
-    [processFile, storageFormat, setValue, props.fieldId, customHandlers]
+    [
+      processFile,
+      storageFormat,
+      setValue,
+      setTouched,
+      setBlurred,
+      props.fieldId,
+      customHandlers,
+    ]
   );
 
   const handleRemoveFile = useCallback(

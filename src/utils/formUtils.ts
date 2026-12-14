@@ -179,3 +179,26 @@ export const collectFieldDependencies = (
 
   return result;
 };
+
+/**
+ * Maps a field id to the ids of fields whose `equalTo: "{{fieldId}}"` rule
+ * compares against it.
+ */
+export const collectEqualToDependents = (
+  formFields: FormFieldType[],
+  map: Record<string, string[]> = {}
+): Record<string, string[]> => {
+  for (const field of formFields) {
+    if (Array.isArray(field.validation)) {
+      for (const rule of field.validation) {
+        if (typeof rule.equalTo === "string" && rule.equalTo.startsWith("{{")) {
+          const target = rule.equalTo.replace(/[{}]/g, "");
+          (map[target] ||= []).push(field.fieldId);
+        }
+      }
+    }
+    if (Array.isArray(field.fields))
+      collectEqualToDependents(field.fields, map);
+  }
+  return map;
+};

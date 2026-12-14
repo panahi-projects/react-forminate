@@ -14,6 +14,7 @@ import {
   SupportedTypes,
 } from "@/types";
 import {
+  collectEqualToDependents,
   collectFieldDependencies,
   extractFieldTypes,
   findFieldById,
@@ -82,8 +83,9 @@ export const FormProvider: React.FC<FormProviderType> = ({
       }
 
       try {
-        await fetchDynamicOptions(fieldId, currentValues);
+        const options = await fetchDynamicOptions(fieldId, currentValues);
         updateFieldCache(field, currentValues);
+        return options;
       } catch (error) {
         console.error(`Failed to fetch options for ${fieldId}`, error);
       }
@@ -93,6 +95,11 @@ export const FormProvider: React.FC<FormProviderType> = ({
 
   const dependencyMap = useMemo(
     () => collectFieldDependencies(formSchema.fields),
+    [formSchema.fields]
+  );
+
+  const equalToDependents = useMemo(
+    () => collectEqualToDependents(formSchema.fields),
     [formSchema.fields]
   );
 
@@ -133,14 +140,36 @@ export const FormProvider: React.FC<FormProviderType> = ({
           validateField(fieldId, value);
         }
 
+        // Re-check fields whose equalTo compares against this one, once the
+        // user has been through them (blurred) or they already show an error.
+        equalToDependents[fieldId]?.forEach((dependentId) => {
+          if (blurred[dependentId] || errors[dependentId] !== undefined) {
+            validateFieldOriginal(
+              dependentId,
+              values[dependentId],
+              formSchema,
+              values,
+              setErrors,
+              touched,
+              true
+            );
+          }
+        });
+
         // Only fetch for dependent fields
         if (dependencyMap[fieldId]) {
           dependencyMap[fieldId].forEach(async (dependentFieldId) => {
-            await stableFetchDynamicOptions(dependentFieldId, values);
+            const fetched = await stableFetchDynamicOptions(
+              dependentFieldId,
+              values
+            );
+            if (Array.isArray(fetched)) {
+              clearValueMissingFromOptions(dependentFieldId, fetched);
+            }
           });
         }
       },
-      [formSchema, values]
+      [formSchema, values, blurred, errors, touched]
     ),
     500
   );
@@ -152,6 +181,31 @@ export const FormProvider: React.FC<FormProviderType> = ({
     },
     [debouncedValidation]
   );
+
+  // After a dependency change re-fetched a field's options, drop a selection
+  // that is no longer among them (e.g. a city of the previous country).
+  const clearValueMissingFromOptions = (
+    fieldId: FieldIdType,
+    fetchedOptions: unknown[]
+  ) => {
+    const current = values[fieldId];
+    if (current === undefined || current === null || current === "") return;
+    const allowed = new Set(
+      fetchedOptions.map((option) =>
+        String(
+          option && typeof option === "object" && "value" in option
+            ? (option as { value: unknown }).value
+            : option
+        )
+      )
+    );
+    if (Array.isArray(current)) {
+      const kept = current.filter((item) => allowed.has(String(item)));
+      if (kept.length !== current.length) setValue(fieldId, kept);
+    } else if (!allowed.has(String(current))) {
+      setValue(fieldId, "");
+    }
+  };
 
   const validateField = useMemo(
     () => (fieldId: FieldIdType, value: SupportedTypes) => {

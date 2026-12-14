@@ -193,12 +193,15 @@ export const scrollToFirstError = (errors: Record<string, string>): void => {
       inline: "nearest",
     });
 
-    // Focus on the field for better UX
-    const focusableElement = fieldElement.querySelector(
-      'input, select, textarea, button, [tabindex]:not([tabindex="-1"])'
-    );
+    // Focus the field itself, or the first focusable control inside it.
+    // preventScroll keeps the smooth scroll above from being cut short.
+    const focusable =
+      'input, select, textarea, button, [tabindex]:not([tabindex="-1"])';
+    const focusableElement = fieldElement.matches(focusable)
+      ? fieldElement
+      : fieldElement.querySelector(focusable);
     if (focusableElement && focusableElement instanceof HTMLElement) {
-      focusableElement.focus();
+      focusableElement.focus({ preventScroll: true });
     }
   }
 };

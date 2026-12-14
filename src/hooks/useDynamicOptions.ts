@@ -94,6 +94,7 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
         ...prev,
         [fieldId]: transformed,
       }));
+      return transformed;
     } catch (err: any) {
       if (err.name === "AbortError") {
         console.log(`[Aborted] Fetch for ${fieldId} was cancelled.`);

@@ -1,4 +1,4 @@
-import { useDynamicField } from "@/hooks";
+import { useDynamicField, useFormMeta } from "@/hooks";
 import {
   CheckboxFieldType,
   FormFieldType,
@@ -47,6 +47,15 @@ const fieldComponents: Record<string, ComponentType<any>> = {
   button: lazy(() => import("../Fields/ButtonField")),
 };
 
+// Layout-only types: they have no default styling and spread unknown props
+// onto DOM elements, so they must not receive disableDefaultStyling.
+const STRUCTURAL_FIELD_TYPES: string[] = [
+  "group",
+  "container",
+  "spacer",
+  "content",
+];
+
 // Plugin extension mechanism
 export const registerField = (type: string, component: ComponentType<any>) => {
   fieldComponents[type] = component;
@@ -86,6 +95,21 @@ const LoadSignal: FC<{ onLoad: () => void }> = ({ onLoad }) => {
 const DynamicFormField: FC<ExtendedFormField> = React.memo(
   ({ showSkeletonLoading = true, skeleton, onLoadComplete, ...props }) => {
     const { processedProps, fieldErrors, isVisible } = useDynamicField(props);
+    const { formOptions } = useFormMeta();
+    // The form-level option is the default; a field's own value wins.
+    const formDisableDefaultStyling = formOptions?.disableDefaultStyling;
+    const fieldComponentProps = useMemo(
+      () =>
+        formDisableDefaultStyling !== undefined &&
+        processedProps.disableDefaultStyling === undefined &&
+        !STRUCTURAL_FIELD_TYPES.includes(processedProps.type)
+          ? {
+              ...processedProps,
+              disableDefaultStyling: formDisableDefaultStyling,
+            }
+          : processedProps,
+      [processedProps, formDisableDefaultStyling]
+    );
     const hasNotifiedLoaded = useRef(false);
     const FieldComponent = fieldComponents[props.type];
 
@@ -187,7 +211,7 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
           offsetStartChildren={processedProps.offsetStartChildren}
           offsetEndChildren={processedProps.offsetEndChildren}
         >
-          <FieldComponentWithRef {...processedProps} />
+          <FieldComponentWithRef {...fieldComponentProps} />
         </FieldWrapper>
         <LoadSignal onLoad={handleLoadComplete} />
       </Suspense>
@@ -202,6 +226,11 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
       prevProps.label === nextProps.label &&
       prevProps.required === nextProps.required &&
       prevProps.disabled === nextProps.disabled &&
+      // Nested fields arrive with computed content already resolved, and a
+      // nested group/container gets a new fields array when any of it changes.
+      (prevProps as { content?: unknown }).content ===
+        (nextProps as { content?: unknown }).content &&
+      prevProps.fields === nextProps.fields &&
       prevProps.showSkeletonLoading === nextProps.showSkeletonLoading &&
       prevProps.skeleton === nextProps.skeleton
     );

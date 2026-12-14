@@ -12,7 +12,25 @@ import { convertLegacyFieldToNew } from "@/utils";
 export class FieldProcessor {
   private static instance: FieldProcessor;
   private cache: Map<string, ProcessedFieldProps<any>> = new Map();
+  private nodeIds = new WeakMap<object, number>();
+  private nextNodeId = 0;
   private constructor() {}
+
+  // React nodes can't be serialized into the cache key, but a different node
+  // (e.g. content already resolved by a parent container) must still miss.
+  private nodeIdentity(value: unknown): unknown {
+    if (
+      value === null ||
+      (typeof value !== "object" && typeof value !== "function")
+    )
+      return value;
+    let id = this.nodeIds.get(value as object);
+    if (id === undefined) {
+      id = ++this.nextNodeId;
+      this.nodeIds.set(value as object, id);
+    }
+    return `#node${id}`;
+  }
 
   public static getInstance(): FieldProcessor {
     if (!FieldProcessor.instance) {
@@ -74,15 +92,7 @@ export class FieldProcessor {
     field: FormFieldType,
     values: Record<string, SupportedTypes>
   ): string {
-    // Create a simplified field object without React nodes
-    const fieldForCache = { ...field };
-
-    // Remove React node properties that can't be serialized
-    REACT_NODE_PROPS.forEach((prop) => {
-      if (prop in fieldForCache) {
-        delete (fieldForCache as any)[prop];
-      }
-    });
+    const fieldForCache = this.toCacheShape(field);
 
     const dependencyKeys = this.getFieldDependencies(field);
     const valueHash = dependencyKeys
@@ -90,6 +100,19 @@ export class FieldProcessor {
       .join("|");
 
     return `${field.fieldId}|${valueHash}|${JSON.stringify(fieldForCache)}`;
+  }
+
+  // A serializable copy: React node properties (which can't be serialized) are
+  // replaced by their identity, in nested fields too.
+  private toCacheShape(field: FormFieldType): Record<string, unknown> {
+    const shape: Record<string, unknown> = { ...field };
+    REACT_NODE_PROPS.forEach((prop) => {
+      if (prop in shape) shape[prop] = this.nodeIdentity(shape[prop]);
+    });
+    if (Array.isArray(field.fields)) {
+      shape.fields = field.fields.map((nested) => this.toCacheShape(nested));
+    }
+    return shape;
   }
 
   public getFieldDependencies(field: FormFieldType): string[] {
@@ -141,6 +164,14 @@ export class FieldProcessor {
         dependencies.add(field.fieldId);
       }
     }
+
+    // Nested fields are processed together with their parent (see
+    // processField), so the parent's cache entry must vary with their inputs.
+    field.fields?.forEach((nestedField) =>
+      this.getFieldDependencies(nestedField).forEach((dep) =>
+        dependencies.add(dep)
+      )
+    );
 
     return Array.from(dependencies);
   }

@@ -3,6 +3,7 @@ import {
   FieldIdType,
   FormDataCollectionType,
   FormFieldType,
+  InputFileType,
   SetErrorsFn,
   SupportedTypes,
   TFieldRequiredMessage,
@@ -58,10 +59,14 @@ const prepareValidationRules = (
   if (field.required) {
     rules.push({
       type: "required",
-      message:
-        (field.requiredMessage as TFieldRequiredMessage) ||
-        "This field is required",
+      message: (field.requiredMessage as TFieldRequiredMessage) || undefined,
     });
+  }
+
+  if (field.type === "file") {
+    const { maxSizeMB, minFiles, fileTypes } = field as InputFileType;
+    if (maxSizeMB !== undefined || minFiles !== undefined || fileTypes?.length)
+      rules.push({ type: "file", maxSizeMB, minFiles, fileTypes });
   }
 
   if (field.validation?.length) {

@@ -46,8 +46,14 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     formDataRef.current = formData;
 
     // Memoize form options to prevent unnecessary recalculations
-    const { submit, loading, skeleton, scrollOnErrorValidation, layout } =
-      formData.options || {};
+    const {
+      submit,
+      loading,
+      skeleton,
+      scrollOnErrorValidation,
+      layout,
+      disableDefaultStyling,
+    } = formData.options || {};
     const SubmitCustomComponent = submit?.component;
     const CustomLoadingComponent = loading?.component;
 
@@ -133,7 +139,12 @@ const FormContent: React.FC<FormContentProps> = React.memo(
             >
               <button
                 type="submit"
-                className="submit-button"
+                className={
+                  [!disableDefaultStyling && "submit-button", submit?.className]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                style={submit?.styles}
                 disabled={isLoading}
                 aria-disabled={isLoading}
               >
@@ -143,7 +154,13 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           )}
         </div>
       );
-    }, [submit, allFieldsLoaded, isLoading, SubmitCustomComponent]);
+    }, [
+      submit,
+      allFieldsLoaded,
+      isLoading,
+      SubmitCustomComponent,
+      disableDefaultStyling,
+    ]);
 
     // Memoize fields rendering to prevent unnecessary re-renders
     const renderedFields = useMemo(() => {
@@ -161,6 +178,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     return (
       <form
         onSubmit={handleSubmit}
+        noValidate
         role="form"
         aria-busy={isLoading || !allFieldsLoaded}
         aria-live="polite"
