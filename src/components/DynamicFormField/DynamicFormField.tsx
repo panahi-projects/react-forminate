@@ -70,6 +70,15 @@ const FieldComponentWithRef = forwardRef<any, any>((props, ref) => {
 
 FieldComponentWithRef.displayName = "FieldComponentWithRef";
 
+// Rendered inside Suspense next to the field, so its effect runs only once the
+// lazy field component has loaded and mounted, whatever the field renders.
+const LoadSignal: FC<{ onLoad: () => void }> = ({ onLoad }) => {
+  useEffect(() => {
+    onLoad();
+  }, [onLoad]);
+  return null;
+};
+
 /**
  * DynamicFormField component that renders form fields based on their type
  * with optimized rendering and lazy loading capabilities
@@ -178,8 +187,9 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
           offsetStartChildren={processedProps.offsetStartChildren}
           offsetEndChildren={processedProps.offsetEndChildren}
         >
-          <FieldComponentWithRef {...processedProps} ref={handleLoadComplete} />
+          <FieldComponentWithRef {...processedProps} />
         </FieldWrapper>
+        <LoadSignal onLoad={handleLoadComplete} />
       </Suspense>
     );
   },
