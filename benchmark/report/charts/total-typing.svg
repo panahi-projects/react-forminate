@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="viz" viewBox="0 0 560 204" width="560" height="204" role="img" aria-label="Typing: relative to the best variant"><style>
+.viz {
+  --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+}
+@media (prefers-color-scheme: dark) {
+  .viz {
+    --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  }
+}
+.viz text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink); }
+.viz .t-title { font-size: 14px; font-weight: 600; }
+.viz .t-sub, .viz .t-axis, .viz .t-legend, .viz .t-row { fill: var(--ink-2); font-size: 11px; }
+.viz .t-row { fill: var(--ink); font-size: 12px; }
+.viz .t-val { font-size: 11px; font-variant-numeric: tabular-nums; }
+.viz .t-axis { font-variant-numeric: tabular-nums; }
+.viz .t-panel { fill: var(--ink-2); font-size: 12px; font-weight: 600; }
+.viz .bg { fill: var(--surface); }
+.viz .grid { stroke: var(--grid); stroke-width: 1; }
+.viz .base { stroke: var(--axis); stroke-width: 1; }
+.viz .whisk { stroke: var(--ink-2); stroke-width: 1.5; }
+.viz .ref { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.viz .s1 { fill: var(--s1); } .viz .s2 { fill: var(--s2); } .viz .s3 { fill: var(--s3); } .viz .s4 { fill: var(--s4); }
+.viz .bar:hover { opacity: 0.8; }
+</style><rect class="bg" x="0" y="0" width="560" height="204" rx="8"/><text class="t-title" x="16" y="24">Typing: relative to the best variant</text><text class="t-sub" x="16" y="40">keystroke → next frame, CPU 1×; keystroke → next frame, CPU 4×</text><text class="t-sub" x="16" y="56">geometric mean over 18 form × condition cells · lower is better · 1.0 = best everywhere</text><line class="base" x1="263.20000000000005" y1="84" x2="263.20000000000005" y2="178"/><text class="t-axis" x="263.20000000000005" y="192" text-anchor="middle">0</text><line class="grid" x1="336.8" y1="84" x2="336.8" y2="178"/><text class="t-axis" x="336.8" y="192" text-anchor="middle">1</text><line class="grid" x1="410.4" y1="84" x2="410.4" y2="178"/><text class="t-axis" x="410.4" y="192" text-anchor="middle">2</text><line class="grid" x1="484" y1="84" x2="484" y2="178"/><text class="t-axis" x="484" y="192" text-anchor="middle">3</text><text class="t-row" x="255.20000000000005" y="100" text-anchor="end">react-forminate (this branch)</text><g class="bar"><title>react-forminate (this branch): 2.24× · W 9 · C 27 · L 18</title><path class="s1" d="M263.20000000000005,88h161.1741585334711a4,4 0 0 1 4,4v6a4,4 0 0 1 -4,4h-161.1741585334711z"/><rect x="263.20000000000005" y="86" width="165.1741585334711" height="18" fill="transparent"/><text class="t-val" x="433.37415853347113" y="100">2.24×</text></g><text class="t-row" x="255.20000000000005" y="124" text-anchor="end">react-forminate 1.1.0-beta.15 (npm)</text><g class="bar"><title>react-forminate 1.1.0-beta.15 (npm): 2.14× · W 11 · C 25 · L 18</title><path class="s2" d="M263.20000000000005,112h153.66516366952948a4,4 0 0 1 4,4v6a4,4 0 0 1 -4,4h-153.66516366952948z"/><rect x="263.20000000000005" y="110" width="157.66516366952948" height="18" fill="transparent"/><text class="t-val" x="425.8651636695295" y="124">2.14×</text></g><text class="t-row" x="255.20000000000005" y="148" text-anchor="end">React Hook Form + zod</text><g class="bar"><title>React Hook Form + zod: 1.00× · W 53 · C 1 · L 0</title><path class="s3" d="M263.20000000000005,136h69.59999999999997a4,4 0 0 1 4,4v6a4,4 0 0 1 -4,4h-69.59999999999997z"/><rect x="263.20000000000005" y="134" width="73.59999999999997" height="18" fill="transparent"/><text class="t-val" x="341.8" y="148">1.00×</text></g><text class="t-row" x="255.20000000000005" y="172" text-anchor="end">Formik + Yup</text><g class="bar"><title>Formik + Yup: 2.62× · W 0 · C 17 · L 37</title><path class="s4" d="M263.20000000000005,160h188.73148348018816a4,4 0 0 1 4,4v6a4,4 0 0 1 -4,4h-188.73148348018816z"/><rect x="263.20000000000005" y="158" width="192.73148348018816" height="18" fill="transparent"/><text class="t-val" x="460.9314834801882" y="172">2.62×</text></g><line class="ref" x1="336.8" y1="80" x2="336.8" y2="178"/><text class="t-axis" x="340.8" y="78">1.0 = best</text></svg>
