@@ -1,0 +1,6 @@
+node_modules
+dist
+dist-npm
+*.png
+results/*.json
+!results/latest.json

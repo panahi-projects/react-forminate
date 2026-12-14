@@ -1,0 +1,35 @@
+{
+  "name": "react-forminate-benchmark",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Side-by-side react-forminate vs React Hook Form vs Formik forms, plus a performance benchmark",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm --prefix .. run build && tsc -p tsconfig.json && vite build && vite build --mode npm",
+    "typecheck": "tsc -p tsconfig.json",
+    "preview": "vite preview --port 5310 --strictPort",
+    "preview:npm": "vite preview --mode npm --port 5311 --strictPort",
+    "bench": "node scripts/bench.mjs",
+    "report": "node scripts/report.mjs"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.16",
+    "formik": "^2.4.9",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-forminate-npm": "npm:react-forminate@^1.1.0-beta.15",
+    "react-hook-form": "^7.93.0",
+    "yup": "^1.7.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.12",
+    "@types/react": "^19.0.12",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.4.1",
+    "playwright-core": "^1.66.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.3"
+  }
+}

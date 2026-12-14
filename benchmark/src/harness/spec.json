@@ -1,0 +1,640 @@
+{
+  "$comment": "Machine-readable copy of SPEC.md, shared by the in-page harness (expected control counts) and scripts/bench.mjs (errors, fill steps, expected values). If SPEC.md changes, change this file too. The `large` form is generated from `largeTemplate`.",
+  "typingText": "Lovelace Analytical1",
+  "forms": {
+    "login": {
+      "title": "Login",
+      "fields": [
+        {
+          "id": "email",
+          "label": "Email",
+          "type": "email"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "type": "password"
+        },
+        {
+          "id": "rememberMe",
+          "label": "Remember me",
+          "type": "checkbox"
+        }
+      ],
+      "controls": 3,
+      "emptySubmitErrors": [
+        "Email is required",
+        "Password is required"
+      ],
+      "typingField": "email",
+      "fill": [
+        {
+          "op": "type",
+          "field": "email",
+          "value": "ada@example.com"
+        },
+        {
+          "op": "type",
+          "field": "password",
+          "value": "correct-horse-1"
+        },
+        {
+          "op": "check",
+          "field": "rememberMe"
+        }
+      ],
+      "expected": {
+        "email": "ada@example.com",
+        "password": "correct-horse-1",
+        "rememberMe": true
+      }
+    },
+    "signup": {
+      "title": "Sign up",
+      "fields": [
+        {
+          "id": "fullName",
+          "label": "Full name",
+          "type": "text"
+        },
+        {
+          "id": "email",
+          "label": "Email",
+          "type": "email"
+        },
+        {
+          "id": "password",
+          "label": "Password",
+          "type": "password"
+        },
+        {
+          "id": "confirmPassword",
+          "label": "Confirm password",
+          "type": "password"
+        },
+        {
+          "id": "acceptTerms",
+          "label": "I accept the terms",
+          "type": "checkbox"
+        }
+      ],
+      "controls": 5,
+      "emptySubmitErrors": [
+        "Full name is required",
+        "Email is required",
+        "Password is required",
+        "Please confirm your password",
+        "You must accept the terms"
+      ],
+      "typingField": "fullName",
+      "fill": [
+        {
+          "op": "type",
+          "field": "fullName",
+          "value": "Ada Lovelace"
+        },
+        {
+          "op": "type",
+          "field": "email",
+          "value": "ada@example.com"
+        },
+        {
+          "op": "type",
+          "field": "password",
+          "value": "correct-horse-1"
+        },
+        {
+          "op": "type",
+          "field": "confirmPassword",
+          "value": "correct-horse-1"
+        },
+        {
+          "op": "check",
+          "field": "acceptTerms"
+        }
+      ],
+      "expected": {
+        "fullName": "Ada Lovelace",
+        "email": "ada@example.com",
+        "password": "correct-horse-1",
+        "confirmPassword": "correct-horse-1",
+        "acceptTerms": true
+      }
+    },
+    "contact": {
+      "title": "Contact us",
+      "fields": [
+        {
+          "id": "name",
+          "label": "Name",
+          "type": "text"
+        },
+        {
+          "id": "email",
+          "label": "Email",
+          "type": "email"
+        },
+        {
+          "id": "subject",
+          "label": "Subject",
+          "type": "select"
+        },
+        {
+          "id": "message",
+          "label": "Message",
+          "type": "textarea"
+        }
+      ],
+      "controls": 4,
+      "emptySubmitErrors": [
+        "Name is required",
+        "Email is required",
+        "Please choose a subject",
+        "Message is required"
+      ],
+      "typingField": "name",
+      "fill": [
+        {
+          "op": "type",
+          "field": "name",
+          "value": "Ada"
+        },
+        {
+          "op": "type",
+          "field": "email",
+          "value": "ada@example.com"
+        },
+        {
+          "op": "select",
+          "field": "subject",
+          "value": "support"
+        },
+        {
+          "op": "type",
+          "field": "message",
+          "value": "Hello, I need help with my account settings please."
+        }
+      ],
+      "expected": {
+        "name": "Ada",
+        "email": "ada@example.com",
+        "subject": "support",
+        "message": "Hello, I need help with my account settings please."
+      }
+    },
+    "shipping": {
+      "title": "Shipping address",
+      "fields": [
+        {
+          "id": "firstName",
+          "label": "First name",
+          "type": "text"
+        },
+        {
+          "id": "lastName",
+          "label": "Last name",
+          "type": "text"
+        },
+        {
+          "id": "email",
+          "label": "Email",
+          "type": "email"
+        },
+        {
+          "id": "phone",
+          "label": "Phone",
+          "type": "tel"
+        },
+        {
+          "id": "address1",
+          "label": "Address line 1",
+          "type": "text"
+        },
+        {
+          "id": "address2",
+          "label": "Address line 2",
+          "type": "text"
+        },
+        {
+          "id": "city",
+          "label": "City",
+          "type": "text"
+        },
+        {
+          "id": "region",
+          "label": "State / Region",
+          "type": "text"
+        },
+        {
+          "id": "postalCode",
+          "label": "Postal code",
+          "type": "text"
+        },
+        {
+          "id": "country",
+          "label": "Country",
+          "type": "select"
+        }
+      ],
+      "controls": 10,
+      "emptySubmitErrors": [
+        "First name is required",
+        "Last name is required",
+        "Email is required",
+        "Phone is required",
+        "Address is required",
+        "City is required",
+        "State / Region is required",
+        "Postal code is required",
+        "Please choose a country"
+      ],
+      "typingField": "firstName",
+      "fill": [
+        {
+          "op": "type",
+          "field": "firstName",
+          "value": "Ada"
+        },
+        {
+          "op": "type",
+          "field": "lastName",
+          "value": "Lovelace"
+        },
+        {
+          "op": "type",
+          "field": "email",
+          "value": "ada@example.com"
+        },
+        {
+          "op": "type",
+          "field": "phone",
+          "value": "+44 20 7946 0958"
+        },
+        {
+          "op": "type",
+          "field": "address1",
+          "value": "12 St James's Square"
+        },
+        {
+          "op": "type",
+          "field": "city",
+          "value": "London"
+        },
+        {
+          "op": "type",
+          "field": "region",
+          "value": "Greater London"
+        },
+        {
+          "op": "type",
+          "field": "postalCode",
+          "value": "10115"
+        },
+        {
+          "op": "select",
+          "field": "country",
+          "value": "gb"
+        }
+      ],
+      "expected": {
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "email": "ada@example.com",
+        "phone": "+44 20 7946 0958",
+        "address1": "12 St James's Square",
+        "address2": "",
+        "city": "London",
+        "region": "Greater London",
+        "postalCode": "10115",
+        "country": "gb"
+      }
+    },
+    "profile": {
+      "title": "Profile",
+      "fields": [
+        {
+          "id": "username",
+          "label": "Username",
+          "type": "text"
+        },
+        {
+          "id": "birthDate",
+          "label": "Date of birth",
+          "type": "date"
+        },
+        {
+          "id": "gender",
+          "label": "Gender",
+          "type": "radio",
+          "options": [
+            "female",
+            "male",
+            "other",
+            "none"
+          ]
+        },
+        {
+          "id": "interests",
+          "label": "Interests",
+          "type": "checkboxGroup",
+          "options": [
+            "design",
+            "engineering",
+            "product",
+            "marketing",
+            "sales",
+            "support"
+          ]
+        },
+        {
+          "id": "newsletter",
+          "label": "Newsletter",
+          "type": "select"
+        },
+        {
+          "id": "bio",
+          "label": "Bio",
+          "type": "textarea"
+        }
+      ],
+      "controls": 14,
+      "emptySubmitErrors": [
+        "Username is required",
+        "Date of birth is required",
+        "Please select an option",
+        "Pick at least one interest"
+      ],
+      "typingField": "username",
+      "fill": [
+        {
+          "op": "type",
+          "field": "username",
+          "value": "ada_l"
+        },
+        {
+          "op": "date",
+          "field": "birthDate",
+          "value": "1815-12-10"
+        },
+        {
+          "op": "radio",
+          "field": "gender",
+          "value": "female"
+        },
+        {
+          "op": "check",
+          "field": "interests",
+          "value": "engineering"
+        },
+        {
+          "op": "check",
+          "field": "interests",
+          "value": "product"
+        },
+        {
+          "op": "select",
+          "field": "newsletter",
+          "value": "weekly"
+        },
+        {
+          "op": "type",
+          "field": "bio",
+          "value": "Mathematician."
+        }
+      ],
+      "expected": {
+        "username": "ada_l",
+        "birthDate": "1815-12-10",
+        "gender": "female",
+        "interests": [
+          "engineering",
+          "product"
+        ],
+        "newsletter": "weekly",
+        "bio": "Mathematician."
+      }
+    },
+    "conditional": {
+      "title": "Job application",
+      "fields": [
+        {
+          "id": "fullName",
+          "label": "Full name",
+          "type": "text"
+        },
+        {
+          "id": "employmentStatus",
+          "label": "Employment status",
+          "type": "radio",
+          "options": [
+            "employed",
+            "self-employed",
+            "student",
+            "unemployed"
+          ]
+        },
+        {
+          "id": "companyName",
+          "label": "Company name",
+          "type": "text",
+          "conditional": true
+        },
+        {
+          "id": "jobTitle",
+          "label": "Job title",
+          "type": "text",
+          "conditional": true
+        },
+        {
+          "id": "university",
+          "label": "University",
+          "type": "text",
+          "conditional": true
+        },
+        {
+          "id": "portfolioUrl",
+          "label": "Portfolio URL",
+          "type": "url"
+        }
+      ],
+      "controls": 6,
+      "emptySubmitErrors": [
+        "Full name is required",
+        "Please select your employment status"
+      ],
+      "typingField": "fullName",
+      "checks": [
+        {
+          "name": "employed shows 2 more fields; empty submit then shows 3 errors",
+          "steps": [
+            {
+              "op": "radio",
+              "field": "employmentStatus",
+              "value": "employed"
+            }
+          ],
+          "expectControls": 8,
+          "expectErrorsAfterSubmit": [
+            "Full name is required",
+            "Company name is required",
+            "Job title is required"
+          ]
+        }
+      ],
+      "fill": [
+        {
+          "op": "type",
+          "field": "fullName",
+          "value": "Ada Lovelace"
+        },
+        {
+          "op": "radio",
+          "field": "employmentStatus",
+          "value": "employed"
+        },
+        {
+          "op": "type",
+          "field": "companyName",
+          "value": "Analytical Engines Ltd"
+        },
+        {
+          "op": "type",
+          "field": "jobTitle",
+          "value": "Programmer"
+        },
+        {
+          "op": "type",
+          "field": "portfolioUrl",
+          "value": "https://example.com/ada"
+        }
+      ],
+      "expected": {
+        "fullName": "Ada Lovelace",
+        "employmentStatus": "employed",
+        "companyName": "Analytical Engines Ltd",
+        "jobTitle": "Programmer",
+        "university": "",
+        "portfolioUrl": "https://example.com/ada"
+      }
+    },
+    "dependent": {
+      "title": "Delivery location",
+      "fields": [
+        {
+          "id": "country",
+          "label": "Country",
+          "type": "select"
+        },
+        {
+          "id": "city",
+          "label": "City",
+          "type": "select"
+        },
+        {
+          "id": "postalCode",
+          "label": "Postal code",
+          "type": "text"
+        }
+      ],
+      "controls": 3,
+      "emptySubmitErrors": [
+        "Please choose a country",
+        "Please choose a city",
+        "Postal code is required"
+      ],
+      "typingField": "postalCode",
+      "checks": [
+        {
+          "name": "city has no options (besides the placeholder) while no country is chosen",
+          "steps": [],
+          "expectSelectOptionCount": {
+            "field": "city",
+            "max": 1
+          }
+        },
+        {
+          "name": "changing the country resets the chosen city in the form state (submit then shows only the city error, onSubmit not called)",
+          "steps": [
+            {
+              "op": "select",
+              "field": "country",
+              "value": "jp"
+            },
+            {
+              "op": "select",
+              "field": "city",
+              "value": "Osaka"
+            },
+            {
+              "op": "type",
+              "field": "postalCode",
+              "value": "10115"
+            },
+            {
+              "op": "select",
+              "field": "country",
+              "value": "de"
+            }
+          ],
+          "expectErrorsAfterSubmit": [
+            "Please choose a city"
+          ],
+          "expectNoSubmit": true
+        }
+      ],
+      "fill": [
+        {
+          "op": "select",
+          "field": "country",
+          "value": "jp"
+        },
+        {
+          "op": "select",
+          "field": "city",
+          "value": "Osaka"
+        },
+        {
+          "op": "select",
+          "field": "country",
+          "value": "de"
+        },
+        {
+          "op": "expectValue",
+          "field": "city",
+          "value": "",
+          "why": "city must reset to \"\" when the country changes"
+        },
+        {
+          "op": "select",
+          "field": "city",
+          "value": "Berlin"
+        },
+        {
+          "op": "type",
+          "field": "postalCode",
+          "value": "10115"
+        }
+      ],
+      "expected": {
+        "country": "de",
+        "city": "Berlin",
+        "postalCode": "10115"
+      }
+    },
+    "large": {
+      "title": "Large form",
+      "generated": true,
+      "defaultN": 50,
+      "benchN": [
+        50,
+        200
+      ]
+    }
+  },
+  "largeTemplate": {
+    "fieldId": "field{i}",
+    "label": "Field {i}",
+    "requiredMessage": "Field {i} is required",
+    "value": "v{i}"
+  }
+}
