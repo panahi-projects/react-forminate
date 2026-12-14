@@ -109,8 +109,5 @@ export const inputsDemo: Demo = {
     "textarea",
     "grid layout",
   ],
-  knownIssues: [
-    "Submitting with an invalid email/url value does nothing: the <form> has no noValidate, so the browser's built-in validation cancels the submit event before DynamicForm sees it. onSubmit, the library's error messages and scroll-to-error never run (src/components/DynamicForm/FormContent.tsx).",
-  ],
   render: () => <DemoForm schema={schema} />,
 };

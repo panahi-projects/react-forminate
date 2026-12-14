@@ -42,7 +42,6 @@ export const filesDemo: Demo = {
     "The file field in three storage formats. Watch the live values panel to see what each format stores.",
   covers: ["file", "preview", "maxSizeMB", "multiple", "storageFormat"],
   knownIssues: [
-    "maxSizeMB, minFiles and fileTypes are typed but never enforced: oversized files and wrong types are stored and the form submits as valid. Only the native accept attribute filters, and only in the file picker.",
     "A multiple file field stores one object for one file and an array for two or more (InputFileField.tsx), so the value's shape depends on how many files were picked.",
   ],
   render: () => <DemoForm schema={schema} />,

@@ -90,9 +90,5 @@ export const validationDemo: Demo = {
     "url / ipPort",
     "scrollOnErrorValidation",
   ],
-  knownIssues: [
-    'requiredMessage is ignored: RequiredValidationStrategy always shows "This field is required." (src/helpers/validation/validationStrategies.ts).',
-    "Submitting with an invalid email/url value does nothing: the <form> has no noValidate, so the browser's built-in validation cancels the submit event before DynamicForm sees it. onSubmit, the library's error messages and scroll-to-error never run (src/components/DynamicForm/FormContent.tsx).",
-  ],
   render: () => <DemoForm schema={schema} />,
 };

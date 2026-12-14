@@ -75,7 +75,6 @@ export const selectionDemo: Demo = {
     "Static options as strings or {value,label}; radio and checkbox in inline and column layouts; a single-checkbox with custom yes/no values.",
   covers: ["select", "multiSelect", "radio", "checkbox", "minItems"],
   knownIssues: [
-    'requiredMessage is ignored: RequiredValidationStrategy always shows "This field is required." (src/helpers/validation/validationStrategies.ts).',
     'With singleNegativeAnswerValue set (e.g. "no"), an unticked required checkbox passes validation: the required rule only checks the value is non-empty. Left unset here so the terms box behaves.',
   ],
   render: () => <DemoForm schema={schema} />,

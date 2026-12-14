@@ -98,8 +98,5 @@ export const controlDemo: Demo = {
   summary:
     "Button fields (submit, reset, plain) replace the default submit button; a toolbar outside the form fills, validates and resets it by formId.",
   covers: ["button", "submit.visible", "useFormActions(formId)", "resetForm"],
-  knownIssues: [
-    "An invalid email makes the submit button do nothing: the <form> has no noValidate, so native browser validation cancels the submit before the library runs.",
-  ],
   render: () => <ControlDemo />,
 };

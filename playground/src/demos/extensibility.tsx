@@ -135,8 +135,5 @@ export const extensibilityDemo: Demo = {
     "disableDefaultStyling",
     "isLoading",
   ],
-  knownIssues: [
-    'requiredMessage is ignored: RequiredValidationStrategy always shows "This field is required." (src/helpers/validation/validationStrategies.ts).',
-  ],
   render: () => <ExtensibilityDemo />,
 };
