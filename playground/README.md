@@ -1,0 +1,44 @@
+# react-forminate playground
+
+A small Vite + React 19 app that exercises every built-in field type and the main features of `react-forminate`, so you can see what the package can do and spot where it breaks.
+
+## Run
+
+```bash
+cd playground
+npm install
+npm run dev        # http://localhost:5180, library imported from ../src (HMR on library edits)
+npm run dev:dist   # builds the library, then imports ../dist like an npm consumer would
+```
+
+From the repo root, `npm run playground` does the same as `npm run dev` here.
+
+## Pages
+
+| Page | Shows |
+| --- | --- |
+| Overview | Every field type and the page it lives on |
+| Text inputs | text, email, password, number, tel, url, search, date, textarea on a 12-column grid |
+| Selection fields | select, multiSelect, radio, checkbox group, single checkbox |
+| File uploads | file field with base64 / metadata / File storage formats |
+| Layout & structure | group, container (columns, custom component), spacer, content, grid offsets |
+| Validation | built-in rules, async custom rule, scroll to first error |
+| Conditional logic | visibility rules and computed `{ fn, dependsOn }` props |
+| API-driven fields | `dynamicOptions`: fetch on init, cascading select, paginated gridview |
+| Buttons & external control | button field (submit/reset), `useFormActions(formId)` from outside the form |
+| Extending the package | `registerField`, `validationEngine.registerStrategy`, `errorComponent`, `disableDefaultStyling`, `isLoading` |
+| Multiple forms | two forms coordinated through `FormRegistryProvider` |
+
+Every page shows the form's live values, errors and last submit result, and a "Demo source" panel with the schema behind it.
+
+## How it is wired
+
+- [vite.config.ts](vite.config.ts) aliases `react-forminate` to `../src/index.ts` (or `../dist/index.es.js` when `FORMINATE_SOURCE=dist`), maps the library's internal `@/` alias, and dedupes React so the library and the app share one copy.
+- [mock-api.ts](mock-api.ts) is a Vite middleware that serves `/api/countries`, `/api/countries/:code/cities`, `/api/products` and `/api/username-available`, with 300 ms latency, so the dynamic demos run offline.
+- Demos live in [src/demos/](src/demos/), one file per page, registered in [src/demos/index.ts](src/demos/index.ts). A demo can list `knownIssues`. They show as a callout on the page, with a toggle that force-shows forms the library leaves hidden.
+
+## Adding a demo
+
+1. Create `src/demos/<id>.tsx` exporting a `Demo` (`id` must match the file name, so "Demo source" can find it).
+2. Add it to the array in `src/demos/index.ts`.
+3. If the page hits a library bug, describe it in `knownIssues` instead of working around it.

@@ -47,7 +47,7 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: "./setupTests.ts",
-    exclude: ["node_modules", "**/src/**/*", "**/src/*"],
+    exclude: ["**/node_modules/**", "playground/**", "**/src/**/*", "**/src/*"],
   },
   css: {
     modules: {

@@ -22,7 +22,8 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "prepare": "npm run build",
-    "analyze": "tsc && vite build && npx vite-bundle-visualizer"
+    "analyze": "tsc && vite build && npx vite-bundle-visualizer",
+    "playground": "npm --prefix playground run dev"
   },
   "keywords": [
     "react",

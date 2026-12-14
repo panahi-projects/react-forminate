@@ -1,0 +1,26 @@
+{
+  "name": "react-forminate-playground",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Demo app that exercises every react-forminate field type and feature",
+  "scripts": {
+    "dev": "vite",
+    "dev:dist": "npm --prefix .. run build && vite --mode dist",
+    "build": "tsc -p tsconfig.json && vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.12",
+    "@types/react": "^19.0.12",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.3"
+  }
+}
