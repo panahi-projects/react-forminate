@@ -72,8 +72,10 @@ libraries; comparisons between them are unaffected in direction but not guarante
 3. the first and last control's parents are visible by the same test (the parent, so a library that hides native
    radios behind a custom box would still count).
 
-This matters for react-forminate: it lazy-loads one chunk per field type behind `Suspense`, keeps the fields at
-`opacity: 0` and renders no submit button until every field has loaded. "Mounted" is not "ready" there.
+This matters for react-forminate: beta.15 lazy-loads one chunk per field type behind `Suspense`, keeps the fields at
+`opacity: 0` and renders no submit button until every field has loaded. "Mounted" is not "ready" there. The local
+build renders its bundled field types in the first commit, but still holds the submit button back while a field
+type it loads on demand (`group`, `container`, `gridview`, …) is being imported.
 
 A `MutationObserver` callback is a microtask right after the DOM change, so `readyAt` is taken in the task that
 committed, before the browser paints. `firstPaintAfterReadyAt` is then `requestAnimationFrame` → `MessageChannel`
@@ -161,8 +163,9 @@ Fresh context, cache disabled, navigate to the run route.
 
 Profiles: no throttling; CPU 4× (`Emulation.setCPUThrottlingRate`); CPU 4× + network 150 ms latency, 1.6 Mbps
 down, 750 kbps up (`Network.emulateNetworkConditions`, Lighthouse's mobile numbers). Throttling is set before
-navigation. The network profile matters because react-forminate requests a chunk per field type after it starts
-rendering: those are extra round-trips on a real network.
+navigation. The network profile matters because react-forminate beta.15 requests a chunk per field type after it
+starts rendering (the local build only for the types it loads on demand): those are extra round-trips on a real
+network.
 
 ### 2. Warm mount (`warm`)
 
@@ -258,6 +261,12 @@ on any form that no other variant and no blank page requested, minus our own for
 through Vite's `.vite/manifest.json`). File names are content hashes, so identical chunks in the two builds count as
 shared. For RHF this includes zod and the resolver; for Formik, Yup; the shared `form.css` is excluded from both.
 
+`npm run budget` (`scripts/budget.mjs`) checks react-forminate against a size budget with these same numbers: one
+cold load per form of `forminate`, `rhf` and `formik` (no throttling, no warm-up) into a temporary folder, so
+`results/latest.json` is untouched. It fails if any form is over 22 KB before ready, if the library-only code is
+over 22.5 KB, or if react-forminate is not the smallest of the three on either count (`--max-form-kb`,
+`--max-lib-kb`; `--in <results.json>` checks an existing results file instead of measuring). Build first.
+
 ## Statistics
 
 Per variant × cell × metric over the measured runs: median, p25, p75, p95, min, max, mean, sample standard
@@ -286,7 +295,8 @@ rhf–formik, forminate–forminate-npm. Lower is better for every compared metr
 - **The profiling build of react-dom** is used for all variants (see above).
 - **React's Suspense reveal throttle.** When a Suspense fallback has been shown, React 19 commits the resolved
   content no sooner than 300 ms after that fallback appeared (`FALLBACK_THROTTLE_MS`, visible in react-dom as
-  `globalMostRecentFallbackTime + 300`). react-forminate's lazy field components trigger it on a cold load, so most
+  `globalMostRecentFallbackTime + 300`). react-forminate beta.15's lazy field components trigger it on a cold load
+  (the local build no longer uses `React.lazy` for field types), so most
   of its cold `readyMs` on a fast machine is this fixed wait, not CPU work. In this React build both a fallback
   appearing **and** disappearing restart the window (`alwaysThrottleRetries`), so when the field chunks resolve in
   two waves the wait is paid twice: in the smoke run, forminate `login` at CPU 4× was ready at ~760 ms (two waves)
@@ -305,16 +315,16 @@ rhf–formik, forminate–forminate-npm. Lower is better for every compared metr
   absolute numbers between runs, which is what the interleaving and the spread statistics are for.
 - **A DevTools client is attached.** Playwright enables CDP's Runtime domain, which makes every `console.*` call
   more expensive than in a user's browser with DevTools closed (arguments are serialised for the client).
-  react-forminate's `useField` calls `console.log("[id] Observer triggered!")` on every dependency notification, in
-  both builds. It is shipped library code, so it is **not** suppressed; page `console.log/info/debug` calls in each
+  react-forminate beta.15's `useField` calls `console.log("[id] Observer triggered!")` on every dependency
+  notification (removed in the local build). It is shipped library code, so it is **not** suppressed; page `console.log/info/debug` calls in each
   measured window are counted (`consoleLogs`, `fillConsoleLogs`), and when they occur their cost here is probably
   somewhat higher than for a real user. (In the phase-1 smoke runs none fired inside a measured window.)
 - **Network emulation** is DevTools request-level throttling (added latency per request and a bandwidth cap), not
   packet-level: TCP/TLS handshakes and slow start are not modelled. `vite preview` speaks HTTP/1.1 (6 connections
   per host, gzip on the fly); a CDN with HTTP/2 or HTTP/3 and Brotli would shorten waterfalls for every variant.
 - **Bundling is Vite/Rollup's code splitting of this app.** Each implementation is its own lazy chunk;
-  libraries end up in shared chunks. Another app would split differently. react-forminate ships one chunk per field
-  type and requests them while rendering.
+  libraries end up in shared chunks. Another app would split differently. react-forminate beta.15 ships one chunk per
+  field type and requests them while rendering; the local build bundles the common types and splits off the rest.
 - **Fill commits depend on typing speed** for libraries that validate asynchronously (10 ms between keys here).
 - **Memory** is the V8 heap after forced GC, and includes loaded code; small differences (tens of KB) are within
   noise.
