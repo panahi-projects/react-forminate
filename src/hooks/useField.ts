@@ -1,18 +1,18 @@
 //Global internal imports
 import { buildFieldEventHandlers, initFieldSetup } from "@/helpers";
-import { BaseField, FieldIdType } from "@/types";
+import {
+  BaseField,
+  FieldDynamicOptionsType,
+  FieldIdType,
+  SupportedTypes,
+} from "@/types";
 import { fallbackValue } from "@/utils";
 
 //Relative internal import
+import { useFormWatch } from "./formStoreHooks";
 
 //External libraries & tools import
-import { useEffect, useMemo, useState } from "react";
-import {
-  useFormActions,
-  useFormErrors,
-  useFormMeta,
-  useFormValues,
-} from "./formHooks";
+import { useMemo, useRef, useState } from "react";
 
 export const useField = <
   T extends BaseField,
@@ -20,88 +20,35 @@ export const useField = <
 >(
   fieldProps: T
 ) => {
-  const values = useFormValues();
-  const errors = useFormErrors();
-  const { setValue, validateField, setTouched, observer } = useFormActions();
-  const {
-    formSchema,
-    dynamicOptions,
-    formOptions = {},
-    touched,
-  } = useFormMeta();
+  const watcher = useFormWatch();
+  const { context } = watcher;
+  const { actions, formSchema } = context;
 
   const [hasBeenFocused, setHasBeenFocused] = useState(false);
+  const focused = useRef(false);
 
   const fieldId: FieldIdType = fieldProps?.fieldId;
-  const fieldValue = useMemo(
-    () => values[fieldId] || fallbackValue[fieldProps.type],
-    [values]
-  ); // Get the current value of the field from form values
+  // Get the current value of the field from form values
+  const storedValue: SupportedTypes = watcher.get("values", fieldId);
+  const fieldValue = storedValue || fallbackValue[fieldProps.type];
 
-  const fieldErrors = errors[fieldId];
+  const fieldErrors: string = watcher.get("errors", fieldId);
+  const isTouched: boolean = watcher.get("touched", fieldId);
 
-  useEffect(() => {
-    const unsubscribe = observer.subscribe(fieldId, () => {
-      console.log(`[${fieldId}] Observer triggered!`);
-    });
-
-    return () => unsubscribe();
-  }, [fieldId, observer]);
-
-  const handleFocus = (e: React.FocusEvent<E>) => {
-    setHasBeenFocused(true);
-    if (fieldProps.events?.onCustomFocus) {
-      fieldProps.events.onCustomFocus(
-        e,
-        fieldId,
-        values,
-        fieldProps,
-        formSchema
-      );
-    }
-  };
-
-  const handleBlur = (e: React.FocusEvent<E>) => {
-    setTouched(fieldProps.fieldId, true);
-    if (hasBeenFocused && formOptions.validateFieldsOnBlur !== false) {
-      validateField(fieldProps.fieldId, values[fieldProps.fieldId]);
-    }
-    if (fieldProps.events?.onCustomBlur) {
-      fieldProps.events.onCustomBlur(
-        e,
-        fieldId,
-        values,
-        fieldProps,
-        formSchema
-      );
-    }
-  };
-
-  const eventHandlers = buildFieldEventHandlers<E>({
-    fieldId: fieldProps.fieldId,
-    type: fieldProps.type,
-    value: fieldValue,
-    ...fieldProps.events,
-    onCustomBlur: handleBlur, // Override the blur handler
-    onCustomFocus: handleFocus, // Override the focus handler
-    onCustomUpload: fieldProps.events?.onCustomUpload as
-      | ((
-          files: File[],
-          fieldId: string,
-          event?: React.SyntheticEvent<E>,
-          ...args: any[]
-        ) => void)
-      | undefined,
-    onCustomChangeItems: fieldProps.events?.onCustomChangeItems as any,
-    onCustomAddItems: fieldProps.events?.onCustomAddItems as any,
-    onCustomRemoveItems: fieldProps.events?.onCustomRemoveItems as any,
-    onCustomSearch: fieldProps.events?.onCustomSearch as any,
-  }); // Build event handlers for the field
+  const eventHandlers = useMemo(
+    () =>
+      buildFieldEventHandlers<E>(context, fieldProps, {
+        nullish: false,
+        focused,
+        onFocused: setHasBeenFocused,
+      }),
+    [context, fieldProps]
+  ); // Build event handlers for the field
 
   const fieldParams = initFieldSetup(
     fieldProps.type,
     fieldProps,
-    touched[fieldId],
+    isTouched,
     !!fieldErrors
   ); // Initialize field setup based on type and processed props
 
@@ -111,23 +58,31 @@ export const useField = <
   }
   const isDisable = fieldProps.disabled || false; // Determine if the field is disabled
 
+  // values, errors and dynamicOptions cover the whole form: a field that
+  // reads one of them re-renders on every change to it, as it always has.
   return {
     fieldId,
     processedProps: fieldProps,
     fieldParams,
     fieldValue,
-    values,
+    get values(): Record<string, SupportedTypes> {
+      return watcher.all("values");
+    },
     fieldErrors,
-    errors,
+    get errors(): Record<string, string> {
+      return watcher.all("errors");
+    },
     formSchema,
-    dynamicOptions,
+    get dynamicOptions(): FieldDynamicOptionsType {
+      return watcher.all("dynamicOptions");
+    },
     eventHandlers,
     isDisable,
-    observer,
-    isTouched: touched[fieldProps.fieldId] || false,
+    observer: actions.observer,
+    isTouched: isTouched || false,
     hasBeenFocused,
     hasDefaultStyling: !fieldProps.disableDefaultStyling,
-    setValue,
-    validateField,
+    setValue: actions.setValue,
+    validateField: actions.validateField,
   };
 };

@@ -1,0 +1,122 @@
+//External libraries & tools import
+import { ComponentType, useEffect, useState } from "react";
+
+//Relative internal import
+import CheckboxField from "../Fields/CheckboxField";
+import DatePickerField from "../Fields/DatePickerField";
+import InputField from "../Fields/InputField";
+import RadioField from "../Fields/RadioField";
+import SelectField from "../Fields/SelectField";
+import TextareaField from "../Fields/TextareaField";
+
+type FieldComponent = ComponentType<any>;
+type FieldLoader = () => Promise<{ default: FieldComponent }>;
+
+// The types most forms use are bundled, so a form made of them renders
+// completely in its first commit. The others are imported on demand, once per
+// type, and rendered only after they have loaded. React.lazy is deliberately
+// not used: a lazy component suspends on its first render even when its module
+// is already loaded, and React 19 then holds the revealed fields back for up
+// to 300 ms after the fallback appeared.
+const components = new Map<string, FieldComponent>([
+  ["text", InputField],
+  ["number", InputField],
+  ["email", InputField],
+  ["tel", InputField],
+  ["url", InputField],
+  ["password", InputField],
+  ["search", InputField],
+  ["date", DatePickerField],
+  ["select", SelectField],
+  ["radio", RadioField],
+  ["checkbox", CheckboxField],
+  ["textarea", TextareaField],
+]);
+
+const loaders = new Map<string, FieldLoader>([
+  ["group", () => import("../Fields/GroupField")],
+  ["container", () => import("../Fields/ContainerField")],
+  ["gridview", () => import("../Fields/GridViewField")],
+  ["spacer", () => import("../Fields/SpacerField")],
+  ["file", () => import("../Fields/InputFileField")],
+  ["content", () => import("../Fields/ContentField")],
+  ["multiSelect", () => import("../Fields/MultiSelectField")],
+  ["button", () => import("../Fields/ButtonField")],
+]);
+
+const loads = new Map<string, Promise<void>>();
+const loadErrors = new Map<string, unknown>();
+// A registered component may be React.lazy or suspend for its own data, so
+// DynamicFormField keeps a Suspense boundary around these types only.
+const registeredTypes = new Set<string>();
+
+const isLoading = (type: string) =>
+  !components.has(type) && !loadErrors.has(type) && loaders.has(type);
+
+const load = (type: string): Promise<void> => {
+  let promise = loads.get(type);
+  if (!promise) {
+    promise = loaders.get(type)!().then(
+      (module) => {
+        // A registerField call made while this was loading wins.
+        if (!components.has(type)) components.set(type, module.default);
+      },
+      (error) => {
+        loadErrors.set(type, error);
+      }
+    );
+    loads.set(type, promise);
+  }
+  return promise;
+};
+
+// Plugin extension mechanism
+export const registerField = (type: string, component: FieldComponent) => {
+  components.set(type, component);
+  registeredTypes.add(type);
+};
+
+export const unregisterField = (type: string) => {
+  components.delete(type);
+  loaders.delete(type);
+  registeredTypes.delete(type);
+};
+
+export const isRegisteredField = (type: string) => registeredTypes.has(type);
+
+/**
+ * The component that renders a field type, or undefined for an unknown type.
+ * If the type's chunk failed to load, the error is thrown to the nearest error
+ * boundary, as React.lazy did.
+ */
+export const getFieldComponent = (type: string): FieldComponent | undefined => {
+  if (loadErrors.has(type)) throw loadErrors.get(type);
+  return components.get(type);
+};
+
+/**
+ * Whether the components for all these field types can be rendered now.
+ * Starts importing the missing ones and re-renders the caller once all of them
+ * have loaded (or failed).
+ */
+export const useFieldComponents = (types: readonly string[]): boolean => {
+  const missing = types.filter(isLoading);
+  // Imports start during render rather than in the effect so they are already
+  // in flight before the first commit; load() is idempotent.
+  missing.forEach(load);
+  const missingKey = missing.join(" ");
+  const [, setLoadedCount] = useState(0);
+
+  useEffect(() => {
+    if (!missingKey) return;
+    let active = true;
+    Promise.all(missingKey.split(" ").map(load)).then(() => {
+      if (active) setLoadedCount((count) => count + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [missingKey]);
+
+  return missing.length === 0;
+};

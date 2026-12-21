@@ -1,18 +1,15 @@
-import { BaseField, FormFieldType, ProcessedFieldProps } from "@/types";
-import { useFieldProcessor } from "./useFieldProcessor";
-import { useFormActions, useFormError } from "./formHooks";
+import { BaseField, ProcessedFieldProps } from "@/types";
+import { useFormWatch, useProcessedField } from "./formStoreHooks";
 
 export const useDynamicField = <T extends BaseField>(fieldProps: T) => {
-  const fieldErrors = useFormError(fieldProps.fieldId);
-  const { shouldShowField } = useFormActions();
+  const watcher = useFormWatch();
+  const fieldErrors: string = watcher.get("errors", fieldProps.fieldId) || "";
 
-  let processedProps: ProcessedFieldProps<T>; // Process props by evaluating functions or using default values
-  processedProps = useFieldProcessor(fieldProps);
-
-  const isVisible = shouldShowField(processedProps as FormFieldType);
+  // Process props by evaluating functions or using default values
+  const { processedProps, isVisible } = useProcessedField(watcher, fieldProps);
 
   return {
-    processedProps,
+    processedProps: processedProps as ProcessedFieldProps<T>,
     fieldErrors,
     isVisible,
   };

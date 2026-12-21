@@ -36,19 +36,30 @@ export function isSelectField(field: FormFieldType): field is SelectFieldType {
   return field.type === "select" || field.type === "multiSelect";
 }
 
+// Collecting an element's attributes walks every property of a new element,
+// and the result never changes, so it is done once per tag.
+const validAttributesByTag = new Map<string, Set<string>>();
+
+const validAttributesOf = (tag: keyof HTMLElementTagNameMap) => {
+  let validAttributes = validAttributesByTag.get(tag);
+  if (!validAttributes) {
+    validAttributes = new Set<string>(JSX_ATTRIBUTES);
+    for (const key in document.createElement(tag)) {
+      validAttributes.add(key);
+    }
+    validAttributesByTag.set(tag, validAttributes);
+  }
+  return validAttributes;
+};
+
 export function getValidJSXProps<K extends keyof HTMLElementTagNameMap>(
   tagName: K,
   props: Record<string, any>,
   excludeKeys: string[] = [] // ← new parameter to blacklist certain keys
 ): Partial<Record<string, any>> {
-  const el = document.createElement(TAG_TO_ELEMENT_TAG[tagName] || "div");
-  const validAttributes = new Set<string>();
-
-  for (const key in el) {
-    validAttributes.add(key);
-  }
-
-  JSX_ATTRIBUTES?.forEach((attr) => validAttributes.add(attr));
+  const validAttributes = validAttributesOf(
+    TAG_TO_ELEMENT_TAG[tagName] || "div"
+  );
 
   const isValidAttr = (attr: string) =>
     !excludeKeys.includes(attr) &&

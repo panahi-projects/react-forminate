@@ -1,5 +1,11 @@
 import { FormContextType, SupportedTypes } from "@/types";
 import { createContext, useContext } from "react";
+import {
+  FormRegistryStoreContext,
+  FormStoreContext,
+  NOT_PROVIDED,
+  overridable,
+} from "./formStore";
 
 // Create a map of form contexts keyed by formId
 export type FormContextMap = {
@@ -26,15 +32,18 @@ export type FormContextMap = {
   };
 };
 
-export const FormRegistryContext = createContext<{
-  forms: FormContextMap;
-  registerForm: (formId: string, context: FormContextMap[string]) => void;
-  unregisterForm: (formId: string) => void;
-}>({
-  forms: {},
-  registerForm: () => {},
-  unregisterForm: () => {},
-});
+export const FormRegistryContext = overridable(
+  createContext<{
+    forms: FormContextMap;
+    registerForm: (formId: string, context: FormContextMap[string]) => void;
+    unregisterForm: (formId: string) => void;
+  }>({
+    forms: {},
+    registerForm: () => {},
+    unregisterForm: () => {},
+  }),
+  FormRegistryStoreContext
+);
 
 export const useFormReg = () => {
   const context = useContext(FormRegistryContext);
@@ -45,16 +54,23 @@ export const useFormReg = () => {
 };
 
 // Keep existing contexts for backwards compatibility
-export const FormActionsContext = createContext<
-  FormContextMap[string]["actions"]
->(null!);
-export const FormValuesContext = createContext<Record<string, SupportedTypes>>(
-  {}
+export const FormActionsContext = overridable(
+  createContext<FormContextMap[string]["actions"]>(null!),
+  FormStoreContext
 );
-export const FormErrorsContext = createContext<Record<string, string>>({});
-export const FormMetaContext = createContext<FormContextMap[string]["meta"]>(
-  null!
+export const FormValuesContext = overridable(
+  createContext<Record<string, SupportedTypes>>(NOT_PROVIDED),
+  FormStoreContext
 );
-export const FormContext = createContext<FormContextType | undefined>(
-  undefined
+export const FormErrorsContext = overridable(
+  createContext<Record<string, string>>(NOT_PROVIDED),
+  FormStoreContext
+);
+export const FormMetaContext = overridable(
+  createContext<FormContextMap[string]["meta"]>(null!),
+  FormStoreContext
+);
+export const FormContext = overridable(
+  createContext<FormContextType | undefined>(undefined),
+  FormStoreContext
 );

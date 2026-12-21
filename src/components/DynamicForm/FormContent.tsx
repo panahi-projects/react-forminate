@@ -1,4 +1,4 @@
-import { useFormActions, useFormValues, useFormErrors } from "@/hooks";
+import { useFormWatch } from "@/hooks/formStoreHooks";
 import { DynamicFormType } from "@/types";
 import React, {
   useCallback,
@@ -8,7 +8,8 @@ import React, {
   useEffect,
 } from "react";
 import { DynamicFormField } from "../DynamicFormField";
-import { scrollToFirstError } from "@/utils/fieldUtils";
+import { useFieldComponents } from "../DynamicFormField/fieldRegistry";
+import { extractFieldTypes, scrollToFirstError } from "@/utils/fieldUtils";
 import "./FormStyle.css";
 import "./SubmitStyle.css";
 
@@ -29,10 +30,10 @@ interface FormContentProps extends DynamicFormType {
  */
 const FormContent: React.FC<FormContentProps> = React.memo(
   ({ formData, onSubmit, isLoading }) => {
-    const values = useFormValues();
-    const errors = useFormErrors();
-    const { validateForm } = useFormActions();
-    const [loadedFields, setLoadedFields] = useState<Set<string>>(new Set());
+    // Re-render for errors only; values are read when the form submits.
+    const watcher = useFormWatch();
+    const errors = watcher.all("errors");
+    const { validateForm } = watcher.context.actions;
     const [isValidating, setIsValidating] = useState(false);
     const formDataRef = useRef(formData);
     const errorsRef = useRef(errors);
@@ -70,31 +71,23 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           scrollToFirstError(errors);
         }, 100);
       }
-    }, [errors, scrollOnErrorValidation, isValidating, values]);
+    }, [errors, scrollOnErrorValidation, isValidating]);
 
-    // Calculate visible fields count (simplified as per requirements)
-    const allFieldsLoaded = useMemo(() => {
-      return (
-        loadedFields.size >= formData.fields.filter((f) => !f.visibility).length
-      );
-    }, [loadedFields, formData.fields]);
-
-    // Stable callback for field load
-    const handleFieldLoad = useCallback((fieldId: string) => {
-      setLoadedFields((prev) => {
-        // Early return if already loaded
-        if (prev.has(fieldId)) return prev;
-
-        const newSet = new Set(prev);
-        newSet.add(fieldId);
-        return newSet;
-      });
-    }, []);
+    // Every type in the schema, nested and hidden fields included, so a field
+    // that appears later renders at once. A form made only of bundled types is
+    // ready in its first render; otherwise the submit button waits for the
+    // imports while the fields show their skeletons.
+    const fieldTypes = useMemo(
+      () => extractFieldTypes(formData),
+      [formData.fields]
+    );
+    const allFieldsLoaded = useFieldComponents(fieldTypes);
 
     // Memoized submit handler with stable dependencies
     const handleSubmit = useCallback(
       async (e: React.FormEvent) => {
         e.preventDefault();
+        const { values } = watcher.store.getState();
         setIsValidating(true);
 
         try {
@@ -104,7 +97,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           setIsValidating(false);
         }
       },
-      [onSubmit, validateForm, values]
+      [onSubmit, validateForm, watcher]
     );
 
     // Memoized loading overlay
@@ -170,10 +163,9 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           {...field}
           skeleton={skeleton?.component}
           showSkeletonLoading={skeleton?.visible}
-          onLoadComplete={handleFieldLoad}
         />
       ));
-    }, [formData.fields, skeleton, handleFieldLoad]);
+    }, [formData.fields, skeleton]);
 
     return (
       <form
@@ -198,10 +190,8 @@ const FormContent: React.FC<FormContentProps> = React.memo(
 
         {loadingOverlay}
 
-        {/* Render form fields with opacity control */}
         <div
           style={{
-            opacity: allFieldsLoaded ? 1 : 0,
             display: layout?.layoutType || "block",
             columnGap: layout?.layoutConfig?.columnGap || "1rem",
             rowGap: layout?.layoutConfig?.rowGap || "0rem",

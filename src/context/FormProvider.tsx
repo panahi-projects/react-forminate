@@ -6,9 +6,10 @@ import {
   validateForm,
 } from "@/helpers";
 import { shouldRefetchOptions, updateFieldCache } from "@/helpers";
-import { useDebouncedCallback, useDynamicOptions } from "@/hooks";
+import { useDynamicOptions } from "@/hooks";
 import {
   FieldIdType,
+  FormDataCollectionType,
   FormFieldType,
   FormProviderType,
   SupportedTypes,
@@ -16,171 +17,139 @@ import {
 import {
   collectEqualToDependents,
   collectFieldDependencies,
-  extractFieldTypes,
   findFieldById,
   isSelectField,
 } from "@/utils";
-import { preloadFields } from "@/utils/preload";
 import {
-  useCallback,
+  ReactNode,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import {
   FormActionsContext,
   FormContext,
+  FormContextMap,
   FormErrorsContext,
   FormMetaContext,
   FormRegistryContext,
   FormValuesContext,
 } from "./FormRegistryContext";
+import {
+  createFormStore,
+  FormState,
+  FormStore,
+  FormRegistry,
+  FormRegistryStoreContext,
+  FormStoreContext,
+  ownContextValues,
+  ownProvider,
+} from "./formStore";
 
-export const FormProvider: React.FC<FormProviderType> = ({
-  children,
-  formSchema,
-}) => {
-  const { registerForm, unregisterForm } = useContext(FormRegistryContext);
-  // Split state into smaller chunks
-  const [values, setValues] = useState<Record<string, any>>(() => {
-    return setDefaultsRecursively(formSchema.fields);
-  });
+const ActionsProvider = ownProvider(FormActionsContext);
+const ValuesProvider = ownProvider(FormValuesContext);
+const ErrorsProvider = ownProvider(FormErrorsContext);
+const MetaProvider = ownProvider(FormMetaContext);
+const LegacyProvider = ownProvider(FormContext);
 
-  // Use separate state for errors, touched, blurred
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [touched, setTouchedState] = useState<Record<FieldIdType, boolean>>({});
-  const [blurred, setBlurredState] = useState<Record<FieldIdType, boolean>>({});
+type FormActions = FormContextMap[string]["actions"];
+type FormMeta = FormContextMap[string]["meta"];
+type Latest = {
+  current: {
+    registry: Pick<FormRegistry, "registerForm" | "unregisterForm">;
+    formSchema: FormDataCollectionType;
+    fetchDynamicOptions: ReturnType<
+      typeof useDynamicOptions
+    >["fetchDynamicOptions"];
+  };
+};
 
-  const resetForm = useCallback(() => {
-    setValues(setDefaultsRecursively(formSchema.fields));
-    setErrors({});
-    setTouchedState({});
-    setBlurredState({});
-  }, [formSchema.fields]);
+const collectFetchOnInit = (fields: FormFieldType[], ids: string[] = []) => {
+  for (const field of fields) {
+    if (isSelectField(field) && field.dynamicOptions?.fetchOnInit) {
+      ids.push(field.fieldId);
+    }
+    if (field.fields?.length) collectFetchOnInit(field.fields, ids);
+  }
+  return ids;
+};
 
-  // Memoize all callbacks
-  const setValueImmediate = (fieldId: FieldIdType, value: SupportedTypes) => {
-    setValues((prev) => ({ ...prev, [fieldId]: value }));
+// Rebuilds a value only when one of the things it is built from changes.
+const memoizeLatest = <D extends unknown[], R>(build: (...deps: D) => R) => {
+  let last: { deps: D; result: R } | undefined;
+  return (...deps: D): R => {
+    if (!last || deps.some((dep, i) => dep !== last!.deps[i]))
+      last = { deps, result: build(...deps) };
+    return last.result;
+  };
+};
+
+// The actions are created once per form and read the latest state from the
+// store, so their identities never change and calling one re-renders nothing
+// beyond what the state change itself affects.
+const createFormController = (
+  store: FormStore,
+  observer: Observer,
+  latest: Latest
+) => {
+  const schema = () => latest.current.formSchema;
+  const setErrors = (
+    update: (prev: Record<string, string>) => Record<string, string>
+  ) => store.set("errors", update);
+  const timers = new Map<FieldIdType, ReturnType<typeof setTimeout>>();
+
+  let mapsFor: FormFieldType[] | undefined;
+  let dependencyMap: Record<string, string[]> = {};
+  let equalToDependents: Record<string, string[]> = {};
+  const dependencyMaps = () => {
+    const { fields } = schema();
+    if (fields !== mapsFor) {
+      mapsFor = fields;
+      dependencyMap = collectFieldDependencies(fields);
+      equalToDependents = collectEqualToDependents(fields);
+    }
+    return { dependencyMap, equalToDependents };
   };
 
-  const { dynamicOptions, fetchDynamicOptions } = useDynamicOptions(formSchema);
+  const fetchDynamicOptions: FormActions["fetchDynamicOptions"] = (...args) =>
+    latest.current.fetchDynamicOptions(...args);
 
-  const existingContext = useContext(FormContext);
-  const observer = useMemo(() => new Observer(), []);
-  const { options } = formSchema;
+  const fetchIfStale = async (
+    fieldId: string,
+    currentValues: Record<string, any>
+  ) => {
+    const field = findFieldById(fieldId, schema().fields, currentValues);
+    if (!field || !isSelectField(field) || !field.dynamicOptions) return;
 
-  // Stable reference for fetch function
-  const stableFetchDynamicOptions = useCallback(
-    async (fieldId: string, currentValues: Record<string, any>) => {
-      const field = findFieldById(fieldId, formSchema.fields, currentValues);
-      if (!field || !isSelectField(field) || !field.dynamicOptions) return;
+    if (!shouldRefetchOptions(field, currentValues)) {
+      return;
+    }
 
-      if (!shouldRefetchOptions(field, currentValues)) {
-        return;
-      }
+    try {
+      const options = await fetchDynamicOptions(fieldId, currentValues);
+      updateFieldCache(field, currentValues);
+      return options;
+    } catch (error) {
+      console.error(`Failed to fetch options for ${fieldId}`, error);
+    }
+  };
 
-      try {
-        const options = await fetchDynamicOptions(fieldId, currentValues);
-        updateFieldCache(field, currentValues);
-        return options;
-      } catch (error) {
-        console.error(`Failed to fetch options for ${fieldId}`, error);
-      }
-    },
-    [formSchema.fields, fetchDynamicOptions, values]
-  );
-
-  const dependencyMap = useMemo(
-    () => collectFieldDependencies(formSchema.fields),
-    [formSchema.fields]
-  );
-
-  const equalToDependents = useMemo(
-    () => collectEqualToDependents(formSchema.fields),
-    [formSchema.fields]
-  );
-
-  if (existingContext) {
-    return <>{children}</>;
-  }
-
-  useEffect(() => {
-    const fieldTypes = extractFieldTypes(formSchema);
-    requestIdleCallback(() => {
-      preloadFields(fieldTypes);
-    });
-  }, [formSchema]);
-
-  const setTouched = useMemo(
-    () => (fieldId: string, isTouched: boolean) => {
-      setTouchedState((prev) => ({ ...prev, [fieldId]: isTouched }));
-    },
-    []
-  );
-
-  const setBlurred = useMemo(
-    () => (fieldId: string, isBlurred: boolean) => {
-      setBlurredState((prev) => ({ ...prev, [fieldId]: isBlurred }));
-    },
-    []
-  );
-
-  const debouncedValidation = useDebouncedCallback(
-    useCallback(
-      (fieldId: FieldIdType, value: SupportedTypes) => {
-        const dependents = dependencyMap[fieldId];
-        if (dependents?.length) {
-          dependents.forEach((dep) => observer.notify(dep));
-        }
-
-        if (options?.validateFieldsOnBlur === false || blurred[fieldId]) {
-          validateField(fieldId, value);
-        }
-
-        // Re-check fields whose equalTo compares against this one, once the
-        // user has been through them (blurred) or they already show an error.
-        equalToDependents[fieldId]?.forEach((dependentId) => {
-          if (blurred[dependentId] || errors[dependentId] !== undefined) {
-            validateFieldOriginal(
-              dependentId,
-              values[dependentId],
-              formSchema,
-              values,
-              setErrors,
-              touched,
-              true
-            );
-          }
-        });
-
-        // Only fetch for dependent fields
-        if (dependencyMap[fieldId]) {
-          dependencyMap[fieldId].forEach(async (dependentFieldId) => {
-            const fetched = await stableFetchDynamicOptions(
-              dependentFieldId,
-              values
-            );
-            if (Array.isArray(fetched)) {
-              clearValueMissingFromOptions(dependentFieldId, fetched);
-            }
-          });
-        }
-      },
-      [formSchema, values, blurred, errors, touched]
-    ),
-    500
-  );
-
-  const setValue = useMemo(
-    () => (fieldId: FieldIdType, value: SupportedTypes) => {
-      setValueImmediate(fieldId, value);
-      debouncedValidation(fieldId, value);
-    },
-    [debouncedValidation]
-  );
+  const validateField = (fieldId: FieldIdType, value: SupportedTypes) => {
+    const { values, touched } = store.getState();
+    validateFieldOriginal(
+      fieldId,
+      value,
+      schema(),
+      values,
+      setErrors,
+      touched,
+      false
+    );
+  };
 
   // After a dependency change re-fetched a field's options, drop a selection
   // that is no longer among them (e.g. a city of the previous country).
@@ -188,7 +157,7 @@ export const FormProvider: React.FC<FormProviderType> = ({
     fieldId: FieldIdType,
     fetchedOptions: unknown[]
   ) => {
-    const current = values[fieldId];
+    const current = store.getState().values[fieldId];
     if (current === undefined || current === null || current === "") return;
     const allowed = new Set(
       fetchedOptions.map((option) =>
@@ -207,158 +176,304 @@ export const FormProvider: React.FC<FormProviderType> = ({
     }
   };
 
-  const validateField = useMemo(
-    () => (fieldId: FieldIdType, value: SupportedTypes) => {
-      validateFieldOriginal(
-        fieldId,
-        value,
-        formSchema,
+  const afterChange = (fieldId: FieldIdType, value: SupportedTypes) => {
+    const formSchema = schema();
+    const { values, errors, touched, blurred } = store.getState();
+    const { dependencyMap, equalToDependents } = dependencyMaps();
+    const dependents = dependencyMap[fieldId];
+    if (dependents?.length) {
+      dependents.forEach((dep) => observer.notify(dep));
+    }
+
+    if (
+      formSchema.options?.validateFieldsOnBlur === false ||
+      blurred[fieldId]
+    ) {
+      validateField(fieldId, value);
+    }
+
+    // Re-check fields whose equalTo compares against this one, once the
+    // user has been through them (blurred) or they already show an error.
+    equalToDependents[fieldId]?.forEach((dependentId) => {
+      if (blurred[dependentId] || errors[dependentId] !== undefined) {
+        validateFieldOriginal(
+          dependentId,
+          values[dependentId],
+          formSchema,
+          values,
+          setErrors,
+          touched,
+          true
+        );
+      }
+    });
+
+    // Only fetch for dependent fields
+    dependents?.forEach(async (dependentFieldId) => {
+      const fetched = await fetchIfStale(dependentFieldId, values);
+      if (Array.isArray(fetched)) {
+        clearValueMissingFromOptions(dependentFieldId, fetched);
+      }
+    });
+  };
+
+  const setValue = (fieldId: FieldIdType, value: SupportedTypes) => {
+    store.setKey("values", fieldId, value);
+    // One timer per field: typing in another field must not cancel the
+    // checks still pending for this one.
+    clearTimeout(timers.get(fieldId));
+    timers.set(
+      fieldId,
+      setTimeout(() => {
+        timers.delete(fieldId);
+        afterChange(fieldId, value);
+      }, 500)
+    );
+  };
+
+  const actions: FormActions = {
+    setValue,
+    validateField,
+    validateForm: async () => {
+      const { values, touched } = store.getState();
+      return await validateForm(
+        schema(),
         values,
-        setErrors,
+        (errors) => store.set("errors", errors),
         touched,
-        false
+        true
       );
     },
-    [formSchema, touched, values]
-  );
-
-  const validateFormWrapper = useMemo(
-    () => async () => {
-      return await validateForm(formSchema, values, setErrors, touched, true);
-    },
-    [formSchema, touched, values]
-  );
-
-  const getFieldSchemaById = useMemo(
-    () => (fieldId: string) => {
-      return findFieldById(
+    setTouched: (fieldId: string, isTouched: boolean) =>
+      store.setKey("touched", fieldId, isTouched),
+    setBlurred: (fieldId: string, isBlurred: boolean) =>
+      store.setKey("blurred", fieldId, isBlurred),
+    fetchDynamicOptions,
+    getFieldSchema: (fieldId: string) =>
+      findFieldById(
         fieldId,
-        formSchema.fields,
-        values,
-        formSchema
-      ) as FormFieldType | null;
-    },
-    [formSchema, values]
-  );
+        schema().fields,
+        store.getState().values,
+        schema()
+      ) as FormFieldType | null,
+    shouldShowField: (field: FormFieldType) =>
+      shouldShowField(field, store.getState().values, schema()),
+    observer,
+    resetForm: () =>
+      store.reset({
+        ...store.getState(),
+        values: setDefaultsRecursively(schema().fields),
+        errors: {},
+        touched: {},
+        blurred: {},
+      }),
+  };
 
-  const handleVisibility = useMemo(
-    () => (field: FormFieldType) => {
-      return shouldShowField(field, values, formSchema);
-    },
-    [formSchema, values]
+  // Everything the public contexts and the registry carry is replaced when the
+  // state behind it changes, so that code comparing it (an effect or a memo
+  // that depends on shouldShowField, say) runs again.
+  const selectActions = memoizeLatest(
+    (
+      _values: FormState["values"],
+      _touched: FormState["touched"],
+      _formSchema: FormDataCollectionType
+    ): FormActions => ({
+      ...actions,
+      validateField: (...args) => actions.validateField(...args),
+      validateForm: (...args) => actions.validateForm(...args),
+      getFieldSchema: (...args) => actions.getFieldSchema(...args),
+      shouldShowField: (...args) => actions.shouldShowField(...args),
+    })
   );
+  const currentActions = () => {
+    const { values, touched } = store.getState();
+    return selectActions(values, touched, schema());
+  };
 
-  // Memoized actions
-  const actions = useMemo(
-    () => ({
-      setValue,
-      validateField,
-      validateForm: validateFormWrapper,
-      setTouched,
-      setBlurred,
-      fetchDynamicOptions,
-      getFieldSchema: getFieldSchemaById,
-      shouldShowField: handleVisibility,
-      observer,
-      resetForm,
-    }),
-    [
-      setValue,
-      validateField,
-      validateFormWrapper,
-      setTouched,
-      setBlurred,
-      fetchDynamicOptions,
-      getFieldSchemaById,
-      handleVisibility,
-      observer,
-      resetForm,
-    ]
-  );
-
-  // Memoized meta
-  const meta = useMemo(
-    () => ({
+  const selectMeta = memoizeLatest(
+    (
+      dynamicOptions: FormState["dynamicOptions"],
+      formSchema: FormDataCollectionType,
+      touched: FormState["touched"],
+      blurred: FormState["blurred"]
+    ): FormMeta => ({
       dynamicOptions,
       formSchema,
-      formOptions: options,
+      formOptions: formSchema.options,
       touched,
       blurred,
-    }),
-    [dynamicOptions, formSchema, options, touched, blurred]
+    })
   );
+  const currentMeta = () => {
+    const { dynamicOptions, touched, blurred } = store.getState();
+    return selectMeta(dynamicOptions, schema(), touched, blurred);
+  };
 
-  // Initialize dynamic options (only once on mount)
-  useEffect(() => {
-    const traverseAndFetch = async (fields: FormFieldType[]) => {
-      for (const field of fields) {
-        if (isSelectField(field)) {
-          if (field.dynamicOptions?.fetchOnInit) {
-            await stableFetchDynamicOptions(field.fieldId, values);
-          }
-        }
-        if (field.fields?.length) {
-          await traverseAndFetch(field.fields);
-        }
-      }
-    };
+  const dispose = () => {
+    timers.forEach(clearTimeout);
+    timers.clear();
+  };
 
-    traverseAndFetch(formSchema.fields);
-  }, [formSchema.fields, stableFetchDynamicOptions]);
+  return { actions, currentActions, currentMeta, fetchIfStale, dispose };
+};
 
-  const contextRef = useRef({});
+type FormController = ReturnType<typeof createFormController>;
 
-  const memoizedContext = useMemo(
-    () => ({
-      ...contextRef.current,
-      values,
-      actions,
-      errors,
-      meta,
-    }),
-    [values, actions, errors, meta]
+// Keeps the public contexts current for code that reads them directly. The
+// built-in fields subscribe to the store instead, so a change here re-renders
+// only those consumers.
+const LegacyContexts = ({
+  store,
+  controller,
+  formSchema,
+  children,
+}: {
+  store: FormStore;
+  controller: FormController;
+  formSchema: FormDataCollectionType;
+  children: ReactNode;
+}) => {
+  const state = useSyncExternalStore(
+    store.subscribe,
+    store.getState,
+    store.getState
   );
-
-  useEffect(() => {
-    registerForm(formSchema.formId, memoizedContext);
-
-    return () => {
-      unregisterForm(formSchema.formId);
+  const actions = controller.currentActions();
+  const meta = controller.currentMeta();
+  const legacy = useMemo(() => {
+    const value = {
+      values: state.values,
+      errors: state.errors,
+      dynamicOptions: state.dynamicOptions,
+      formSchema,
+      observer: actions.observer,
+      formOptions: formSchema.options,
+      touched: state.touched,
+      blurred: state.blurred,
+      setTouched: actions.setTouched,
+      setBlurred: actions.setBlurred,
+      setValue: actions.setValue,
+      validateField: actions.validateField,
+      validateForm: actions.validateForm,
+      shouldShowField: actions.shouldShowField,
+      fetchDynamicOptions: actions.fetchDynamicOptions,
+      getFieldSchema: actions.getFieldSchema,
+      resetForm: actions.resetForm,
     };
-  }, [values, errors]);
+    ownContextValues.set(value, [actions, state.values, state.errors, meta]);
+    return value;
+  }, [state, formSchema, actions, meta]);
 
   return (
-    <FormActionsContext.Provider value={actions}>
-      <FormValuesContext.Provider value={values}>
-        <FormErrorsContext.Provider value={errors}>
-          <FormMetaContext.Provider value={meta}>
+    <ActionsProvider value={actions}>
+      <ValuesProvider value={state.values}>
+        <ErrorsProvider value={state.errors}>
+          <MetaProvider value={meta}>
             {/* Legacy context provider for backwards compatibility */}
-            <FormContext.Provider
-              value={{
-                values,
-                errors,
-                dynamicOptions,
-                formSchema,
-                observer,
-                formOptions: options,
-                touched,
-                blurred,
-                setTouched,
-                setBlurred,
-                setValue,
-                validateField,
-                validateForm: validateFormWrapper,
-                shouldShowField: handleVisibility,
-                fetchDynamicOptions,
-                getFieldSchema: getFieldSchemaById,
-                resetForm,
-              }}
-            >
-              {children}
-            </FormContext.Provider>
-          </FormMetaContext.Provider>
-        </FormErrorsContext.Provider>
-      </FormValuesContext.Provider>
-    </FormActionsContext.Provider>
+            <LegacyProvider value={legacy}>{children}</LegacyProvider>
+          </MetaProvider>
+        </ErrorsProvider>
+      </ValuesProvider>
+    </ActionsProvider>
   );
+};
+
+const FormStateProvider: React.FC<FormProviderType> = ({
+  children,
+  formSchema,
+}) => {
+  // An app can provide FormRegistryContext itself, without our registry.
+  const registry =
+    useContext(FormRegistryStoreContext) ?? useContext(FormRegistryContext);
+  const [store] = useState(() =>
+    createFormStore({
+      values: setDefaultsRecursively(formSchema.fields),
+      errors: {},
+      touched: {},
+      blurred: {},
+      dynamicOptions: {},
+    })
+  );
+  const [observer] = useState(() => new Observer());
+  const { dynamicOptions, fetchDynamicOptions } = useDynamicOptions(formSchema);
+  // Published after the commit, as the contexts did before the store: code
+  // that awaits fetchDynamicOptions and then sets state from a stale closure
+  // relies on an effect correcting it afterwards (GridViewField does).
+  useEffect(() => {
+    store.set("dynamicOptions", dynamicOptions);
+  }, [store, dynamicOptions]);
+
+  const latest: Latest = useRef({ registry, formSchema, fetchDynamicOptions });
+  latest.current = { registry, formSchema, fetchDynamicOptions };
+
+  const controller = useMemo(
+    () => createFormController(store, observer, latest),
+    [store, observer]
+  );
+  const { actions, currentActions, fetchIfStale } = controller;
+  useEffect(() => controller.dispose, [controller]);
+
+  // Selects with fetchOnInit load on mount, and again on later changes once
+  // a value they depend on changed or their cache expired.
+  useEffect(() => {
+    const ids = collectFetchOnInit(formSchema.fields);
+    if (!ids.length) return;
+    const fetchAll = async () => {
+      const { values } = store.getState();
+      for (const fieldId of ids) await fetchIfStale(fieldId, values);
+    };
+    fetchAll();
+    return store.subscribe(fetchAll);
+  }, [store, fetchIfStale, formSchema.fields]);
+
+  const { formId } = formSchema;
+  useEffect(() => {
+    const register = () => {
+      const { values, errors } = store.getState();
+      latest.current.registry.registerForm(formId, {
+        values,
+        errors,
+        actions: controller.currentActions(),
+        meta: controller.currentMeta(),
+      });
+    };
+    register();
+    const unsubscribe = store.subscribe(register);
+    return () => {
+      unsubscribe();
+      latest.current.registry.unregisterForm(formId);
+    };
+  }, [formId, store, controller]);
+
+  const storeContext = useMemo(
+    () => ({
+      store,
+      actions,
+      currentActions,
+      formSchema,
+      formOptions: formSchema.options,
+    }),
+    [store, actions, currentActions, formSchema]
+  );
+
+  return (
+    <FormStoreContext.Provider value={storeContext}>
+      <LegacyContexts
+        store={store}
+        controller={controller}
+        formSchema={formSchema}
+      >
+        {children}
+      </LegacyContexts>
+    </FormStoreContext.Provider>
+  );
+};
+
+export const FormProvider: React.FC<FormProviderType> = (props) => {
+  // A provider inside another form's provider shares that form's state.
+  const existingContext = useContext(FormContext);
+  if (existingContext) {
+    return <>{props.children}</>;
+  }
+  return <FormStateProvider {...props} />;
 };

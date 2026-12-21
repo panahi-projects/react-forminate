@@ -1,6 +1,7 @@
 import { ARRAY_FIELD_TYPES } from "@/constants";
-import { useFieldEvents } from "@/hooks";
-import { FieldIdType, SupportedTypes } from "@/types";
+import type { FormStoreContextValue } from "@/context/formStore";
+import { BaseField, FieldIdType, SupportedTypes } from "@/types";
+import { fallbackValue } from "@/utils";
 import React from "react";
 
 export interface EventHandlersResult<T = HTMLElement> {
@@ -29,10 +30,7 @@ export interface EventHandlersResult<T = HTMLElement> {
   };
 }
 
-interface BuildFieldEventHandlersParams<T = HTMLInputElement> {
-  fieldId: string;
-  value: any;
-  type?: string;
+interface FieldEvents<T = HTMLInputElement> {
   onCustomChange?: (e: React.ChangeEvent<T>, ...args: any[]) => void;
   onCustomClick?: (e: React.MouseEvent<T>, ...args: any[]) => void;
   onCustomBlur?: (e: React.FocusEvent<T>, ...args: any[]) => void;
@@ -43,30 +41,15 @@ interface BuildFieldEventHandlersParams<T = HTMLInputElement> {
   onCustomMouseEnter?: (e: React.MouseEvent<T>, ...args: any[]) => void;
   onCustomMouseLeave?: (e: React.MouseEvent<T>, ...args: any[]) => void;
   onCustomContextMenu?: (e: React.MouseEvent<T>, ...args: any[]) => void;
-  onCustomUpload?: (
-    files: File[],
-    fieldId: string,
-    event?: React.SyntheticEvent<T>,
-    ...args: any[]
-  ) => void;
-
+  onCustomUpload?: (files: File[], fieldId: string, ...args: any[]) => void;
   onCustomRemove?: (
     file: File | string, // Could be file object or file name/id
     fieldId: string,
     ...args: any[]
   ) => void;
-  onCustomChangeItems?: (
-    items: (string | number | boolean)[],
-    fieldId: FieldIdType
-  ) => void;
-  onCustomAddItems?: (
-    items: (string | number | boolean)[],
-    fieldId: FieldIdType
-  ) => void;
-  onCustomRemoveItems?: (
-    items: (string | number | boolean)[],
-    fieldId: FieldIdType
-  ) => void;
+  onCustomChangeItems?: (...args: any[]) => void;
+  onCustomAddItems?: (...args: any[]) => void;
+  onCustomRemoveItems?: (...args: any[]) => void;
   onCustomSearch?: (
     items: (string | number | boolean)[],
     selectedItems: (string | number | boolean)[],
@@ -75,76 +58,113 @@ interface BuildFieldEventHandlersParams<T = HTMLInputElement> {
   ) => void;
 }
 
-export const buildFieldEventHandlers = <T = HTMLInputElement>({
-  fieldId,
-  value,
-  type,
-  onCustomChange,
-  onCustomClick,
-  onCustomBlur,
-  onCustomFocus,
-  onCustomKeyDown,
-  onCustomKeyUp,
-  onCustomMouseDown,
-  onCustomMouseEnter,
-  onCustomMouseLeave,
-  onCustomContextMenu,
-  onCustomUpload,
-  onCustomRemove,
-  onCustomAddItems,
-  onCustomChangeItems,
-  onCustomRemoveItems,
-  onCustomSearch,
-}: BuildFieldEventHandlersParams<T>): EventHandlersResult<T> => {
-  const { setBlurred, setValue, handleCustomEvent, setTouched } =
-    useFieldEvents();
+export interface FieldEventHandlersOptions {
+  // useOptimizedField falls back to the type's empty value with ?? and
+  // validates that on blur; useField falls back with || and validates the
+  // stored value. Where FormContext is overridden, only the former gives its
+  // values to onCustomFocus and onCustomBlur.
+  nullish: boolean;
+  // Blur validates only after a focus, which these record.
+  focused: { current: boolean };
+  onFocused?: (focused: boolean) => void;
+}
+
+const noop = () => {};
+
+// Handlers read the form state when they run, so they stay the same across
+// renders and do not subscribe the field to the whole form.
+export const buildFieldEventHandlers = <T = HTMLInputElement>(
+  {
+    store,
+    actions,
+    formSchema,
+    formOptions,
+    formContext,
+  }: FormStoreContextValue,
+  fieldProps: BaseField,
+  { nullish, focused, onFocused }: FieldEventHandlersOptions
+): EventHandlersResult<T> => {
+  const { fieldId, type } = fieldProps;
+  const events = (fieldProps.events || {}) as FieldEvents<T>;
+
+  // An overridden FormContext handles the events; validation, and touched on
+  // blur, go through the actions.
+  const form = formContext ?? actions;
+  const formState = () => formContext ?? store.getState();
+  const focusValues = () => (nullish ? formState() : store.getState()).values;
+
+  const storedValue = () => store.getState().values[fieldId];
+  const shownValue = () => {
+    const value = storedValue();
+    return nullish
+      ? (value ?? fallbackValue[type])
+      : value || fallbackValue[type];
+  };
+
+  const handleCustomEvent = (
+    handler: ((...args: any[]) => void) | undefined,
+    event: unknown,
+    newValue?: unknown
+  ) => {
+    if (!handler) return;
+    const { values, errors } = formState();
+    handler(
+      event,
+      fieldId,
+      { ...values, [fieldId]: newValue ?? values[fieldId] },
+      form.getFieldSchema(fieldId),
+      formContext?.formSchema ?? formSchema,
+      errors
+    );
+  };
 
   const handleFocus = (e: React.FocusEvent<T>) => {
-    setTouched(fieldId, true);
-    handleCustomEvent(onCustomFocus, e, fieldId);
+    form.setTouched(fieldId, true);
+    focused.current = true;
+    onFocused?.(true);
+    events.onCustomFocus?.(e, fieldId, focusValues(), fieldProps, formSchema);
   };
 
   const handleBlur = (e: React.FocusEvent<T>) => {
-    setBlurred(fieldId, true);
-
-    if (onCustomBlur) {
-      handleCustomEvent(onCustomBlur, e, fieldId);
+    form.setBlurred(fieldId, true);
+    actions.setTouched(fieldId, true);
+    if (focused.current && formOptions?.validateFieldsOnBlur !== false) {
+      actions.validateField(
+        fieldId,
+        (nullish ? shownValue() : storedValue()) as SupportedTypes
+      );
     }
+    events.onCustomBlur?.(e, fieldId, focusValues(), fieldProps, formSchema);
   };
 
   const handleChange = (e: React.ChangeEvent<T>) => {
-    const newValue =
-      type === "number" ? +(e.target as any).value : (e.target as any).value;
+    const target = e.target as unknown as HTMLInputElement;
+    const newValue = type === "number" ? +target.value : target.value;
     let newFieldValue: SupportedTypes = newValue;
 
     if (ARRAY_FIELD_TYPES.includes(type as string)) {
-      const checked = (e.target as any).checked;
-      const currentValue = value || [];
-      const newValueArray = checked
-        ? [...currentValue, newValue]
-        : currentValue.filter((item: any) => item !== newValue);
-
-      newFieldValue = newValueArray;
+      const currentValue = (shownValue() || []) as unknown[];
+      newFieldValue = (
+        target.checked
+          ? [...currentValue, newValue]
+          : currentValue.filter((item) => item !== newValue)
+      ) as SupportedTypes;
     }
 
     // Always update value
-    setValue(fieldId, newFieldValue);
+    form.setValue(fieldId, newFieldValue);
 
-    handleCustomEvent(onCustomChange, e, fieldId, newFieldValue);
+    handleCustomEvent(events.onCustomChange, e, newFieldValue);
   };
 
   const handleUpload = (files: FileList | File[]) => {
-    const fileArray = Array.from(files instanceof FileList ? files : files);
-    if (onCustomUpload) {
-      onCustomUpload(fileArray, fieldId);
-    }
-    setValue(fieldId, fileArray);
+    const fileArray = Array.from(files);
+    events.onCustomUpload?.(fileArray, fieldId);
+    form.setValue(fieldId, fileArray);
   };
 
   const handleRemove = (file: File | string) => {
-    if (onCustomRemove) {
-      onCustomRemove(file, fieldId);
-    }
+    events.onCustomRemove?.(file, fieldId);
     // Update form value logic would need current value
   };
 
@@ -153,40 +173,38 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>({
     selectedItems?: (string | number | boolean)[],
     searchTerm?: string | null
   ) => {
-    if (onCustomSearch) {
-      onCustomSearch(
-        items || [],
-        selectedItems || [],
-        fieldId,
-        searchTerm || ""
-      );
-    }
+    events.onCustomSearch?.(
+      items || [],
+      selectedItems || [],
+      fieldId,
+      searchTerm || ""
+    );
   };
 
-  const wrapHandler = (handler: any) => {
-    return (e: any) => handleCustomEvent(handler, e, fieldId, value);
-  };
+  // Most fields have none of these handlers, so they share one no-op.
+  const wrapHandler = (handler: ((...args: any[]) => void) | undefined) =>
+    handler ? (e: any) => handleCustomEvent(handler, e, shownValue()) : noop;
 
   return {
     htmlHandlers: {
       onChange: handleChange,
-      onClick: wrapHandler(onCustomClick),
+      onClick: wrapHandler(events.onCustomClick),
       onBlur: handleBlur,
       onFocus: handleFocus,
-      onKeyDown: wrapHandler(onCustomKeyDown),
-      onKeyUp: wrapHandler(onCustomKeyUp),
-      onMouseDown: wrapHandler(onCustomMouseDown),
-      onMouseEnter: wrapHandler(onCustomMouseEnter),
-      onMouseLeave: wrapHandler(onCustomMouseLeave),
-      onContextMenu: wrapHandler(onCustomContextMenu),
+      onKeyDown: wrapHandler(events.onCustomKeyDown),
+      onKeyUp: wrapHandler(events.onCustomKeyUp),
+      onMouseDown: wrapHandler(events.onCustomMouseDown),
+      onMouseEnter: wrapHandler(events.onCustomMouseEnter),
+      onMouseLeave: wrapHandler(events.onCustomMouseLeave),
+      onContextMenu: wrapHandler(events.onCustomContextMenu),
     },
     customHandlers: {
-      onUpload: onCustomUpload ? handleUpload : undefined,
-      onRemove: onCustomRemove ? handleRemove : undefined,
-      onAddItems: wrapHandler(onCustomAddItems),
-      onRemoveItems: wrapHandler(onCustomRemoveItems),
-      onChangeItems: wrapHandler(onCustomChangeItems),
-      onSearch: onCustomSearch ? handleSearch : undefined,
+      onUpload: events.onCustomUpload ? handleUpload : undefined,
+      onRemove: events.onCustomRemove ? handleRemove : undefined,
+      onAddItems: wrapHandler(events.onCustomAddItems),
+      onRemoveItems: wrapHandler(events.onCustomRemoveItems),
+      onChangeItems: wrapHandler(events.onCustomChangeItems),
+      onSearch: events.onCustomSearch ? handleSearch : undefined,
     },
   };
 };

@@ -14,6 +14,10 @@ Check these when upgrading from 1.1.0-beta.15:
 - **Dependent select values are cleared** when a dependency change re-fetches the options and the current value is no longer among them. Example: the city is cleared when the country changes.
 - **Disabled buttons** with default styling keep their colour at 0.65 opacity, instead of white text on a light grey background.
 - **`fetchDynamicOptions`** now resolves with the fetched options instead of `undefined`. Its public type is still `Promise<void>`.
+- **Fields show while a field type loads.** The form used to stay invisible until every field had loaded. Now the fields that are ready render at once, and a field whose type is still loading shows `options.skeleton` (nothing with `visible: false`). The loading overlay and the hidden submit button stay until all types have loaded.
+- **Custom components that use the hooks** (JSON schemas are not affected):
+  - The actions from `useFormActions()` are now stable. An effect or memo that lists `validateForm`, `validateField` or the whole actions object as a dependency no longer re-runs on every change, unless the component also reads `shouldShowField` or `getFieldSchema`. List the values it depends on instead.
+  - If you override one of the form contexts, render its `.Provider`, e.g. `<FormErrorsContext.Provider value={...}>`. With React 19's shorter `<FormErrorsContext value={...}>`, only a `DynamicForm` below it follows the override. These use the form's own state instead: `useFormActions()`, `useFormValue()` and `useFormError()` in a component outside `DynamicForm`, e.g. a toolbar next to `children` in a `customProvider`; the fields of a `container` whose `as` component renders the override; and, for `FormRegistryContext`, the hooks that take a `formId`. Overrides through `customProvider` still work.
 
 ### Added
 
@@ -35,8 +39,27 @@ Check these when upgrading from 1.1.0-beta.15:
 - **README**: how to import the default styles, and an upgrade note for the 1.1.0-beta.10 renames (`submit.visibility` → `submit.visible`, `skeleton.showSkeletonLoading` → `skeleton.visible`).
 - **Playground** (`npm run playground`): a Vite app in `playground/` that demos every field type and feature against the library source. `npm --prefix playground run dev:dist` runs it against the built `dist/` instead.
 
+### Changed
+
+- **Forms render in their first commit.** Text-like inputs, `select`, `radio`, `checkbox`, `textarea` and `date` are bundled with the library instead of loaded per field type, and no field type goes through `React.lazy` or `Suspense` any more. A form made of these types no longer waits for React's Suspense reveal (about 300 ms, sometimes twice) before it shows.
+  - `group`, `container`, `content`, `spacer`, `button`, `gridview`, `file` and `multiSelect` are still loaded on demand. A form imports all the types it needs at once, nested and hidden fields included, so there is no second wave.
+  - Components added with `registerField` still render inside a `Suspense` boundary, so a `React.lazy` custom field keeps working.
+- **A change re-renders only the fields it affects.** Typing, focusing or blurring a field re-renders that field, plus the fields whose visibility or computed props depend on it. It used to re-render every field in the form.
+  - Built-in fields subscribe to their own value, error, touched and blurred state. `useField` and `useOptimizedField` return the same shape as before. Reading `values`, `errors` or `dynamicOptions` from `useField`, or `formContext` from `useOptimizedField`, subscribes the component to all of it, as before. These properties are now getters, so their types are `readonly`.
+  - `useFormValue(fieldId)` and `useFormError(fieldId)` re-render only when that field's value or error changes.
+  - `useFormActions()` and `useFormActions(formId)` re-render a component only if it reads `shouldShowField` or `getFieldSchema`. A component that only uses the other actions, e.g. `setValue`, no longer re-renders on every change.
+  - `useFormValues`, `useFormErrors` and `useFormMeta` re-render when the part of the state they return changes. For `useFormMeta` that is `touched`, `blurred`, `dynamicOptions` or the schema. With a `formId`, they re-render on every change in that form.
+  - `useForm`, `useFormReg` and a direct `useContext(FormContext)` or `useContext(FormRegistryContext)` still update on every change.
+
 ### Fixed
 
+- **`useField`** logged `[fieldId] Observer triggered!` to the console on every dependency change.
+- **Validation after a pause in typing** used one timer for the whole form. A change to another field within 500 ms cancelled the first field's validation, its `equalTo` re-checks and the re-fetch of its dependent options. Each field now has its own timer.
+- **Nested computed props.** Inside a `container` or `group`, at any depth, a field whose `visibility` is `{ fn, dependsOn }` never appeared or disappeared, and a changed computed `placeholder` was not shown. A `placeholder` is still recomputed only when another computed prop in the same container or group, e.g. a `label`, depends on the same field.
+- **`FormRegistryProvider`**:
+  - After a form's `formId` changed, the form stayed registered under the old one until the next change in it.
+  - A select with `fetchOnInit` requested its options more than once on mount.
+- **`customProvider`** that supplies only `FormContext` crashed with "Cannot destructure property 'validateForm'".
 - **Stuck loading state.** These forms stayed in the loading state forever and never showed their fields or submit button:
   - a form with a top-level `group`, `container`, `content` or `gridview`;
   - a `container` whose custom `as` component doesn't forward `ref`.

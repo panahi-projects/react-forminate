@@ -1,5 +1,11 @@
 // formHooks.ts
-import { useContext } from "react";
+import {
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { SupportedTypes, FieldIdType, FormContextType } from "@/types";
 import {
   FormActionsContext,
@@ -9,19 +15,88 @@ import {
   FormRegistryContext,
   FormValuesContext,
 } from "@/context";
+import type { FormContextMap } from "@/context";
+import {
+  FormRegistryStoreContext,
+  FormState,
+  FormStoreContext,
+  FormStoreReader,
+} from "@/context/formStore";
+
+type FormActions = FormContextMap[string]["actions"];
+
+const noopSubscribe = () => () => {};
+
+// The registered form for formId; re-renders the caller when it changes.
+const useRegisteredForm = (formId: string) => {
+  const registry = useContext(FormRegistryStoreContext);
+  // An app can provide FormRegistryContext itself, without our registry.
+  if (!registry) return useContext(FormRegistryContext)?.forms?.[formId];
+  const read = () => registry.getForms()[formId];
+  return useSyncExternalStore(registry.subscribe, read, read);
+};
+
+// The form's actions. Most components only call them from event handlers, so
+// a state change re-renders the caller only once it has read an action that
+// can shape what it renders.
+const useTrackedActions = (
+  subscribe: (listener: () => void) => () => void,
+  getActions: () => FormActions | undefined
+): FormActions | undefined => {
+  const tracked = useRef<{
+    inUse: boolean;
+    from?: () => FormActions | undefined;
+    actions?: FormActions;
+  }>({ inUse: false }).current;
+  const read = () => {
+    const next = getActions();
+    // setValue is the same for the life of a form, so a different one means
+    // another form registered with the same id.
+    if (
+      tracked.inUse ||
+      tracked.from !== getActions ||
+      next?.setValue !== tracked.actions?.setValue
+    ) {
+      tracked.from = getActions;
+      tracked.actions = next;
+    }
+    return tracked.actions;
+  };
+  const actions = useSyncExternalStore(subscribe, read, read);
+  return useMemo(
+    () =>
+      actions && {
+        ...actions,
+        get getFieldSchema() {
+          tracked.inUse = true;
+          return actions.getFieldSchema;
+        },
+        get shouldShowField() {
+          tracked.inUse = true;
+          return actions.shouldShowField;
+        },
+      },
+    [actions, tracked]
+  );
+};
+
+// One entry of the enclosing form's state, re-rendering only when it changes.
+const useOwnFormEntry = <S extends "values" | "errors">(
+  store: FormStoreReader | undefined,
+  slice: S,
+  key: string
+) => {
+  const read = () =>
+    store?.getState()[slice][key] as FormState[S][string] | undefined;
+  return useSyncExternalStore(store?.subscribe ?? noopSubscribe, read, read);
+};
 
 // Values hooks
 export const useFormValues = (
   formId?: string
 ): Record<string, SupportedTypes> => {
   if (formId) {
-    const context = useContext(FormRegistryContext);
-    if (!context) {
-      throw new Error(
-        "useFormValues must be used within a FormRegistryProvider"
-      );
-    }
-    return context?.forms?.[formId]?.values || {};
+    return useRegisteredForm(formId)?.values || {};
   }
   return useContext(FormValuesContext);
 };
@@ -30,39 +105,46 @@ export const useFormValue = (
   fieldId: string,
   formId?: string
 ): SupportedTypes => {
+  const store = formId ? undefined : useContext(FormStoreContext)?.store;
+  const value = useOwnFormEntry(store, "values", fieldId);
+  if (store) return value;
   const values = useFormValues(formId);
   return values[fieldId];
 };
 
 // Actions hooks
-export const useFormActions = (formId?: string) => {
+export const useFormActions = (formId?: string): FormActions => {
   if (formId) {
-    const context = useContext(FormRegistryContext);
-    if (!context) {
-      throw new Error(
-        "useFormActions must be used within a FormRegistryProvider"
-      );
-    }
-    return context?.forms?.[formId]?.actions || {};
+    const registry = useContext(FormRegistryStoreContext);
+    const actions = registry
+      ? useTrackedActions(
+          registry.subscribe,
+          useCallback(
+            () => registry.getForms()[formId]?.actions,
+            [registry, formId]
+          )
+        )
+      : useContext(FormRegistryContext)?.forms?.[formId]?.actions;
+    return actions || ({} as FormActions);
   }
-  return useContext(FormActionsContext);
+  const form = useContext(FormStoreContext);
+  if (!form) return useContext(FormActionsContext);
+  const actions = useTrackedActions(form.store.subscribe, form.currentActions);
+  return form.overridden ? form.actions : actions!;
 };
 
 // Errors hooks
 export const useFormErrors = (formId?: string): Record<string, string> => {
   if (formId) {
-    const context = useContext(FormRegistryContext);
-    if (!context) {
-      throw new Error(
-        "useFormErrors must be used within a FormRegistryProvider"
-      );
-    }
-    return context?.forms?.[formId]?.errors || {};
+    return useRegisteredForm(formId)?.errors || {};
   }
   return useContext(FormErrorsContext);
 };
 
 export const useFormError = (fieldId: string, formId?: string): string => {
+  const store = formId ? undefined : useContext(FormStoreContext)?.store;
+  const error = useOwnFormEntry(store, "errors", fieldId);
+  if (store) return error || "";
   const errors = useFormErrors(formId);
   return errors[fieldId] || "";
 };
@@ -70,11 +152,7 @@ export const useFormError = (fieldId: string, formId?: string): string => {
 // Meta hooks
 export const useFormMeta = (formId?: string) => {
   if (formId) {
-    const context = useContext(FormRegistryContext);
-    if (!context) {
-      throw new Error("useFormMeta must be used within a FormRegistryProvider");
-    }
-    return context?.forms?.[formId]?.meta || {};
+    return useRegisteredForm(formId)?.meta || {};
   }
   return useContext(FormMetaContext);
 };
@@ -82,8 +160,7 @@ export const useFormMeta = (formId?: string) => {
 // Legacy hook (backwards compatibility)
 export const useForm = (formId?: string): FormContextType => {
   if (formId) {
-    const registeredContext = useContext(FormRegistryContext);
-    const ctx = registeredContext?.forms[formId];
+    const ctx = useRegisteredForm(formId);
     if (ctx) {
       return {
         values: ctx.values,
