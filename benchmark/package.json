@@ -11,7 +11,8 @@
     "preview": "vite preview --port 5310 --strictPort",
     "preview:npm": "vite preview --mode npm --port 5311 --strictPort",
     "bench": "node scripts/bench.mjs",
-    "report": "node scripts/report.mjs"
+    "report": "node scripts/report.mjs",
+    "budget": "node scripts/budget.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.16",
