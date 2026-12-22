@@ -4,30 +4,57 @@
         </a>
 </div>
 
-<h1 align="center">React Forminate⚡️</h1>
-<p align="center">The most dynamic form builder for React</p>
+<h1 align="center">React Forminate</h1>
+<p align="center"><strong>Schema-driven forms for React.</strong><br />Describe a form once as data. Get rendering, validation, conditional logic and your own styling.</p>
 
 <div align="center">
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![npm version](https://img.shields.io/npm/v/react-forminate?color=0B8FA6)](https://www.npmjs.com/package/react-forminate)
+[![npm downloads](https://img.shields.io/npm/dm/react-forminate?color=0B8FA6)](https://www.npmjs.com/package/react-forminate)
+[![gzip size](https://img.shields.io/badge/gzip-~21%20kB-34D07A)](./benchmark)
+[![TypeScript](https://img.shields.io/badge/TypeScript-ready-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-%E2%89%A5%2018-149ECA?logo=react&logoColor=white)](https://react.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
+[Documentation](https://react-forminate.netlify.app/) · [Quick start](#basic-usage-) · [Styling](#styling-) · [Changelog](./CHANGELOG.md)
 
 </div>
 
 <br />
-<p align="center">The ultimate plug-and-play form engine for modern React apps. Build fully dynamic, schema-based forms in seconds with advanced features like conditional logic, file uploads, and real-time validation.</p>
+
+React Forminate turns a JSON-like schema into a working form. Fields, validation rules, visibility conditions, API-driven options and layout all live in one typed object, so a form can be reviewed, reused, or even sent by your server. It fits simple contact forms as well as long, dynamic ones with nested groups and dependent fields.
 
 ## Features ✨
 
-- **Schema-Driven Forms** - JSON-powered forms with zero boilerplate
-- **Real-Time Validation** - Built-in validators + custom async validation
-- **Conditional Logic** - Show/hide fields based on other fields' values
-- **File Handling** - Uploads with previews (Base64/Blob/File)
-- **API-Driven Fields** - Dynamic options from endpoints
-- **TypeScript Ready** - Full type safety
-- **Fast and Small** - Typing re-renders only the fields it affects
-- **Accessibility** - ARIA attributes out of the box
-- **Extensible** - Add custom fields and validators
-- **Bring Your Own Design System** - Tailwind CSS, CSS Modules, Bootstrap, shadcn/ui, Material UI, or a few CSS variables
+**Building forms**
+
+- **Schema-driven**: one typed object describes the whole form
+- **Rich field set**: inputs, textarea, date, select, multi-select, radio, checkbox, file, button, content and grid view
+- **Nested structure**: groups and containers at any depth
+- **Layouts**: grid, flex or block, with column and row placement per field
+
+**Logic and data**
+
+- **Conditional fields**: show, hide, disable or require fields based on other values
+- **Computed properties**: labels, options, placeholders and more can be functions of the form values
+- **Dependent options**: a selection that is no longer offered is cleared automatically
+- **API-driven options**: endpoints with parameters, response transforms, caching and pagination
+
+**Validation**
+
+- **Built-in rules**: required, email, URL, password strength, pattern, length, number, date, item count and field matching
+- **Custom rules**: synchronous or asynchronous, per field or registered globally
+- **Your timing**: validate on blur or while typing, and scroll to the first error
+
+**Developer experience**
+
+- **TypeScript first**: types for schemas, fields, themes and hooks
+- **Your design system**: Tailwind CSS, CSS Modules, Bootstrap, shadcn/ui, Material UI or plain CSS variables
+- **Extensible**: register your own field types and validators
+- **Hooks**: read and control one or several forms from anywhere in your app
+- **Fast and small**: typing re-renders only the fields it affects
+- **Server rendering**: works with Next.js, as an ES module or with `require()`
+- **Accessible markup**: labelled controls and ARIA attributes out of the box
 
 ## Installation 📦
 
@@ -268,6 +295,7 @@ When enabled, clicking the submit button on an invalid form will automatically s
 | tel      | Telephone number input      | Phone numbers            |
 | url      | URL input with validation   | Website links            |
 | search   | Search-style input          | Search boxes             |
+| textarea | Multi-line text area        | Long-form content        |
 | date     | Date picker                 | Birthdates, appointments |
 | file     | File upload with previews   | Avatars, documents       |
 
@@ -294,7 +322,6 @@ When enabled, clicking the submit button on an invalid form will automatically s
 | -------- | ------------------------- | ---------------------------- |
 | gridview | Data grid with pagination | API-driven tables            |
 | content  | Custom HTML/JSX content   | Terms, rich text, components |
-| textarea | Multi-line text area      | Long-form content            |
 | button   | Submit, reset or custom   | Variants, sizes, loading     |
 
 ## Hooks for Control 🎣
@@ -332,11 +359,18 @@ See the [changelog](./CHANGELOG.md) for everything else.
 
 ## Why React Forminate? 💡
 
-**✔ Productivity** - Build complex forms in minutes<br />
-**✔ Maintainability** - Schema-based = cleaner code<br />
-**✔ Consistency** - Unified validation & styling<br />
-**✔ Flexibility** - Extend with custom fields<br />
+- **Less code to maintain.** Fields and rules are data, so there is no per-field wiring.
+- **Consistent.** Every form shares the same validation behaviour and the same theme.
+- **Flexible.** Start with the default look, then replace classes, components or whole field types as you need.
 
 ## Documentation 📖
 
 For complete documentation and advanced examples, visit our [documentation site](https://react-forminate.netlify.app/).
+
+## Contributing 🤝
+
+Bug reports and ideas are welcome in [GitHub issues](https://github.com/panahi-projects/react-forminate/issues).
+
+## License 📄
+
+[MIT](./LICENSE) © Saeed Panahi
