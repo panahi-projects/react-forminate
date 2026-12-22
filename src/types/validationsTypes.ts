@@ -72,6 +72,9 @@ export interface ValidationRule {
   requireHttps?: boolean;
   allowRelative?: boolean;
   validateAs?: "ip" | "ipPort";
+  maxSizeMB?: number;
+  minFiles?: number;
+  fileTypes?: string[];
 }
 
 export interface ValidationResponseType {

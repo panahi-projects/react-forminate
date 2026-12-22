@@ -1,0 +1,66 @@
+/* UI shell only. Never loaded on the #/run measurement route. */
+.app {
+  --fg: #1d1d1f;
+  --muted: #5c5c66;
+  --line: #d9d9e0;
+  --accent: #0457aa;
+  --bg-soft: #f5f6f8;
+  --danger: #b3261e;
+  color: var(--fg);
+  font: 15px/1.5 system-ui, sans-serif;
+  max-width: 1400px;
+  margin-inline: auto;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.app table { overflow-wrap: normal; }
+.app a { color: var(--accent); }
+.app :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+
+.app-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; border-block-end: 1px solid var(--line); margin-block-end: 16px; }
+.app-head h1 { font-size: 1.25rem; margin: 0 0 8px; }
+.app-head h1 a { color: inherit; text-decoration: none; }
+.build { margin: 0 0 8px; color: var(--muted); }
+
+.muted { color: var(--muted); }
+.notice { padding: 8px 12px; border-radius: 6px; background: var(--bg-soft); }
+.notice-error { background: #fdecea; color: var(--danger); }
+
+.table-wrap { overflow-x: auto; }
+.app table { border-collapse: collapse; min-width: 100%; }
+.app th, .app td { text-align: start; padding: 8px 12px; border-block-end: 1px solid var(--line); vertical-align: top; }
+.app thead th { font-weight: 600; white-space: nowrap; }
+.app tbody th { font-weight: 500; }
+.app td { font-variant-numeric: tabular-nums; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-block-end: 1px solid var(--line); }
+.tabs [role="tab"] {
+  font: inherit; cursor: pointer; padding: 8px 14px; border: 1px solid transparent; border-block-end: 0;
+  border-start-start-radius: 6px; border-start-end-radius: 6px; background: none; color: var(--muted);
+}
+.tabs [role="tab"][aria-selected="true"] { color: var(--fg); border-color: var(--line); background: #fff; margin-block-end: -1px; font-weight: 600; }
+.tab-loc { font-weight: 400; color: var(--muted); font-size: 0.9em; }
+.tabpanel { padding-block: 16px; }
+
+.panel-grid { display: grid; gap: 16px 24px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 960px) {
+  .panel-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .panel-grid .source { grid-column: 1 / -1; }
+}
+.live { position: relative; /* react-forminate's loading overlay is position:absolute */ border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+.side h3 { font-size: 1rem; margin-block: 16px 4px; }
+.values, .code { margin: 0; padding: 12px; background: var(--bg-soft); border-radius: 6px; overflow: auto; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: normal; }
+.values { max-block-size: 320px; }
+.code { max-block-size: 70dvh; tab-size: 2; }
+.source summary { cursor: pointer; margin-block-end: 8px; }
+
+.tok-comment { color: #6a737d; font-style: italic; }
+.tok-string { color: #0a6b2c; }
+.tok-keyword { color: #8a2be2; }
+.tok-number { color: #b35900; }
+.tok-tag { color: #0457aa; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app * { transition: none !important; animation: none !important; }
+}

@@ -117,14 +117,20 @@ export const RadioInput: React.FC<InputProps> = ({
 interface RadioLabelTextProps {
   children: React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 export const RadioLabelText: React.FC<RadioLabelTextProps> = ({
   children,
   className = "",
+  style,
 }) => {
   const classes = `radio-label-text ${className}`;
-  return <span className={classes}>{children}</span>;
+  return (
+    <span className={classes} style={style}>
+      {children}
+    </span>
+  );
 };
 
 // MultiSelect Components

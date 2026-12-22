@@ -52,6 +52,9 @@ interface FieldWrapperProps {
   offsetEndChildren?: ChildrenType;
 }
 
+// Shared default, so the memos below do not see a new object on every render.
+const NO_STYLES: React.CSSProperties = {};
+
 /**
  * FieldWrapper component - Provides consistent styling, labeling, error handling,
  * and accessibility features for form fields.
@@ -70,15 +73,15 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     error,
     className = "",
     children,
-    styles: inlineStyles = {},
+    styles: inlineStyles = NO_STYLES,
     labelClassName = "",
-    labelStyles = {},
+    labelStyles = NO_STYLES,
     type,
     description,
     errorClassName = "",
-    errorStyles = {},
+    errorStyles = NO_STYLES,
     descriptionClassName = "",
-    descriptionStyles = {},
+    descriptionStyles = NO_STYLES,
     errorComponent: ErrorComponent,
     descriptionComponent: DescriptionComponent,
     ariaDescribedby,
@@ -94,19 +97,14 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     gridRow = 1,
     offsetColumnStart,
     offsetColumnEnd,
-    offsetColumnStartStyles = {},
-    offsetColumnEndStyles = {},
+    offsetColumnStartStyles = NO_STYLES,
+    offsetColumnEndStyles = NO_STYLES,
     offsetStartChildren,
     offsetEndChildren,
   }) => {
-    // Memoize computed values to avoid recalculation on every render
-    const shouldAddHtmlFor = useMemo(
-      () => type !== "radio" && type !== "checkbox",
-      [type]
-    );
-
-    const descriptionId = useMemo(() => `${id}-description`, [id]);
-    const errorId = useMemo(() => `${id}-error`, [id]);
+    const shouldAddHtmlFor = type !== "radio" && type !== "checkbox";
+    const descriptionId = `${id}-description`;
+    const errorId = `${id}-error`;
 
     // Memoize aria props object to prevent unnecessary re-renders of child components
     const ariaProps = useMemo(
@@ -220,10 +218,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     }, [children, ariaProps]);
 
     // Determine the appropriate role for the container
-    const containerRole = useMemo(() => {
-      if (role) return role;
-      return type === "group" ? "group" : undefined;
-    }, [role, type]);
+    const containerRole = role || (type === "group" ? "group" : undefined);
 
     return (
       <>

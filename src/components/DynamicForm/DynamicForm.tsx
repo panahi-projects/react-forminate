@@ -3,10 +3,20 @@ import { useContext } from "react";
 
 //Global internal imports
 import { FormProvider as DefaultFormProvider, FormContext } from "@/context";
+import { FormStoreContext } from "@/context/formStore";
+import { useOverridableFormStore } from "@/hooks/formStoreHooks";
 import { DynamicFormType } from "@/types";
 
 //Relative internal import
 import FormContent from "./FormContent";
+
+// A provider can wrap FormProvider and override its public contexts, e.g. to
+// intercept setValue or to add server errors. The form below follows them.
+const OverridableStore = ({ children }: { children: React.ReactNode }) => (
+  <FormStoreContext.Provider value={useOverridableFormStore()}>
+    {children}
+  </FormStoreContext.Provider>
+);
 
 const DynamicForm: React.FC<DynamicFormType> = ({
   formId,
@@ -18,21 +28,23 @@ const DynamicForm: React.FC<DynamicFormType> = ({
   const existingContext = useContext(FormContext);
   const Provider = customProvider || DefaultFormProvider; // Use the custom provider if available
 
-  return existingContext ? (
+  const content = (
     <FormContent
       formId={formId}
       formData={formData}
       onSubmit={onSubmit}
       isLoading={isLoading}
     />
-  ) : (
+  );
+
+  if (existingContext) return <OverridableStore>{content}</OverridableStore>;
+  return (
     <Provider formSchema={formData} formId={formId}>
-      <FormContent
-        formId={formId}
-        formData={formData}
-        onSubmit={onSubmit}
-        isLoading={isLoading}
-      />
+      {customProvider ? (
+        <OverridableStore>{content}</OverridableStore>
+      ) : (
+        content
+      )}
     </Provider>
   );
 };

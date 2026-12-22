@@ -28,6 +28,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
   const [selectedValues, setSelectedValues] = useState<string[]>([]);
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
+  const controlRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -35,9 +36,9 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
   const normalizedOptions = useMemo(() => {
     const rawOptions =
       dynamicOptions?.[fieldId] || processedProps.options || [];
-    return typeof rawOptions[0] === "string"
-      ? rawOptions.map((opt: string) => ({ label: opt, value: opt }))
-      : rawOptions;
+    return rawOptions.map((opt) =>
+      typeof opt === "string" ? { label: opt, value: opt } : opt
+    );
   }, [dynamicOptions, fieldId, processedProps.options]);
 
   // Debounced search
@@ -149,6 +150,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
       case "Escape":
         setIsOpen(false);
         setSearchTerm("");
+        controlRef.current?.focus();
         e.preventDefault();
         break;
       case "Tab":
@@ -193,8 +195,6 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
 
   return (
     <div
-      className={`multiselect-wrapper ${processedProps.className || ""}`}
-      ref={containerRef}
       onKeyDown={handleKeyDown}
       role="combobox"
       aria-haspopup="listbox"
@@ -202,9 +202,13 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
       aria-owns={`${fieldId}-dropdown`}
       aria-controls={`${fieldId}-dropdown`}
       {...fieldParams}
+      // fieldParams.className already holds the schema className and the error class.
+      className={`multiselect-wrapper ${fieldParams.className || ""}`}
+      ref={containerRef}
     >
       <div
         className={`form-element multiselect-input-container ${fieldErrors ? "form-element-error" : ""} ${isOpen ? "multiselect-input-container-open" : ""}`}
+        ref={controlRef}
         onClick={toggleDropdown}
         tabIndex={0}
       >
@@ -268,11 +272,6 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
             }}
             onClick={(e) => e.stopPropagation()}
             aria-label="Search options"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setIsOpen(false);
-              }
-            }}
           />
         </div>
 

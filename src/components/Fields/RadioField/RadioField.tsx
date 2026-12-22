@@ -16,12 +16,11 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
     fieldValue,
     isTouched,
     hasDefaultStyling = true,
-    fieldId,
-    errors,
+    fieldErrors,
   } = useField(props);
 
   const layout = processedProps?.layout || "inline";
-  const hasError = !!errors[fieldId];
+  const hasError = !!fieldErrors;
 
   // Common props for both styled and unstyled inputs
   const commonInputProps = {
@@ -49,7 +48,12 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
           value={optionValue}
           checked={fieldValue === optionValue}
         />
-        <RadioLabelText>{optionLabel}</RadioLabelText>
+        <RadioLabelText
+          style={processedProps.innerItemsStyles}
+          className={processedProps.innerItemsClassName}
+        >
+          {optionLabel}
+        </RadioLabelText>
       </RadioLabel>
     ) : (
       <label

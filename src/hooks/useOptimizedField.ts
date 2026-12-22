@@ -1,14 +1,8 @@
 import { buildFieldEventHandlers, initFieldSetup } from "@/helpers";
-import { BaseField, SupportedTypes } from "@/types";
+import { BaseField, FormContextType, SupportedTypes } from "@/types";
 import { fallbackValue } from "@/utils";
-import { useMemo, useState, useCallback } from "react";
-import {
-  useForm,
-  useFormActions,
-  useFormError,
-  useFormMeta,
-  useFormValue,
-} from "./formHooks";
+import { useMemo, useRef } from "react";
+import { useFormWatch } from "./formStoreHooks";
 
 export const useOptimizedField = <
   T extends BaseField,
@@ -16,84 +10,35 @@ export const useOptimizedField = <
 >(
   fieldProps: T
 ) => {
-  // 1. All hooks called at the top level (no conditionals)
-  const value = useFormValue(fieldProps.fieldId);
-  const fieldError = useFormError(fieldProps.fieldId);
-  const { validateField, setTouched } = useFormActions();
-  const { touched, blurred, formSchema, formOptions } = useFormMeta();
-  const formContext = useForm();
-  const [hasBeenFocused, setHasBeenFocused] = useState(false);
+  // 1. Subscribe to this field's entries only
+  const watcher = useFormWatch();
+  const { context } = watcher;
+  const { fieldId } = fieldProps;
+  const value: SupportedTypes = watcher.get("values", fieldId);
+  const fieldError: string = watcher.get("errors", fieldId) || "";
+  const touched: boolean = watcher.get("touched", fieldId);
+  const blurred: boolean = watcher.get("blurred", fieldId);
+  const focused = useRef(false);
 
   // 2. Derived value
-  const fieldValue = useMemo(
-    () => value ?? fallbackValue[fieldProps.type],
-    [value, fieldProps.type]
+  const fieldValue = value ?? fallbackValue[fieldProps.type];
+
+  // 3. Event handlers read the form when they run, so they stay stable
+  const eventHandlers = useMemo(
+    () =>
+      buildFieldEventHandlers<E>(context, fieldProps, {
+        nullish: true,
+        focused,
+      }),
+    [context, fieldProps]
   );
 
-  // 3. Stable callbacks (don't call hooks inside them!)
-  const handleBlur = useCallback(
-    (e: React.FocusEvent<E>) => {
-      setTouched(fieldProps.fieldId, true);
-
-      if (hasBeenFocused && formOptions?.validateFieldsOnBlur !== false) {
-        validateField(fieldProps.fieldId, fieldValue as SupportedTypes);
-      }
-
-      fieldProps.events?.onCustomBlur?.(
-        e,
-        fieldProps.fieldId,
-        formContext.values,
-        fieldProps,
-        formSchema
-      );
-    },
-    [
-      setTouched,
-      fieldProps,
-      hasBeenFocused,
-      formOptions?.validateFieldsOnBlur,
-      validateField,
-      fieldValue,
-      formContext.values,
-      formSchema,
-    ]
-  );
-
-  const handleFocus = useCallback(
-    (e: React.FocusEvent<E>) => {
-      setHasBeenFocused(true);
-      fieldProps.events?.onCustomFocus?.(
-        e,
-        fieldProps.fieldId,
-        formContext.values,
-        fieldProps,
-        formSchema
-      );
-    },
-    [fieldProps, formContext.values, formSchema]
-  );
-
-  // 4. Build event handlers (ensure this function doesn't use hooks internally!)
-  const eventHandlers = buildFieldEventHandlers<E>({
-    fieldId: fieldProps.fieldId,
-    type: fieldProps.type,
-    value: fieldValue,
-    ...fieldProps.events,
-    onCustomBlur: handleBlur,
-    onCustomFocus: handleFocus,
-    onCustomUpload: fieldProps.events?.onCustomUpload as any,
-    onCustomChangeItems: fieldProps.events?.onCustomChangeItems as any,
-    onCustomAddItems: fieldProps.events?.onCustomAddItems as any,
-    onCustomRemoveItems: fieldProps.events?.onCustomRemoveItems as any,
-    onCustomSearch: fieldProps.events?.onCustomSearch as any,
-  });
-
-  // 5. Calculate field parameters
+  // 4. Calculate field parameters
   const fieldParams = useMemo(() => {
     const params = initFieldSetup(
       fieldProps.type,
       fieldProps,
-      touched[fieldProps.fieldId],
+      touched,
       !!fieldError
     );
 
@@ -104,17 +49,42 @@ export const useOptimizedField = <
     return params;
   }, [fieldProps, touched, fieldError]);
 
-  // 6. Final memoized return value
+  // 5. Final memoized return value. formContext covers the whole form, so a
+  // field that reads it re-renders on every change, as it always has.
   return useMemo(
     () => ({
       value: fieldValue,
       error: fieldError,
-      touched: touched[fieldProps.fieldId],
-      blurred: blurred[fieldProps.fieldId],
+      touched,
+      blurred,
       props: fieldProps,
       fieldParams,
       eventHandlers,
-      formContext,
+      get formContext(): FormContextType {
+        const { currentActions, formSchema, formOptions, formContext } =
+          watcher.context;
+        if (formContext) return formContext;
+        const actions = currentActions();
+        return {
+          values: watcher.all("values"),
+          errors: watcher.all("errors"),
+          dynamicOptions: watcher.all("dynamicOptions"),
+          formSchema,
+          observer: actions.observer,
+          formOptions,
+          touched: watcher.all("touched"),
+          blurred: watcher.all("blurred"),
+          setTouched: actions.setTouched,
+          setBlurred: actions.setBlurred,
+          setValue: actions.setValue,
+          validateField: actions.validateField,
+          validateForm: actions.validateForm,
+          shouldShowField: actions.shouldShowField,
+          fetchDynamicOptions: actions.fetchDynamicOptions,
+          getFieldSchema: actions.getFieldSchema,
+          resetForm: actions.resetForm,
+        };
+      },
     }),
     [
       fieldValue,
@@ -124,7 +94,7 @@ export const useOptimizedField = <
       fieldProps,
       fieldParams,
       eventHandlers,
-      formContext,
+      watcher,
     ]
   );
 };

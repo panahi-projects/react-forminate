@@ -1,0 +1,13 @@
+/* Shared look for the React Hook Form and Formik implementations,
+   kept close to react-forminate's default styles. */
+.bench-form { display: flex; flex-direction: column; gap: 14px; max-width: 520px; font: 14px/1.4 system-ui, sans-serif; }
+.bench-form .field { display: flex; flex-direction: column; gap: 4px; }
+.bench-form label { font-weight: 500; }
+.bench-form input:not([type="checkbox"]):not([type="radio"]),
+.bench-form select,
+.bench-form textarea { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font: inherit; }
+.bench-form textarea { min-height: 80px; }
+.bench-form .options { display: flex; flex-wrap: wrap; gap: 12px; }
+.bench-form .option { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.bench-form .error { margin: 0; color: #c62828; font-size: 13px; }
+.bench-form button[type="submit"] { align-self: flex-start; padding: 8px 16px; border: 0; border-radius: 4px; background: #0457aa; color: #fff; font: inherit; cursor: pointer; }

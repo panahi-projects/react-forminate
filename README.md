@@ -37,10 +37,34 @@ npm install react-forminate
 yarn add react-forminate
 ```
 
+Import the default styles once, e.g. in your app entry:
+
+```tsx
+import "react-forminate/dist/react-forminate.css";
+```
+
+## Upgrading to 1.1.0-beta.15 ⚠️
+
+Coming from 1.1.0-beta.9 or earlier? These changes (made in 1.1.0-beta.10) are breaking:
+
+- **Default styles ship as a CSS file.** The library no longer injects its styles at runtime, so import them yourself: `import "react-forminate/dist/react-forminate.css";`. Without it, fields render unstyled.
+- **`options.submit.visibility` → `options.submit.visible`.**
+- **`options.skeleton.showSkeletonLoading` → `options.skeleton.visible`.**
+
+```diff
+ options: {
+-  submit: { visibility: false },
+-  skeleton: { showSkeletonLoading: true },
++  submit: { visible: false },
++  skeleton: { visible: true },
+ },
+```
+
 ## Basic Usage 🚀
 
 ```tsx
 import { DynamicForm } from "react-forminate";
+import "react-forminate/dist/react-forminate.css";
 
 const formSchema = {
   formId: "userForm",

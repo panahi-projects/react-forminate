@@ -1,0 +1,175 @@
+import type {
+  FieldDynamicOptionsType,
+  FieldIdType,
+  FormContextType,
+  FormDataCollectionType,
+  SupportedTypes,
+} from "@/types";
+import { Context, createContext, createElement, Provider } from "react";
+import type { FormContextMap } from "./FormRegistryContext";
+
+// Internal: not exported from the package. Fields subscribe to the parts of
+// this state they show, so a keystroke re-renders the typed field and its
+// dependents instead of every consumer of the form contexts.
+export type FormState = {
+  values: Record<string, SupportedTypes>;
+  errors: Record<string, string>;
+  touched: Record<FieldIdType, boolean>;
+  blurred: Record<FieldIdType, boolean>;
+  dynamicOptions: FieldDynamicOptionsType;
+};
+export type FormSlice = keyof FormState;
+
+export type FormStoreReader = {
+  getState: () => FormState;
+  subscribe: (listener: () => void) => () => void;
+};
+
+export type FormStore = FormStoreReader & {
+  set: <K extends FormSlice>(
+    slice: K,
+    next: FormState[K] | ((prev: FormState[K]) => FormState[K])
+  ) => void;
+  setKey: <K extends FormSlice>(
+    slice: K,
+    key: string,
+    value: FormState[K][string]
+  ) => void;
+  reset: (state: FormState) => void;
+};
+
+const shallowEqual = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>
+) => {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => key in b && Object.is(a[key], b[key]))
+  );
+};
+
+export const createFormStore = (initial: FormState): FormStore => {
+  let state = initial;
+  const listeners = new Set<() => void>();
+  const commit = (next: FormState) => {
+    state = next;
+    listeners.forEach((listener) => listener());
+  };
+
+  return {
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    set: (slice, next) => {
+      const prev = state[slice];
+      const value =
+        typeof next === "function"
+          ? (next as (p: typeof prev) => typeof prev)(prev)
+          : next;
+      // Validation rebuilds the errors object even when nothing changed.
+      if (!shallowEqual(prev, value)) commit({ ...state, [slice]: value });
+    },
+    setKey: (slice, key, value) => {
+      const prev = state[slice];
+      if (key in prev && Object.is(prev[key], value)) return;
+      commit({ ...state, [slice]: { ...prev, [key]: value } });
+    },
+    reset: commit,
+  };
+};
+
+type FormActions = FormContextMap[string]["actions"];
+
+export type FormStoreContextValue = {
+  store: FormStoreReader;
+  // The same functions for the life of the form.
+  actions: FormActions;
+  // What the public contexts carry: a new object, with new functions for the
+  // state-dependent actions, whenever the state those read changes.
+  currentActions: () => FormActions;
+  formSchema: FormDataCollectionType;
+  formOptions: FormContextType["formOptions"];
+  // Set when all of this comes from the public contexts (usePublicFormStore).
+  // FormContext can then differ from the contexts the rest was read from.
+  overridden?: boolean;
+  formContext?: FormContextType;
+};
+
+export const FormStoreContext = createContext<FormStoreContextValue | null>(
+  null
+);
+
+// For each FormContext value FormProvider created, the values it gave the
+// actions, values, errors and meta contexts along with it. Anything else in
+// one of those contexts comes from a provider that overrides it.
+export const ownContextValues = new WeakMap<object, unknown[]>();
+
+// The default of the contexts whose default is not null.
+export const NOT_PROVIDED = {};
+
+const ownProviders = new Map<unknown, unknown>();
+
+// Whatever an app provides through a public context overrides the form's own
+// state for everything below it. Its Provider therefore clears the internal
+// context, which makes the hooks below read the public contexts, without them
+// having to subscribe to those in every form.
+export const overridable = <T>(
+  context: Context<T>,
+  internal: Context<any>
+): Context<T> => {
+  const Own = context.Provider;
+  ownProviders.set(context, Own);
+  context.Provider = (({ value, children }) =>
+    createElement(Own, {
+      value,
+      children: createElement(internal.Provider, { value: null, children }),
+    })) as Provider<T>;
+  return context;
+};
+
+// The Provider for the library's own values, which override nothing.
+export const ownProvider = <T>(context: Context<T>) =>
+  ownProviders.get(context) as Provider<T>;
+
+export type FormRegistry = {
+  getForms: () => FormContextMap;
+  subscribe: (listener: () => void) => () => void;
+  registerForm: (formId: string, form: FormContextMap[string]) => void;
+  unregisterForm: (formId: string) => void;
+};
+
+export const createFormRegistry = (): FormRegistry => {
+  let forms: FormContextMap = {};
+  const listeners = new Set<() => void>();
+  const commit = (next: FormContextMap) => {
+    forms = next;
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    getForms: () => forms,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    registerForm: (formId, form) => commit({ ...forms, [formId]: form }),
+    unregisterForm: (formId) => {
+      const next = { ...forms };
+      delete next[formId];
+      commit(next);
+    },
+  };
+};
+
+// The registry behind FormRegistryContext. That context's value changes with
+// every form's state, for the components that read it directly; this one never
+// changes, so forms and the formId hooks subscribe only to what they need.
+export const FormRegistryStoreContext = createContext<FormRegistry | null>(
+  null
+);
