@@ -27,7 +27,6 @@ const formData: FormDataCollectionType = {
       label: "City",
       placeholder: "Select a city",
       options: {
-        // @ts-expect-error computed options work at runtime but aren't typed
         fn: ({ values }) => CITIES_BY_COUNTRY[String(values.country)] ?? [],
         dependsOn: ["country"],
       },

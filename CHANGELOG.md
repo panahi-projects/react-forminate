@@ -3,6 +3,63 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] - 2026-12-22
+
+The first stable 1.1 release. JSON schemas written for 1.1.0-beta.16 keep working.
+
+### Added
+
+- **Themes.** Style every part of a form from one place, with `options.theme` for one form or `FormThemeProvider` for the whole app. A theme can hold:
+  - `classNames`: classes per part, such as `label`, `input`, `inputError` and `submit`.
+  - `fields`: classes for one field type, in place of the general ones.
+  - `unstyled`: leave out every default class. `disableDefaultStyling` still affects only the controls.
+  - `mergeClassNames`: a function that joins classes, such as `twMerge`.
+  - `components`: components in place of the native `input`, `textarea`, `select`, `checkbox`, `radio` and `button`.
+- **`classNames` on a field** adds classes to its parts. The existing `className`, `labelClassName` and similar props still work.
+- **Design tokens.** The default styles read CSS variables such as `--rf-primary`, `--rf-border` and `--rf-radius`. The look is the same until you set one.
+- **`react-forminate/layered.css`**: the default styles inside `@layer react-forminate`, so Tailwind CSS v4 utilities can override them.
+- **`react-forminate/styles.css`**, a shorter path to the default styles. `react-forminate/dist/react-forminate.css` still works.
+- **`useClassNames` and `useFormTheme`**, so custom fields can follow the theme.
+- **`data-field` and `data-invalid`** on every field's container, for CSS and Tailwind selectors.
+- **Booleans from a single checkbox**, with `singlePositiveAnswerValue: true` and `singleNegativeAnswerValue: false`. The default is still `"true"` and `""`.
+- **Types for computed `options`** (`{ fn, dependsOn }` or a function). If you added `@ts-expect-error` for this, remove it.
+- **Server rendering and Next.js.** The package renders on a server and carries `"use client"`, so a server component can import it.
+- **Playground**: seven pages that show one schema with design tokens, Tailwind CSS, CSS Modules, Bootstrap, shadcn/ui and Material UI.
+
+### Changed
+
+- **Radio options** have their own ids, `<fieldId>-item-<value>`, and share a `name`. The id `<fieldId>` is now on the group. Update tests or scripts that looked for a radio input by the field's id.
+- **Option groups** are named by the field's label, and each option by its own text. Screen readers used to announce the group's label for every option.
+- **`aria-describedby`** points to the ids of the help and error texts. It used to contain the help text itself.
+- **A select whose value is not among its options** shows the placeholder. The browser used to show the first option, which was not what the form held.
+- **`fetchOnInit` options load in parallel** instead of one field after another.
+- **A single checkbox** shows its `description` once, next to the box. It used to repeat below it.
+- **The grid view** shows its label once, and its container has the field's id.
+- **Attributes** are taken from a fixed list, so the server and the browser render the same ones. Props such as `ariaLabel` no longer end up in the HTML.
+- **The CommonJS file** is now `dist/index.cjs`.
+
+### Fixed
+
+- **Stale selections with computed options.** After the country changed, the previous city stayed in the values: the form showed one city and submitted another. It is now cleared in the same update, for `select`, `multiSelect`, `radio` and `checkbox`.
+- **Handlers shared between forms.** Two forms with the same field called the first form's event handlers and custom validators.
+- **Hidden and disabled groups.** A required field inside a hidden `group` or `container` blocked the submit without showing an error.
+- **Inline schemas** kept the event handlers, computed functions and validators of the first render.
+- **Async validation.** A slow, older result could replace a newer one.
+- **`resetForm`** did not cancel validation that was still pending.
+- **Computed props without `dependsOn`.** The library now records the values they read. `values["x"]`, destructuring, `placeholder` and `className` work too. A `dependsOn` you declare is still used as it is.
+- **`fetchOnInit` options** stayed empty when a form was closed and opened again within 30 seconds, and typing in another field restarted a request that was still loading.
+- **Replaced requests** are no longer retried and logged as failures.
+- **A required checkbox** with a `singleNegativeAnswerValue` passed validation after it was ticked and unticked.
+- **Fields disabled by a function** were still validated.
+- **`validateAs: "ipPort"`** accepted an address without a port.
+- **`scrollOnErrorValidation`** did nothing for checkbox groups.
+- **MultiSelect** tags can be removed with the keyboard, and searching options with numeric labels no longer crashes.
+- **`require("react-forminate")`** failed in Node.
+
+### Performance
+
+- Fields are processed once per schema object instead of being serialised on every render, and the processed results are freed with the schema.
+
 ## [1.1.0-beta.16] - 2026-12-22
 
 ### ⚠️ Behaviour changes
@@ -61,10 +118,12 @@ Check these when upgrading from 1.1.0-beta.15:
   - A select with `fetchOnInit` requested its options more than once on mount.
 - **`customProvider`** that supplies only `FormContext` crashed with "Cannot destructure property 'validateForm'".
 - **Stuck loading state.** These forms stayed in the loading state forever and never showed their fields or submit button:
+
   - a form with a top-level `group`, `container`, `content` or `gridview`;
   - a `container` whose custom `as` component doesn't forward `ref`.
 
   Custom fields no longer need to forward `ref`.
+
 - **`requiredMessage`** was ignored; the generic "This field is required." always showed.
 - **`url` with `requireAbsolute`**:
   - It rejected valid URLs with a query string, a hash, `localhost` or a port.

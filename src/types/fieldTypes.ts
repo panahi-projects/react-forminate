@@ -10,6 +10,7 @@ import {
   BaseFieldParams,
   ChildrenType,
   ColumnsType,
+  ComputedValue,
   ExtractFieldIds,
   FieldAsHTMLContainerTagType,
   FieldAutoCapitalizeType,
@@ -68,6 +69,7 @@ import {
   OptionsType,
   WidthType,
 } from "./primitiveTypes";
+import { FieldPropContext } from "./formTypes";
 import { FormClassNames } from "./themeTypes";
 import { ValidationRule } from "./validationsTypes";
 
@@ -395,6 +397,22 @@ export interface ContentFieldType extends BaseField {
   content?: FunctionalChildrenType;
 }
 
+type WithComputedOptions<T extends { options?: unknown }> = Omit<
+  T,
+  "options"
+> & {
+  options:
+    | ComputedValue<OptionsType[]>
+    | ((context: FieldPropContext) => OptionsType[]);
+};
+
+/** Fields whose options are computed from other values. */
+export type ComputedOptionsFieldType =
+  | WithComputedOptions<SelectFieldType>
+  | WithComputedOptions<MultiSelectFieldType>
+  | WithComputedOptions<RadioFieldType>
+  | WithComputedOptions<CheckboxFieldType>;
+
 export type FormFieldType =
   | BaseField
   | TextFieldType
@@ -410,4 +428,5 @@ export type FormFieldType =
   | InputFileType
   | ContentFieldType
   | MultiSelectFieldType
-  | ButtonFieldType;
+  | ButtonFieldType
+  | ComputedOptionsFieldType;

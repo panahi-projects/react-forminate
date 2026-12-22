@@ -24,10 +24,10 @@
 - **File Handling** - Uploads with previews (Base64/Blob/File)
 - **API-Driven Fields** - Dynamic options from endpoints
 - **TypeScript Ready** - Full type safety
-- **Performance Optimized** - Debounced updates, lazy loading
+- **Fast and Small** - Typing re-renders only the fields it affects
 - **Accessibility** - ARIA attributes out of the box
 - **Extensible** - Add custom fields and validators
-- **Styling Freedom** - Tailwind, CSS modules, or inline styles
+- **Bring Your Own Design System** - Tailwind CSS, CSS Modules, Bootstrap, shadcn/ui, Material UI, or a few CSS variables
 
 ## Installation 📦
 
@@ -40,33 +40,20 @@ yarn add react-forminate
 Import the default styles once, e.g. in your app entry:
 
 ```tsx
-import "react-forminate/dist/react-forminate.css";
+import "react-forminate/styles.css";
 ```
 
-## Upgrading to 1.1.0-beta.15 ⚠️
+Bringing your own design? Skip this import and see [Styling](#styling-).
 
-Coming from 1.1.0-beta.9 or earlier? These changes (made in 1.1.0-beta.10) are breaking:
-
-- **Default styles ship as a CSS file.** The library no longer injects its styles at runtime, so import them yourself: `import "react-forminate/dist/react-forminate.css";`. Without it, fields render unstyled.
-- **`options.submit.visibility` → `options.submit.visible`.**
-- **`options.skeleton.showSkeletonLoading` → `options.skeleton.visible`.**
-
-```diff
- options: {
--  submit: { visibility: false },
--  skeleton: { showSkeletonLoading: true },
-+  submit: { visible: false },
-+  skeleton: { visible: true },
- },
-```
+React 18 or later is required. The package works with Vite, Next.js (App Router and Pages Router) and server rendering, as an ES module or with `require()`.
 
 ## Basic Usage 🚀
 
 ```tsx
-import { DynamicForm } from "react-forminate";
-import "react-forminate/dist/react-forminate.css";
+import { DynamicForm, type FormDataCollectionType } from "react-forminate";
+import "react-forminate/styles.css";
 
-const formSchema = {
+const formSchema: FormDataCollectionType = {
   formId: "userForm",
   fields: [
     {
@@ -86,20 +73,109 @@ const formSchema = {
       fieldId: "subscribe",
       type: "checkbox",
       label: "Subscribe to newsletter",
-      visibility: {
-        dependsOn: "email",
-        condition: "not_empty",
-      },
+      visibility: ({ values }) => Boolean(values.email),
     },
   ],
 };
 
 export default () => (
-  <DynamicForm formData={formSchema} onSubmit={console.log} />
+  <DynamicForm
+    formData={formSchema}
+    onSubmit={(values, isValid) => {
+      if (isValid) console.log(values);
+    }}
+  />
 );
 ```
 
+## Styling 🎨
+
+One schema, any look. Pick the level of control you need; they can be combined.
+
+### 1. Change the default look
+
+The default styles read CSS variables. Set them on any element around the form:
+
+```css
+:root {
+  --rf-primary: #7c3aed;
+  --rf-primary-hover: #6d28d9;
+  --rf-radius: 10px;
+}
+```
+
+Colours: `--rf-primary`, `--rf-primary-hover`, `--rf-on-primary`, `--rf-text`, `--rf-text-muted`, `--rf-background`, `--rf-background-muted`, `--rf-border`, `--rf-border-strong`, `--rf-selected`, `--rf-tag`, `--rf-ring`, `--rf-error`, `--rf-error-ring`.
+Others: `--rf-radius`, `--rf-font`, `--rf-font-size`, `--rf-height`, `--rf-padding`, `--rf-select-arrow`.
+
+### 2. Tailwind CSS, Bootstrap, CSS Modules
+
+Give each part of the form its classes. `unstyled` leaves out all default ones, so you don't need the stylesheet:
+
+```tsx
+import { FormThemeProvider } from "react-forminate";
+import { twMerge } from "tailwind-merge";
+
+<FormThemeProvider
+  theme={{
+    unstyled: true,
+    mergeClassNames: twMerge, // optional
+    classNames: {
+      fields: "grid gap-4 sm:grid-cols-2",
+      container: "flex flex-col gap-1",
+      label: "text-sm font-medium",
+      input: "rounded-md border px-3 py-2",
+      inputError: "border-red-500",
+      error: "min-h-4 text-xs text-red-600",
+      errorPlaceholder: "min-h-4", // keeps the form from moving
+      submit: "rounded-md bg-indigo-600 px-4 py-2 text-white",
+    },
+    // for one field type, in place of the classes above
+    fields: { textarea: { container: "flex flex-col gap-1 sm:col-span-2" } },
+  }}
+>
+  <App />
+</FormThemeProvider>;
+```
+
+To style a single form, put the same object in `options.theme`. A field adds its own classes with `className`, `labelClassName` or `classNames`.
+
+Want the default styles **and** Tailwind CSS v4 utilities? Load them in a layer:
+
+```css
+@layer theme, base, react-forminate, components, utilities;
+@import "tailwindcss";
+@import "react-forminate/layered.css";
+```
+
+### 3. shadcn/ui, Material UI and other component libraries
+
+Render your components in place of the native controls. They get the props of the control they replace:
+
+```tsx
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+
+<FormThemeProvider theme={{ components: { input: Input, button: Button } }}>
+```
+
+For a component with a different structure, such as a Radix select, use `registerField`.
+
+Run `npm run playground` to see one schema styled in all these ways. The code is in [`playground/src/styling`](./playground/src/styling).
+
 ## Advanced Features 🛠
+
+### Computed Options
+
+Options can depend on other fields. When the country changes, a city that is no longer offered is cleared.
+
+```tsx
+{
+  fieldId: "city",
+  type: "select",
+  label: "City",
+  options: ({ values }) => citiesByCountry[String(values.country)] ?? [],
+}
+```
 
 ### Conditional Fields
 
@@ -138,6 +214,7 @@ export default () => (
   type: "select",
   dynamicOptions: {
     endpoint: "/api/products",
+    fetchOnInit: true,
     transformResponse: (res) =>
       res.map(product => ({ label: product.name, value: product.id }))
   }
@@ -196,11 +273,12 @@ When enabled, clicking the submit button on an invalid form will automatically s
 
 **Selection Fields**
 
-| Type     | Description        | Special Features    |
-| -------- | ------------------ | ------------------- |
-| select   | Dropdown select    | Dynamic API options |
-| radio    | Radio button group | Single selection    |
-| checkbox | Checkbox group     | Multiple selection  |
+| Type        | Description                    | Special Features        |
+| ----------- | ------------------------------ | ----------------------- |
+| select      | Dropdown select                | Dynamic API options     |
+| multiSelect | Searchable, multiple selection | Tags, keyboard support  |
+| radio       | Radio button group             | Single selection        |
+| checkbox    | Checkbox group or single box   | Can store real booleans |
 
 **Layout & Structural Fields**
 
@@ -217,6 +295,7 @@ When enabled, clicking the submit button on an invalid form will automatically s
 | gridview | Data grid with pagination | API-driven tables            |
 | content  | Custom HTML/JSX content   | Terms, rich text, components |
 | textarea | Multi-line text area      | Long-form content            |
+| button   | Submit, reset or custom   | Variants, sizes, loading     |
 
 ## Hooks for Control 🎣
 
@@ -238,6 +317,18 @@ const { validateForm, setValue } = useFormActions("formId");
   <App />
 </FormRegistryProvider>;
 ```
+
+## Upgrading ⚠️
+
+**From 1.1.0-beta.16:** your schemas keep working. Two things can matter for tests or custom CSS: radio inputs now have the id `<fieldId>-item-<value>`, and the CommonJS file is `dist/index.cjs`.
+
+**From 1.1.0-beta.9 or earlier:**
+
+- Import the default styles yourself: `import "react-forminate/styles.css";`
+- `options.submit.visibility` is now `options.submit.visible`
+- `options.skeleton.showSkeletonLoading` is now `options.skeleton.visible`
+
+See the [changelog](./CHANGELOG.md) for everything else.
 
 ## Why React Forminate? 💡
 
