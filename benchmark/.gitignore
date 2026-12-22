@@ -4,3 +4,5 @@ dist-npm
 *.png
 results/*.json
 !results/latest.json
+# the results of the 14 December 2026 report, before the perf work (compared in "What changed")
+!results/2026-12-14-before-perf.json

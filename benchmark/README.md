@@ -125,6 +125,7 @@ node scripts/bench.mjs --help
 ```sh
 npm run report                                  # from results/latest.json
 node scripts/report.mjs --in results/<timestamp>.json
+node scripts/report.mjs --before none            # without the "What changed" section
 ```
 
 Writes `report/benchmark-report.md` (charts in `report/charts/*.svg`) and `report/benchmark-report.html` (one
@@ -135,6 +136,11 @@ no network: it only reads the results file and the two hand-written inputs:
   (a section that is still empty shows as "not written yet").
 - `report/root-cause.md`: the code-level analysis of react-forminate's costs. Its `{{scenario|cell|variant|metric}}`
   tokens are replaced with that median from the results, so its numbers always match the run the report shows.
+
+It also reads `results/2026-12-14-before-perf.json` (or the file given with `--before`), the run of the 14 December
+2026 report, before the perf work, and adds a "What changed" section: this branch against the npm build in the same
+session, and this branch against itself in that earlier run, with the drift of the builds that did not change
+(npm build, RHF, Formik) between the two runs and the blank page of both.
 
 The "Totals" charts divide each variant's median on each form by the best variant's median on that form and take
 the geometric mean (1.0 = best everywhere), and count wins / comparable / losses with the rule below over all six

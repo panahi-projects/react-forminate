@@ -20,15 +20,19 @@ const CHART_DIR = path.join(REPORT_DIR, "charts");
 
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) {
-  console.log(`usage: node scripts/report.mjs [--in results/latest.json]
+  console.log(`usage: node scripts/report.mjs [--in results/latest.json] [--before results/2026-12-14-before-perf.json | none]
 
 Writes report/benchmark-report.md, report/charts/*.svg and report/benchmark-report.html from the results file,
-report/root-cause.md and report/narrative.md.`);
+report/root-cause.md and report/narrative.md. --before names an earlier results file to compare with ("What changed").`);
   process.exit(0);
 }
 const inArg = argv.indexOf("--in");
 const IN = path.resolve(ROOT, inArg >= 0 && argv[inArg + 1] ? argv[inArg + 1] : "results/latest.json");
 const R = JSON.parse(fs.readFileSync(IN, "utf8"));
+const beforeArg = argv.indexOf("--before");
+const BEFORE_IN = beforeArg >= 0 ? argv[beforeArg + 1] : "results/2026-12-14-before-perf.json";
+const BEFORE_FILE = BEFORE_IN && BEFORE_IN !== "none" ? path.resolve(ROOT, BEFORE_IN) : null;
+const B = BEFORE_FILE && fs.existsSync(BEFORE_FILE) ? JSON.parse(fs.readFileSync(BEFORE_FILE, "utf8")) : null;
 const readIf = (p) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null);
 const warnings = [];
 
@@ -227,7 +231,7 @@ const rf = R.config.runsFor ?? {};
 const overrides = Object.entries(rf).filter(([, n]) => n < R.config.runs).map(([k, n]) => `${n} for \`${k}\``);
 md(`## What was measured
 
-The same forms (${realForms.map((f) => `\`${f}\``).join(", ")}, plus a generated \`large\` form at ${LARGE.map((c) => c.split("@")[1]).join(" and ")} fields) were written once per library following each library's documentation, and each was measured in four variants: ${VARIANTS.map((x) => `**${x.label}**`).join(", ")}. Every measurement loads a production build (\`vite preview\`) in a fresh headless-Chrome context and records, inside the page, when the form is ready for the user, how long keystrokes take to reach the next frame, how long an empty submit takes to show its errors, how long filling and submitting valid values takes and how much React work it causes, the JS heap after garbage collection, and the bytes downloaded. Cold loads run without throttling, at CPU 4× and at CPU 4× with a slow network. Each cell is measured ${runCountText()} after ${R.config.warmup} warm-up round${R.config.warmup === 1 ? "" : "s"}, with the four variants interleaved in a seeded random order (seed ${SESSIONS.map((x) => x.seed).join(" and ")}).${skipText.length ? ` ${skipText.join("; ")}: it matches the branch build there except for message texts, which the functional checks cover.` : ""}${
+The same forms (${realForms.map((f) => `\`${f}\``).join(", ")}, plus a generated \`large\` form at ${LARGE.map((c) => c.split("@")[1]).join(" and ")} fields) were written once per library following each library's documentation, and each was measured in four variants: ${VARIANTS.map((x) => `**${x.label}**`).join(", ")}. Every measurement loads a production build (\`vite preview\`) in a fresh headless-Chrome context and records, inside the page, when the form is ready for the user, how long keystrokes take to reach the next frame, how long an empty submit takes to show its errors, how long filling and submitting valid values takes and how much React work it causes, the JS heap after garbage collection, and the bytes downloaded. Cold loads run without throttling, at CPU 4× and at CPU 4× with a slow network. Each cell is measured ${runCountText()} after ${R.config.warmup} warm-up round${R.config.warmup === 1 ? "" : "s"}, with the four variants interleaved in a seeded random order (seed ${SESSIONS.map((x) => x.seed).join(" and ")}).${skipText.length ? ` ${skipText.join("; ")}.` : ""}${
   MULTI
     ? ` The measurements were taken in ${SESSIONS.length} sessions on the same builds: ${SESSIONS.map((x, i) => `session ${i + 1} (${utc(new Date(x.startedAt)).slice(11)}–${utc(new Date(x.finishedAt)).slice(11)} UTC) measured ${x.scenarios.map((k) => `\`${k}\``).join(", ")}`).join("; ")}. All variants of a scenario were measured in the same session, interleaved, so every comparison is within one session.`
     : ""
@@ -248,6 +252,8 @@ function narrativeSection(name) {
 }
 const notWritten = "*(not written yet)*";
 md(`## Verdict\n\n${narrativeSection("Verdict") ?? notWritten}`);
+// "What changed" goes here; it is built after the totals, which it reuses.
+const CHANGES_AT = parts.length;
 
 // --- 4. totals ----------------------------------------------------------------------------------
 
@@ -350,6 +356,164 @@ ${wclTable.join("\n")}
 Metrics per group: ${TOTALS.map((t) => `**${t.label}**: ${t.entries.map((e) => (e.scenario === "bundle" ? "gzip KB requested before ready, minus the blank page" : `\`${e.metric}\` (${e.scenario})`)).join(", ")}`).join("; ")}.${
   TOTALS.some((t) => t.excluded.length) ? `\n\nMissing from the totals because a variant had no data: ${TOTALS.flatMap((t) => t.excluded).join("; ")}.` : ""
 }`);
+
+// --- 4b. what changed since an earlier report ----------------------------------------------------
+
+if (B) {
+  const start = parts.length;
+  const stB = (scenario, cell, variant, metric) => B.summary?.[scenario]?.[cell]?.[variant]?.metrics?.[metric] ?? null;
+  const valueB = (scenario, cell, variant, metric) => {
+    if (scenario !== "bundle") return stB(scenario, cell, variant, metric)?.median ?? null;
+    const x = B.bundle?.perCell?.[`${variant}|${cell}`]?.beforeReady;
+    return x ? x.gzip / 1024 : null;
+  };
+  const bDate = new Date(B.meta.sessions?.[0]?.startedAt ?? B.meta.startedAt);
+  const bDay = bDate.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+  const bGit = B.meta.env?.git ?? {};
+  const bDirty = bGit.dirtyPaths ? ` plus ${bGit.dirtyPaths} uncommitted path${bGit.dirtyPaths > 1 ? "s" : ""}` : "";
+  const ratioText = (x) => (!Number.isFinite(x) ? "–" : x < 0.1 ? `${x.toPrecision(2)}×` : fmt(x, "×"));
+  const changeText = (x) => (!Number.isFinite(x) ? "–" : x < 1 ? `−${Math.round((1 - x) * 100)} %` : `+${Math.round((x - 1) * 100)} %`);
+  // Geometric mean, min and max over the forms of a ÷ b; forms where either median is missing or 0 are left out.
+  const ratios = (a, b) => {
+    const rs = CELLS.map((cell) => [a(cell), b(cell)]).filter(([x, y]) => x > 0 && y > 0).map(([x, y]) => x / y);
+    if (!rs.length) return null;
+    return { geo: Math.exp(rs.reduce((t, x) => t + Math.log(x), 0) / rs.length), min: Math.min(...rs), max: Math.max(...rs), n: rs.length };
+  };
+  const rangeText = (x) => (x && x.n > 1 ? `${ratioText(x.min)}–${ratioText(x.max)}` : "–");
+  // In-session verdicts by the runner's rule: this branch better (lower) / comparable / worse than the npm build.
+  const tally = (scenario, metric) => {
+    const t = { better: 0, same: 0, worse: 0, none: 0 };
+    if (NO_VERDICT.has(metric)) return null;
+    for (const cell of CELLS) {
+      const c = verdict(scenario, cell, metric, "forminate", "forminate-npm");
+      if (c.verdict === "missing") continue;
+      if (c.verdict === "meaningful") t[c.lower === "a" ? "better" : "worse"]++;
+      else if (c.verdict === "comparable") t.same++;
+      else t.none++;
+    }
+    return t;
+  };
+  const tallyText = (t) => (!t ? "–" : `${t.better} / ${t.same} / ${t.worse}${t.none ? ` (+${t.none} n<5)` : ""}`);
+  const inSession = (scenario, metric) =>
+    ratios((cell) => value(scenario, cell, "forminate", metric), (cell) => value(scenario, cell, "forminate-npm", metric));
+
+  const CHANGE_METRICS = [
+    ...PROFILES.map((p) => ({ scenario: `cold:${p}`, metric: "readyMs", what: SCENARIO_LABEL[`cold:${p}`] ?? `Cold load, ${profileLabel(p)}` })),
+    { scenario: "warm", metric: "mountReadyMs", what: "Warm re-mount" },
+    ...TYPING_CPUS.map((c) => ({ scenario: `typing:cpu${c}`, metric: "keyLatencyMedianMs", what: `Keystroke latency, CPU ${c}×` })),
+    ...TYPING_CPUS.slice(0, 1).map((c) => ({ scenario: `typing:cpu${c}`, metric: "renderMs", what: `Render time while typing, CPU ${c}×` })),
+    { scenario: "submit", metric: "clickToErrorsMs", what: "Empty submit" },
+    { scenario: "fill", metric: "fillRenderMs", what: "Fill: React render time" },
+    { scenario: "fill", metric: "fillTaskMs", what: "Fill: main-thread task time" },
+    { scenario: "fill", metric: "clickToSubmitMs", what: "Fill: submit click → onSubmit" },
+    { scenario: "memory", metric: "heapAboveBlankKB", what: "Memory above the blank page" },
+    { scenario: "bundle", metric: "gzipKB", what: "Bundle before ready (gzip)" },
+  ].filter((x) => (x.scenario === "bundle" ? R.bundle : R.summary?.[x.scenario]));
+
+  const inRows = CHANGE_METRICS.map((x) => ({ ...x, r: inSession(x.scenario, x.metric), t: tally(x.scenario, x.metric) }));
+  const UNCHANGED = ["forminate-npm", "rhf", "formik"].filter((id) => VARIANTS.some((x) => x.id === id) && B.config.variants.includes(id));
+  const crossRows = CHANGE_METRICS.map((x) => ({
+    ...x,
+    r: ratios((cell) => value(x.scenario, cell, "forminate", x.metric), (cell) => valueB(x.scenario, cell, "forminate", x.metric)),
+    // The builds that did not change between the runs show the drift between the sessions.
+    drift: UNCHANGED.map((id) => [id, ratios((cell) => value(x.scenario, cell, id, x.metric), (cell) => valueB(x.scenario, cell, id, x.metric))]).filter(([, r]) => r),
+  }));
+  const driftText = (drift) => (drift.length ? drift.map(([id, r]) => `${short(id)} ${ratioText(r.geo)}`).join(" · ") : `not measured on ${bDay}`);
+  const drifted = crossRows.filter((x) => x.drift.some(([, r]) => r.geo < 0.9 || r.geo > 1.1)).map((x) => x.what);
+
+  // Every metric the two react-forminate variants share, for the in-session comparison.
+  const allRows = [];
+  for (const scenario of ["cold:none", "cold:cpu4", "cold:cpu4-net", "warm", "typing:cpu1", "typing:cpu4", "submit", "fill", "memory"].filter((k) => R.summary?.[k])) {
+    const metrics = [];
+    for (const cell of CELLS) for (const k of Object.keys(R.summary[scenario]?.[cell]?.["forminate-npm"]?.metrics ?? {})) if (!metrics.includes(k)) metrics.push(k);
+    for (const metric of metrics) {
+      const x = inSession(scenario, metric);
+      if (x) allRows.push(`| ${SCENARIO_LABEL[scenario] ?? scenario} | \`${metric}\` | ${ratioText(x.geo)} | ${rangeText(x)} | ${tallyText(tally(scenario, metric))} |`);
+    }
+  }
+
+  const blankRows = [
+    ...PROFILES.map((p) => [`${SCENARIO_LABEL[`cold:${p}`] ?? `Cold load, ${profileLabel(p)}`}: ready (ms)`, stB(`cold:${p}`, "blank", "blank", "readyMs")?.median, st(`cold:${p}`, "blank", "blank", "readyMs")?.median]),
+    ["JS heap after GC (KB)", stB("memory", "blank", "blank", "heapUsedKB")?.median, st("memory", "blank", "blank", "heapUsedKB")?.median],
+    ["Bytes the page requests (gzip KB)", (B.bundle?.perCell?.["blank|blank"]?.all?.gzip ?? NaN) / 1024, (R.bundle?.perCell?.["blank|blank"]?.all?.gzip ?? NaN) / 1024],
+  ].map(([what, a, b]) => `| ${what} | ${fmt(a)} | ${fmt(b)} | ${a > 0 && b > 0 ? ratioText(b / a) : "–"} |`);
+
+  // Totals of both runs, computed the same way (median ÷ best median of the same session, geometric mean).
+  const totalsOf = (src, vals, variants) =>
+    Object.fromEntries(
+      GROUPS.map((g) => {
+        const rs = Object.fromEntries(variants.map((x) => [x, []]));
+        for (const e of g.entries) {
+          for (const cell of CELLS) {
+            const present = variants.map((x) => [x, vals(e.scenario, cell, x, e.metric)]).filter(([, y]) => Number.isFinite(y));
+            if (present.length < 2) continue;
+            const best = Math.min(...present.map(([, y]) => y));
+            if (best > 0) for (const [x, y] of present) rs[x].push(y / best);
+          }
+        }
+        return [g.key, Object.fromEntries(Object.entries(rs).map(([x, list]) => [x, list.length ? Math.exp(list.reduce((t, y) => t + Math.log(y), 0) / list.length) : null]))];
+      })
+    );
+  const oldTotals = totalsOf(B, valueB, B.config.variants);
+  const totalsRows = VARIANTS.map(
+    (x) => `| ${x.label} | ${GROUPS.map((g) => `${oldTotals[g.key]?.[x.id] ? fmt(oldTotals[g.key][x.id], "×") : "not measured"} → ${TOTALS.find((t) => t.key === g.key)?.geo[x.id] ? fmt(TOTALS.find((t) => t.key === g.key).geo[x.id], "×") : "not measured"}`).join(" | ")} |`
+  );
+
+  const changeChart = chart("change-in-session", `This branch ÷ ${NPM_VERSION} in the same session`, (standalone) =>
+    simpleBars({
+      title: `This branch ÷ react-forminate ${NPM_VERSION}, same session`,
+      subtitle: ["geometric mean over the forms of the ratio of the two medians", "lower is better · 1.0 = unchanged"],
+      unit: "×",
+      rows: inRows.map((x) => ({ label: x.what, value: x.r?.geo, cls: "s1", status: "not measured", note: x.r ? `range ${rangeText(x.r)} over ${x.r.n} forms` : "" })),
+      ref: 1,
+      refLabel: "1.0 = unchanged",
+      width: 660,
+      standalone,
+    })
+  );
+
+  md(`## What changed since the ${bDay} report
+
+The ${bDay} report measured this branch before the performance work (git \`${(bGit.sha ?? "?").slice(0, 7)}\`${bDirty}), next to the published ${NPM_VERSION}, React Hook Form and Formik. Its results are kept in \`${path.relative(ROOT, BEFORE_FILE)}\`. There are two ways to compare.
+
+**In the same session: this branch against ${NPM_VERSION}.** ${NPM_VERSION} is what the branch started from, measured interleaved with it in this run, so these ratios carry no drift between days. A ratio below 1 means this branch is faster or smaller. "Better / same / worse" counts the forms by the runner's rule (medians more than 10 % apart and IQRs not overlapping).
+
+| Metric | This branch ÷ ${NPM_VERSION} | Change | Range over the forms | Better / same / worse |
+|---|---:|---:|---:|---:|
+${inRows.map((x) => `| ${x.what} | ${ratioText(x.r?.geo)} | ${changeText(x.r?.geo)} | ${rangeText(x.r)} | ${tallyText(x.t)} |`).join("\n")}`);
+  figure(changeChart);
+  md(`<details>
+<summary>Every metric the two react-forminate builds share (${allRows.length})</summary>
+
+Geometric mean over the forms of this branch's median ÷ ${NPM_VERSION}'s median. Counts, pooled and informational metrics get no verdict ("–").
+
+| Scenario | Metric | Ratio | Range | Better / same / worse |
+|---|---|---:|---:|---:|
+${allRows.join("\n")}
+
+</details>
+
+**Across sessions: this branch now against this branch on ${bDay}.** This compares two runs on different days (the ${bDay} data itself came from two sessions that day), so machine state can move every number. The last column shows how far the builds that are the same in both runs moved between them (geometric mean over the forms): that is the drift to allow for.${drifted.length ? ` At least one of them moved by more than 10 % on ${drifted.length} of the ${crossRows.length} metrics (${drifted.join("; ")}). For those, the cross-session ratio is not a reliable measure of what the branch changed; the in-session table above is.` : ""}
+
+| Metric | Now ÷ ${bDay} (this branch) | Range over the forms | Unchanged builds, now ÷ ${bDay} (drift) |
+|---|---:|---:|---|
+${crossRows.map((x) => `| ${x.what} | ${ratioText(x.r?.geo)} | ${rangeText(x.r)} | ${driftText(x.drift)} |`).join("\n")}
+
+The blank page (React and the harness, no form library) in both runs:
+
+| Blank page | ${bDay} | Now | Now ÷ ${bDay} |
+|---|---:|---:|---:|
+${blankRows.join("\n")}
+
+**Totals of both reports**, each against the best variant of its own session (see "Totals" below), as ${bDay} → now:
+
+| Variant | ${GROUPS.map((g) => g.label).join(" | ")} |
+|---|${GROUPS.map(() => "---:").join("|")}|
+${totalsRows.join("\n")}
+
+Read this table with care: each ratio is against the best variant of its own session, so a variant whose code did not change still moves when the best one moves. Formik's fill going from 1.36× to 1.76× is RHF getting faster between the runs, not Formik getting slower, and the same drift understates this branch's improvement on fill. For what changed in this branch, use the in-session table above.`);
+  parts.splice(CHANGES_AT, 0, ...parts.splice(start));
+} else if (BEFORE_FILE) warnings.push(`--before: ${path.relative(ROOT, BEFORE_FILE)} not found, no "What changed" section`);
 
 // --- 5. per-form charts -------------------------------------------------------------------------
 
@@ -550,7 +714,7 @@ ${notes.map((n) => `- ${n.replace(/\|/g, "\\|")}`).join("\n")}
 // --- 8. lines of code ---------------------------------------------------------------------------
 
 const LIBS = [
-  { id: "forminate", label: "react-forminate (both builds)", cls: "s1" },
+  { id: "forminate", label: "react-forminate (one file for both builds)", cls: "s1" },
   { id: "rhf", label: "React Hook Form + zod", cls: "s3" },
   { id: "formik", label: "Formik + Yup", cls: "s4" },
 ];
@@ -578,7 +742,7 @@ const locChart = chart("loc", "Lines of code per form implementation", (standalo
 );
 md(`## Lines of code
 
-Non-blank, non-comment lines of each implementation file (the same counter as the benchmark UI). Both react-forminate variants run the same source. Shared files (\`form.css\`, \`dependent/data.ts\`) are not counted for anyone. Fewer lines is not automatically better: react-forminate's forms are mostly a configuration object, the others are JSX plus a schema.
+Non-blank, non-comment lines of each implementation file (the same counter as the benchmark UI). Both react-forminate variants run the same form files; they differ only in the library build underneath (this branch or the published ${NPM_VERSION}). Shared files (\`form.css\`, \`dependent/data.ts\`) are not counted for anyone. Fewer lines is not automatically better: react-forminate's forms are mostly a configuration object, the others are JSX plus a schema.
 
 | Form | ${LIBS.map((l) => l.label).join(" | ")} |
 |---|${LIBS.map(() => "---:").join("|")}|
@@ -597,7 +761,7 @@ if (R.bundle) {
   const lib = R.bundle.libraryCode ?? {};
   md(`## Bundle size
 
-gzip -9 of the same-origin JS and CSS files each cold load (no throttling) requested, read from the build output, minus the files the blank page of the same build requested (React, the harness). "Before ready" counts the files requested before the form was ready; "all" adds what arrived within 500 ms after the first paint (react-forminate preloads its other field types when idle). Sizes are in KB (1024 bytes) and do not depend on the run.
+gzip -9 of the same-origin JS and CSS files each cold load (no throttling) requested, read from the build output, minus the files the blank page of the same build requested (React, the harness). "Before ready" counts the files requested before the form was ready; "all" adds what arrived within 500 ms after the first paint (react-forminate ${NPM_VERSION} preloads its other field types when idle; this branch imports the field types a form needs before its first render and preloads nothing else). Sizes are in KB (1024 bytes) and do not depend on the run.
 
 | Form | ${VARIANTS.map((x) => `${x.short}: before ready (all)`).join(" | ")} |
 |---|${VARIANTS.map(() => "---:").join("|")}|
@@ -618,20 +782,6 @@ ${blankRows.join("\n")}${differed.length ? `\n\nThe set of requested files varie
 
 function resolveTokens(text) {
   return stripComments(text).replace(/\{\{([^}]+)\}\}/g, (all, key) => {
-    if (key === "cold-gap") {
-      const gaps = CELLS.map((cell) => {
-        const f = value("cold:none", cell, "forminate", "readyMs");
-        const others = ["rhf", "formik"].map((x) => value("cold:none", cell, x, "readyMs")).filter(Number.isFinite);
-        return Number.isFinite(f) && others.length ? f - Math.min(...others) : null;
-      }).filter(Number.isFinite);
-      if (!gaps.length) return "n/a";
-      const lo = Math.round(Math.min(...gaps));
-      const hi = Math.round(Math.max(...gaps));
-      return lo === hi ? `${lo}` : `${lo}–${hi}`;
-    }
-    if (key === "forminate-cpu4-ready-by-form") {
-      return CELLS.map((cell) => `${cellLabel(cell)} ${fmt(value("cold:cpu4", cell, "forminate", "readyMs"), "ms")}`).join(", ");
-    }
     const bits = key.split("|");
     if (bits.length === 4 || bits.length === 5) {
       // {{scenario|cell|variant|metric}} = median; a fifth part picks another statistic (p25, p75, min, max, n)
@@ -655,6 +805,18 @@ md(`## Pros and cons\n\n${narrativeSection("Pros and cons") ?? notWritten}`);
 md(`## Recommendations\n\n${narrativeSection("Recommendations") ?? notWritten}`);
 
 // --- 12. methodology and limitations ------------------------------------------------------------
+
+// Raw stylesheet sizes, read from the builds this report was made next to.
+const cssKB = (dir, prefix) => {
+  const assets = path.join(ROOT, dir, "assets");
+  const f = fs.existsSync(assets) ? fs.readdirSync(assets).find((x) => x.startsWith(prefix) && x.endsWith(".css")) : null;
+  return f ? `${fmt(fs.statSync(path.join(assets, f)).size / 1024)} KB raw` : null;
+};
+const CSS_SIZES = [["dist", "this branch"], ["dist-npm", NPM_VERSION]]
+  .map(([dir, what]) => (cssKB(dir, "react-forminate-") ? `${cssKB(dir, "react-forminate-")} in ${what}` : null))
+  .filter(Boolean)
+  .join(", ") || "size not read: no build found";
+const FORM_CSS = cssKB("dist", "form-") ?? "small";
 
 const noisyList = [];
 for (const def of FORM_CHARTS.filter((d) => d.scenario !== "bundle")) {
@@ -716,14 +878,14 @@ ${statusRows.join("\n")}`
 - **One machine, headless Chrome.** Absolute numbers do not transfer to other hardware; ratios travel better, not perfectly. CPU throttling is Chrome's emulation of a slower main thread, not a slow phone.
 - **CPU frequency was not pinned** (governor \`${m.cpuGovernor ?? "?"}\`; changing it needs root). Turbo and thermal state move absolute numbers; interleaving spreads that over all variants, and the IQRs show it.
 - **No vsync wait in headless Chrome.** A frame is produced right after the input task, so keystroke latency here is processing latency. On a real display every library pays an extra 0–16.7 ms (60 Hz) per keystroke, and differences of a few milliseconds can disappear into, or be rounded up to, one frame.
-- **Network emulation** is DevTools request-level throttling over HTTP/1.1 from \`vite preview\`; no TCP/TLS handshakes or slow start. A CDN with HTTP/2 and Brotli would shorten request waterfalls for every variant, react-forminate's per-field-type chunks most.
-- **React's Suspense reveal throttle** (300 ms after a fallback is shown, restarted when one is hidden) dominates react-forminate's cold load on a fast machine and makes its cold numbers move in ~300 ms steps; see the root-cause analysis. It is real for users.
+- **Network emulation** is DevTools request-level throttling over HTTP/1.1 from \`vite preview\`; no TCP/TLS handshakes or slow start. A CDN with HTTP/2 and Brotli would shorten request waterfalls for every variant, most for react-forminate ${NPM_VERSION}, which requests one chunk per field type after the form renders (this branch bundles the common field types and requests the others together, before the first render).
+- **React's Suspense reveal throttle** (300 ms after a fallback is shown, restarted when one is hidden) dominates react-forminate ${NPM_VERSION}'s cold load on a fast machine and makes its cold numbers move in ~300 ms steps; see the root-cause analysis. It is real for users of that version. This branch renders its field types without Suspense (only a type added with \`registerField\` keeps a boundary, and none of these forms uses one).
 - **Default validation timing differs by design** and was not tuned: RHF validates on submit and then on change, Formik on every change and blur, react-forminate on blur with a 500 ms debounce. Typing, empty submit and fill exercise different code paths per library; that is the default experience, which is what was measured.
 - **The forms were written for this benchmark**, one implementation per library, following each library's documentation; another author could write faster or slower ones. The source is shown in the benchmark UI.
 - **Profiler render time excludes** DOM mutation, layout, paint and work outside React (Formik's Yup promises, react-forminate's debounced validation); the CDP task times cover that.
-- **A DevTools client is attached**, which makes \`console.*\` calls more expensive than for a real user; react-forminate's \`useField\` logs on every dependency notification and is not suppressed. Calls inside measured windows are counted (\`consoleLogs\`, \`fillConsoleLogs\` in the full table).
-- **The profiling build of react-dom** is used for every variant (needed for \`<Profiler>\` timings in production); it is slower than the normal production build, and its overhead grows with the number of component renders, so it inflates the gaps for variants that render more (react-forminate and Formik) somewhat more than for React Hook Form (almost no renders). It cannot reverse the direction of the results, but treat the size of the render-heavy gaps as an upper bound.
-- **Styling is not equalised.** Each variant loads its own stylesheet, as a real app would: react-forminate its default \`react-forminate.css\` (10.4 KB raw), React Hook Form and Formik a shared 0.76 KB \`form.css\`. The extra CSS probably costs react-forminate some style and layout work in every timing (not measured separately).
+- **A DevTools client is attached**, which makes \`console.*\` calls more expensive than for a real user; react-forminate ${NPM_VERSION}'s \`useField\` logs on every dependency notification (this branch no longer does), and it is not suppressed. Calls inside measured windows are counted (\`consoleLogs\`, \`fillConsoleLogs\` in the full table).
+- **The profiling build of react-dom** is used for every variant (needed for \`<Profiler>\` timings in production); it is slower than the normal production build, and its overhead grows with the number of component renders, so it inflates the gaps for variants that render more (Formik and both react-forminate builds; see the commit counts) somewhat more than for React Hook Form (almost no renders). It cannot reverse the direction of the results, but treat the size of the render-heavy gaps as an upper bound.
+- **Styling is not equalised.** Each variant loads its own stylesheet, as a real app would: react-forminate its default \`react-forminate.css\` (${CSS_SIZES}), React Hook Form and Formik a shared ${FORM_CSS} \`form.css\`. The extra CSS probably costs react-forminate some style and layout work in every timing (not measured separately).
 - **Memory** is the V8 heap after forced GC and includes loaded code; differences of tens of KB are noise.
 - **Five runs is a small sample.** Where a cell has 5 or fewer measured runs (${Object.entries(R.config.runsByScenario ?? {}).filter(([k, x]) => k !== "checks" && Object.values(x.cells ?? {}).some((n) => n <= 5)).map(([k]) => `\`${k}\``).join(", ") || "none here"}), p25 and p75 are the 2nd and 4th values, so one outlier moves a quartile and the IQR test is coarser: it misses smaller real differences, and a "meaningful" verdict rests on very few points. The rule is unchanged (medians more than 10 % apart and IQRs not overlapping); read "comparable" in these cells as "not shown to differ".`);
 
@@ -741,7 +903,7 @@ ${SESSIONS.map((x, i) => `node scripts/bench.mjs${x.args?.length ? ` ${x.args.jo
 npm run report            # this report, from results/latest.json
 \`\`\`
 
-Each session writes \`results/<timestamp>.json\` and \`results/latest.json\`.${MULTI ? " With \`--resume <file> --keep <scenarios>\`, a session reuses the listed scenarios' samples from an earlier file of the same builds (it refuses if the builds differ) and writes one results file covering all sessions; that is how this report's \`results/latest.json\` was produced. Only \`latest.json\` is committed." : ""} Passing a session's \`--seed\` repeats its variant order; \`--quick\` is a 2-run smoke test that never claims a winner; \`--help\` lists the other options (forms, variants, scenarios, profiles, run counts). Close other programs and keep the machine on AC power while it runs. \`report/narrative.md\` holds the hand-written sections; \`report/root-cause.md\` the analysis (its numbers are filled in from the results).`);
+Each session writes \`results/<timestamp>.json\` and \`results/latest.json\`.${MULTI ? " With \`--resume <file> --keep <scenarios>\`, a session reuses the listed scenarios' samples from an earlier file of the same builds (it refuses if the builds differ) and writes one results file covering all sessions; that is how this report's \`results/latest.json\` was produced." : ""}${B ? ` Only \`latest.json\` and \`${path.relative(ROOT, BEFORE_FILE)}\`, the run "What changed" compares with, are committed; \`--before <file>\` picks another one and \`--before none\` leaves the section out.` : ""} Passing a session's \`--seed\` repeats its variant order; \`--quick\` is a 2-run smoke test that never claims a winner; \`--help\` lists the other options (forms, variants, scenarios, profiles, run counts). Close other programs and keep the machine on AC power while it runs. \`report/narrative.md\` holds the hand-written sections; \`report/root-cause.md\` the analysis (its numbers are filled in from the results).`);
 
 // --- write ---------------------------------------------------------------------------------------
 
