@@ -82,6 +82,7 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 
 ## Gotchas & house rules
 
+- **Owner's standing rule: every change a user of the library could notice goes into the docs repo (`../doc-project/react-forminate-docs`) in the same task, always including its AI cheat sheet `src/pages/ai.md`** (served at `/ai` and as `/llms-full.txt`) and the Persian copies under `i18n/fa/`. Props, field types, defaults, validation rules and messages, hooks, exports, styling parts and tokens, fixed bugs and known limits all count. Pure refactors, tests and benchmarks need no docs change.
 - **The test suite is green**; a failing test is caused by your change. `release110.test.tsx` holds one test per bug fixed in 1.1.0, `theme.test.tsx` the styling rules.
 - `__test__/renderCount.test.tsx` counts re-renders per field with a `Profiler` per field and asserts that typing or focusing one field re-renders no other. `__test__/formState.test.tsx` covers what the per-field subscriptions must not miss (visibility, computed props, `equalTo`, dependent options, `formId` hooks, per-field debounce) at nesting depth 2.
 - `FieldProcessor` caches per field **object** in a `WeakMap`. A computed prop with `dependsOn` depends on exactly those values; one without it depends on the values it reads, recorded with a Proxy. A mounted field calls `refresh`, which keeps the old result when nothing changed, so inline schemas don't re-render everything but still use their latest functions.
