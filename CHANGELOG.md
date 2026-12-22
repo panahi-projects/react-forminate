@@ -3,7 +3,7 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.1.0-beta.16] - 2026-12-22
 
 ### ⚠️ Behaviour changes
 
