@@ -566,3 +566,31 @@ it("passes less common HTML attributes on", async () => {
   expect(control("a")).toHaveAttribute("wrap", "hard");
   expect(control("b")).toHaveAttribute("webkitdirectory");
 });
+
+it("refetches options when a single dependsOn id is a string", async () => {
+  const fetch = vi.fn(async () => json(["Paris"]));
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <DynamicForm
+      formData={form([
+        text("country"),
+        {
+          fieldId: "city",
+          type: "select",
+          label: "city",
+          dynamicOptions: {
+            endpoint: "/c/{{country}}",
+            dependsOn: "country",
+          },
+        },
+      ])}
+    />
+  );
+  type("country", "fr");
+  await waitFor(() =>
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/c/fr"),
+      expect.anything()
+    )
+  );
+});

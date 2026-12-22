@@ -41,6 +41,7 @@ The first stable 1.1 release. JSON schemas written for 1.1.0-beta.16 keep workin
 
 ### Fixed
 
+- `dynamicOptions.dependsOn` written as one id (`dependsOn: "country"`) refetches again when that field changes; only the array form did.
 - **Stale selections with computed options.** After the country changed, the previous city stayed in the values: the form showed one city and submitted another. It is now cleared in the same update, for `select`, `multiSelect`, `radio` and `checkbox`.
 - **Handlers shared between forms.** Two forms with the same field called the first form's event handlers and custom validators.
 - **Hidden and disabled groups.** A required field inside a hidden `group` or `container` blocked the submit without showing an error.

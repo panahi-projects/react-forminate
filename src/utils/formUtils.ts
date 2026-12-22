@@ -109,13 +109,10 @@ export const collectFieldDependencies = (
   function extractDependsOn(field: any): string[] {
     const deps: string[] = [];
     for (const key in field) {
-      if (
-        typeof field[key] === "object" &&
-        field[key] !== null &&
-        Array.isArray(field[key]?.dependsOn)
-      ) {
-        deps.push(...field[key].dependsOn);
-      }
+      const dependsOn = field[key]?.dependsOn;
+      // dynamicOptions also takes a single id; the others take a list.
+      if (Array.isArray(dependsOn)) deps.push(...dependsOn);
+      else if (key === "dynamicOptions" && dependsOn) deps.push(dependsOn);
     }
     return deps;
   }

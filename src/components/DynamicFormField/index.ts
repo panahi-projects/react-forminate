@@ -1,1 +1,5 @@
-export { default as DynamicFormField, registerField } from "./DynamicFormField";
+export {
+  default as DynamicFormField,
+  registerField,
+  unregisterField,
+} from "./DynamicFormField";
