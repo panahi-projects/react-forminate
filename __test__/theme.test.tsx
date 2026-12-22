@@ -1,7 +1,7 @@
 import { DynamicForm, FormThemeProvider } from "@/index";
 import { FormTheme } from "@/types";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 const OPTIONS = ["one", "two"];
@@ -213,6 +213,25 @@ describe("theme", () => {
     );
   });
 
+  it("follows a merge function that is replaced", () => {
+    const formData = form(undefined, [{ fieldId: "a", type: "text" }]);
+    const App = ({ suffix }: { suffix: string }) => {
+      const merge = useCallback(
+        (...c: string[]) => [...c, suffix].join(" "),
+        [suffix]
+      );
+      return (
+        <FormThemeProvider theme={{ mergeClassNames: merge }}>
+          <DynamicForm formData={formData} />
+        </FormThemeProvider>
+      );
+    };
+    const { rerender } = render(<App suffix="one" />);
+    expect(byId("a")).toHaveClass("one");
+    rerender(<App suffix="two" />);
+    expect(byId("a")).toHaveClass("two");
+  });
+
   it("does not re-render fields for a theme that is written inline", () => {
     let renders = 0;
     const Input = (props: any) => {
@@ -221,13 +240,14 @@ describe("theme", () => {
     };
     const Other = (props: any) => <input {...props} data-other />;
     const formData = form(undefined, [{ fieldId: "a", type: "text" }]);
+    const merge = (...c: string[]) => c.join(" ");
     const App = () => {
       const [n, setN] = useState(0);
       return (
         <FormThemeProvider
           theme={{
             classNames: { input: "x" },
-            mergeClassNames: (...c) => c.join(" "),
+            mergeClassNames: merge,
             components: { input: n < 2 ? Input : Other },
           }}
         >

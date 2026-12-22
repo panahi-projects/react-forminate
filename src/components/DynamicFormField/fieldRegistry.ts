@@ -1,5 +1,5 @@
 //External libraries & tools import
-import { ComponentType, useEffect, useState } from "react";
+import { ComponentType, useSyncExternalStore } from "react";
 
 //Relative internal import
 import CheckboxField from "../Fields/CheckboxField";
@@ -44,8 +44,9 @@ const loaders = new Map<string, FieldLoader>([
   ["button", () => import("../Fields/ButtonField")],
 ]);
 
-const loads = new Map<string, Promise<void>>();
+const started = new Set<string>();
 const loadErrors = new Map<string, unknown>();
+const listeners = new Set<() => void>();
 // A registered component may be React.lazy or suspend for its own data, so
 // DynamicFormField keeps a Suspense boundary around these types only.
 const registeredTypes = new Set<string>();
@@ -53,21 +54,21 @@ const registeredTypes = new Set<string>();
 const isLoading = (type: string) =>
   !components.has(type) && !loadErrors.has(type) && loaders.has(type);
 
-const load = (type: string): Promise<void> => {
-  let promise = loads.get(type);
-  if (!promise) {
-    promise = loaders.get(type)!().then(
-      (module) => {
-        // A registerField call made while this was loading wins.
-        if (!components.has(type)) components.set(type, module.default);
-      },
-      (error) => {
-        loadErrors.set(type, error);
-      }
-    );
-    loads.set(type, promise);
+const load = (type: string) => {
+  if (!started.has(type)) {
+    started.add(type);
+    loaders.get(type)!()
+      .then(
+        (module) => {
+          // A registerField call made while this was loading wins.
+          if (!components.has(type)) components.set(type, module.default);
+        },
+        (error) => {
+          loadErrors.set(type, error);
+        }
+      )
+      .then(() => listeners.forEach((listener) => listener()));
   }
-  return promise;
 };
 
 // Plugin extension mechanism
@@ -94,29 +95,31 @@ export const getFieldComponent = (type: string): FieldComponent | undefined => {
   return components.get(type);
 };
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+const isOnDemand = (type: string) =>
+  loaders.has(type) && !registeredTypes.has(type);
+
 /**
  * Whether the components for all these field types can be rendered now.
  * Starts importing the missing ones and re-renders the caller once all of them
  * have loaded (or failed).
  */
 export const useFieldComponents = (types: readonly string[]): boolean => {
-  const missing = types.filter(isLoading);
-  // Imports start during render rather than in the effect so they are already
+  // Imports start during render rather than in an effect so they are already
   // in flight before the first commit; load() is idempotent.
-  missing.forEach(load);
-  const missingKey = missing.join(" ");
-  const [, setLoadedCount] = useState(0);
+  types.filter(isLoading).forEach(load);
 
-  useEffect(() => {
-    if (!missingKey) return;
-    let active = true;
-    Promise.all(missingKey.split(" ").map(load)).then(() => {
-      if (active) setLoadedCount((count) => count + 1);
-    });
-    return () => {
-      active = false;
-    };
-  }, [missingKey]);
-
-  return missing.length === 0;
+  return useSyncExternalStore(
+    subscribe,
+    () => !types.some(isLoading),
+    // A server that has rendered such a type before has it loaded, a browser
+    // that hydrates the page does not. Both must render the same.
+    () => !types.some(isOnDemand)
+  );
 };

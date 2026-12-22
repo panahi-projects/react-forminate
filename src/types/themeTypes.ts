@@ -69,7 +69,10 @@ export interface FormTheme {
   fields?: Record<string, FormClassNames>;
   /** Leave out all default classes. */
   unstyled?: boolean;
-  /** Joins classes, e.g. tailwind-merge's twMerge. Default: a space. */
+  /**
+   * Joins classes, e.g. tailwind-merge's twMerge. Default: a space.
+   * Define it outside your component: a new function re-renders the fields.
+   */
   mergeClassNames?: (...classNames: string[]) => string;
   /** Components to render instead of the native controls. */
   components?: Partial<Record<FormControl, ElementType>>;

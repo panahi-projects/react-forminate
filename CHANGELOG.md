@@ -36,6 +36,7 @@ The first stable 1.1 release. JSON schemas written for 1.1.0-beta.16 keep workin
 - **A single checkbox** shows its `description` once, next to the box. It used to repeat below it.
 - **The grid view** shows its label once, and its container has the field's id.
 - **Attributes** are taken from a fixed list, so the server and the browser render the same ones. Props such as `ariaLabel` no longer end up in the HTML.
+- **The `.sr-only` class** is no longer in the library's stylesheet. If your app relied on it, define it yourself; Tailwind CSS has its own.
 - **The CommonJS file** is now `dist/index.cjs`.
 
 ### Fixed

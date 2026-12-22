@@ -8,7 +8,8 @@ const FormThemeContext = createContext(NO_THEME);
 export const useFormTheme = (): FormTheme => useContext(FormThemeContext);
 
 const sameTheme = (a: FormTheme, b: FormTheme) =>
-  // Two components are the same only if they are identical.
+  // Two functions are the same only if they are identical.
+  a.mergeClassNames === b.mergeClassNames &&
   shallowEqual(a.components ?? {}, b.components ?? {}) &&
   sameShape({ ...a, components: 0 }, { ...b, components: 0 });
 

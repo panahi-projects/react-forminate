@@ -72,6 +72,20 @@ export const JSX_ATTRIBUTES = [
   "list",
   "rows",
   "cols",
+  "wrap",
+  "dirName",
+  "capture",
+  "webkitdirectory",
+  "enterKeyHint",
+  "autoCapitalize",
+  "autocapitalize",
+  "autocorrect",
+  "autofocus",
+  "spellcheck",
+  "writingSuggestions",
+  "formEnctype",
+  "popoverTarget",
+  "popoverTargetAction",
 
   // Common HTML attributes
   "id",
@@ -84,7 +98,10 @@ export const JSX_ATTRIBUTES = [
   "accessKey",
   "translate",
   "slot",
+  "part",
   "nonce",
+  "inert",
+  "popover",
 
   // Media
   "src",

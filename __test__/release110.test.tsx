@@ -551,3 +551,18 @@ describe("fields", () => {
     expect(screen.getAllByRole("option", { hidden: true })).toHaveLength(1);
   });
 });
+
+it("passes less common HTML attributes on", async () => {
+  render(
+    <DynamicForm
+      formData={form([
+        { fieldId: "a", type: "textarea", enterKeyHint: "send", wrap: "hard" },
+        { fieldId: "b", type: "file", webkitdirectory: "" },
+      ])}
+    />
+  );
+  await waitFor(() => expect(control("b")).toBeInTheDocument());
+  expect(control("a")).toHaveAttribute("enterkeyhint", "send");
+  expect(control("a")).toHaveAttribute("wrap", "hard");
+  expect(control("b")).toHaveAttribute("webkitdirectory");
+});
