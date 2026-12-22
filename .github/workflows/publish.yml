@@ -7,8 +7,9 @@ on:
     tags:
       - "v*"
 
-# Trusted publishing: npm verifies this workflow through GitHub's OIDC token,
-# so no npm token is stored in the repository secrets.
+# Trusted publishing: npm verifies this workflow through GitHub's OIDC token
+# when a trusted publisher is set up for the package; otherwise npm falls back
+# to the NPM_TOKEN secret.
 permissions:
   contents: read
   id-token: write
@@ -35,3 +36,5 @@ jobs:
 
       # Publish to NPM (only if not a prerelease version)
       - run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
