@@ -34,4 +34,5 @@ body {
   --rf-selected: #0c4a6e;
   --rf-tag: #374151;
   --rf-error: #f87171;
+  --rf-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }

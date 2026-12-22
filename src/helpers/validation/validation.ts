@@ -1,5 +1,6 @@
 import { validationEngine } from "@/helpers";
 import {
+  CheckboxFieldType,
   FieldIdType,
   FormDataCollectionType,
   FormFieldType,
@@ -53,9 +54,17 @@ const shouldSkipValidation = (
   return isEmpty && !processedField.required;
 };
 
-// An unticked checkbox is empty, also when it stores booleans.
-const valueToValidate = (field: FormFieldType, value: SupportedTypes) =>
-  field.type === "checkbox" && value === false ? "" : value;
+// A required checkbox has to be ticked, whatever it stores when it is not.
+const valueToValidate = (
+  processedField: FormFieldType,
+  value: SupportedTypes
+) =>
+  processedField.type === "checkbox" &&
+  processedField.required &&
+  (value === false ||
+    value === (processedField as CheckboxFieldType).singleNegativeAnswerValue)
+    ? ""
+    : value;
 
 const prepareValidationRules = (
   field: FormFieldType,
@@ -103,7 +112,6 @@ export const validateField = async (
 ) => {
   const field = findFieldById(fieldId, formSchema.fields, values, formSchema);
   if (!field) return;
-  value = valueToValidate(field, value);
 
   const context: ValidationContext = {
     values,
@@ -117,6 +125,7 @@ export const validateField = async (
     values,
     formSchema
   );
+  value = valueToValidate(processedField as FormFieldType, value);
 
   if (shouldSkipValidation(field, value, context, processedField, formSchema)) {
     setErrors((prev) => {
@@ -181,7 +190,10 @@ export const validateForm = async (
         continue;
       }
 
-      const value = valueToValidate(field, values[field.fieldId]);
+      const value = valueToValidate(
+        processedField as FormFieldType,
+        values[field.fieldId]
+      );
 
       if (
         shouldSkipValidation(field, value, context, processedField, formSchema)

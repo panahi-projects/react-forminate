@@ -67,7 +67,6 @@ export const dynamicDemo: Demo = {
   knownIssues: [
     "pagination.metadataPath is typed but unused, so the gridview can't detect the last page on its own; this demo hard-codes maxPage: 4.",
     "Every dynamicOptions request gets ?page=1&limit=10 appended, even without pagination (e.g. /api/countries?page=1&limit=10).",
-    'Under React StrictMode the first request is aborted and the abort is treated as a failure, producing "[Retry] Failed fetching …" console warnings.',
   ],
   render: () => <DemoForm schema={schema} />,
 };

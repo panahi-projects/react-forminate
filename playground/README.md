@@ -11,7 +11,7 @@ npm run dev        # http://localhost:5180, library imported from ../src (HMR on
 npm run dev:dist   # builds the library, then imports ../dist like an npm consumer would
 ```
 
-From the repo root, `npm run playground` does the same as `npm run dev` here.
+From the repo root, `npm run playground` builds the library first and then does the same as `npm run dev` here. The styling pages always use that build, because each one chooses which of the CSS files to load.
 
 ## Pages
 
@@ -27,6 +27,7 @@ From the repo root, `npm run playground` does the same as `npm run dev` here.
 | API-driven fields | `dynamicOptions`: fetch on init, cascading select, paginated gridview |
 | Buttons & external control | button field (submit/reset), `useFormActions(formId)` from outside the form |
 | Extending the package | `registerField`, `validationEngine.registerStrategy`, `errorComponent`, `disableDefaultStyling`, `isLoading` |
+| Styling (7 pages) | The same schema with design tokens, Tailwind CSS, Tailwind on the default styles, CSS Modules, Bootstrap, shadcn/ui and Material UI |
 | Multiple forms | two forms coordinated through `FormRegistryProvider` |
 
 Every page shows the form's live values, errors and last submit result, and a "Demo source" panel with the schema behind it.
@@ -36,6 +37,8 @@ Every page shows the form's live values, errors and last submit result, and a "D
 - [vite.config.ts](vite.config.ts) aliases `react-forminate` to `../src/index.ts` (or `../dist/index.es.js` when `FORMINATE_SOURCE=dist`), maps the library's internal `@/` alias, and dedupes React so the library and the app share one copy.
 - [mock-api.ts](mock-api.ts) is a Vite middleware that serves `/api/countries`, `/api/countries/:code/cities`, `/api/products` and `/api/username-available`, with 300 ms latency, so the dynamic demos run offline.
 - Demos live in [src/demos/](src/demos/), one file per page, registered in [src/demos/index.ts](src/demos/index.ts). A demo can list `knownIssues`. They show as a callout on the page, with a toggle that force-shows forms the library leaves hidden.
+
+The styling pages live in [src/styling/](src/styling/) and run in a frame ([styling.html](styling.html)), so that the global CSS of one framework cannot reach another page.
 
 ## Adding a demo
 

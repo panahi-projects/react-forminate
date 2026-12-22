@@ -465,6 +465,28 @@ describe("fields", () => {
     expect(onSubmit).toHaveBeenLastCalledWith({ ok: false }, false);
   });
 
+  it("wants a required checkbox ticked, whatever its other value is", async () => {
+    const onSubmit = vi.fn();
+    render(
+      <DynamicForm
+        formData={form([
+          {
+            fieldId: "ok",
+            type: "checkbox",
+            required: true,
+            singlePositiveAnswerValue: "yes",
+            singleNegativeAnswerValue: "no",
+          },
+        ])}
+        onSubmit={onSubmit}
+      />
+    );
+    fireEvent.click(control("ok"));
+    fireEvent.click(control("ok"));
+    await submit();
+    expect(onSubmit).toHaveBeenLastCalledWith({ ok: "no" }, false);
+  });
+
   it("gives radio options their own ids and a shared name", () => {
     render(
       <DynamicForm
