@@ -7,6 +7,12 @@ on:
     tags:
       - "v*"
 
+# Trusted publishing: npm verifies this workflow through GitHub's OIDC token,
+# so no npm token is stored in the repository secrets.
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   publish-to-npm:
     runs-on: ubuntu-latest
@@ -15,8 +21,11 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing needs npm 11.5.1 or later
+      - run: npm install -g npm@11
 
       # Install dependencies (faster & more reliable than `npm install`)
       - run: npm ci
@@ -26,5 +35,3 @@ jobs:
 
       # Publish to NPM (only if not a prerelease version)
       - run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
