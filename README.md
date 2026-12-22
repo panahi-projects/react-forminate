@@ -1,6 +1,6 @@
 <div align="center">
         <a href="#" title="React-Forminate">
-            <img src="./public/assets/React-Forminate-Logo-800x800-bg-transparent.webp" width="300" alt="React Forminate Header" />
+            <img src="./brand/logo-icon.svg" width="180" alt="React-Forminate logo" />
         </a>
 </div>
 
