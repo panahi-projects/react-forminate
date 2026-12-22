@@ -83,6 +83,7 @@ export const JSX_ATTRIBUTES = [
   "autofocus",
   "spellcheck",
   "writingSuggestions",
+  "formEncType",
   "formEnctype",
   "popoverTarget",
   "popoverTargetAction",
