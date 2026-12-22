@@ -1,8 +1,11 @@
+import { useFormTheme } from "@/context/FormTheme";
+import { useClassNames } from "@/hooks/useClassNames";
 import {
   ChildrenType,
   FieldDescriptionType,
   FieldStyleType,
   FieldTypeType,
+  FormClassNames,
 } from "@/types";
 import React, { ReactNode, memo, useMemo } from "react";
 import styles from "./FieldWrapper.module.css";
@@ -18,6 +21,7 @@ interface FieldWrapperProps {
   styles?: React.CSSProperties;
   labelClassName?: string;
   labelStyles?: React.CSSProperties;
+  classNames?: FormClassNames;
   type?: FieldTypeType;
   description?: FieldDescriptionType;
 
@@ -76,6 +80,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     styles: inlineStyles = NO_STYLES,
     labelClassName = "",
     labelStyles = NO_STYLES,
+    classNames,
     type,
     description,
     errorClassName = "",
@@ -93,8 +98,8 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     ariaLive,
     role,
     ariaLabelledby,
-    gridColumn = 12,
-    gridRow = 1,
+    gridColumn: ownGridColumn,
+    gridRow: ownGridRow,
     offsetColumnStart,
     offsetColumnEnd,
     offsetColumnStartStyles = NO_STYLES,
@@ -105,11 +110,21 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     const shouldAddHtmlFor = type !== "radio" && type !== "checkbox";
     const descriptionId = `${id}-description`;
     const errorId = `${id}-error`;
+    const theme = useFormTheme();
+    const cn = useClassNames({ type, classNames });
+    // Fields laid out by the theme's classes keep to the default placement.
+    const byClass = !!theme.classNames?.fields;
+    const gridColumn = ownGridColumn ?? (byClass ? undefined : 12);
+    const gridRow = ownGridRow ?? (byClass ? undefined : 1);
+    const describedBy =
+      [ariaDescribedby, description && descriptionId, error && errorId]
+        .filter(Boolean)
+        .join(" ") || undefined;
 
     // Memoize aria props object to prevent unnecessary re-renders of child components
     const ariaProps = useMemo(
       () => ({
-        "aria-describedby": ariaDescribedby,
+        "aria-describedby": describedBy,
         "aria-errormessage": error ? errorId : undefined,
         "aria-invalid": ariaInvalid !== undefined ? ariaInvalid : !!error,
         "aria-required": ariaRequired !== undefined ? ariaRequired : required,
@@ -120,7 +135,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
         "aria-labelledby": ariaLabelledby,
       }),
       [
-        ariaDescribedby,
+        describedBy,
         error,
         errorId,
         ariaInvalid,
@@ -139,7 +154,9 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
       if (FIELDS_WITHOUT_LABEL.includes(type as string)) return null;
 
       if (!error)
-        return <div className={styles.errorPlaceholder} aria-hidden="true" />;
+        return theme.unstyled ? null : (
+          <div className={styles.errorPlaceholder} aria-hidden="true" />
+        );
 
       if (ErrorComponent) {
         return <ErrorComponent error={error} />;
@@ -149,13 +166,22 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
         <span
           id={errorId}
           role="alert"
-          className={`${styles.errorMessage} ${errorClassName}`}
+          className={cn("error", styles.errorMessage, errorClassName)}
           style={errorStyles}
         >
           {error}
         </span>
       );
-    }, [error, ErrorComponent, errorId, errorClassName, errorStyles]);
+    }, [
+      type,
+      error,
+      ErrorComponent,
+      errorId,
+      errorClassName,
+      errorStyles,
+      theme,
+      cn,
+    ]);
 
     // Memoize description rendering to prevent unnecessary re-renders
     const renderedDescription = useMemo(() => {
@@ -168,7 +194,11 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
       return (
         <span
           id={descriptionId}
-          className={`${styles.description} ${descriptionClassName}`}
+          className={cn(
+            "description",
+            styles.description,
+            descriptionClassName
+          )}
           style={descriptionStyles}
         >
           {description}
@@ -180,6 +210,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
       descriptionId,
       descriptionClassName,
       descriptionStyles,
+      cn,
     ]);
 
     // Memoize label rendering to prevent unnecessary re-renders
@@ -189,12 +220,15 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
       return (
         <label
           {...(shouldAddHtmlFor ? { htmlFor: id } : {})}
-          className={`${styles.label} ${labelClassName}`}
+          className={cn("label", styles.label, labelClassName)}
           style={labelStyles}
         >
           <span>{label}</span>
           {required && (
-            <span className={styles.requiredIndicator} aria-hidden="true">
+            <span
+              className={cn("required", styles.requiredIndicator)}
+              aria-hidden="true"
+            >
               *
             </span>
           )}
@@ -208,6 +242,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
       labelClassName,
       labelStyles,
       required,
+      cn,
     ]);
 
     // Memoize the enhanced child element to prevent unnecessary re-renders
@@ -235,17 +270,19 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
           </div>
         )}
         <div
-          className={`${styles.container} ${className}`}
+          className={cn("container", styles.container, className)}
           style={
             {
-              gridColumn: `span ${gridColumn}`,
-              gridRow: `span ${gridRow}`,
+              gridColumn: gridColumn && `span ${gridColumn}`,
+              gridRow: gridRow && `span ${gridRow}`,
               ...inlineStyles,
             } as React.CSSProperties
           }
           role={containerRole}
           data-grid-column={gridColumn}
           data-grid-row={gridRow}
+          data-field={type}
+          data-invalid={error ? true : undefined}
         >
           {renderedLabel}
           {enhancedChild}

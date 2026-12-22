@@ -1,4 +1,4 @@
-import { Select } from "@/components/StyledElements";
+import { Control } from "@/components/StyledElements";
 import { useField } from "@/hooks";
 import { OptionsType, SelectFieldType } from "@/types";
 import React, { useMemo } from "react";
@@ -12,7 +12,6 @@ const SelectField: React.FC<SelectFieldType> = (props) => {
     fieldId,
     dynamicOptions,
     fieldErrors,
-    hasDefaultStyling,
   } = useField<SelectFieldType, HTMLSelectElement>(props);
 
   const normalizedOptions = useMemo(() => {
@@ -35,13 +34,6 @@ const SelectField: React.FC<SelectFieldType> = (props) => {
       String(fieldValue)
   );
 
-  const commonSelectProps = {
-    ...fieldParams,
-    ...eventHandlers.htmlHandlers,
-    value: isOffered ? (fieldValue as string | number) : "",
-    className: processedProps.className, // Pass through any className
-  };
-
   const OptionList = useMemo(
     () => (
       <>
@@ -62,14 +54,19 @@ const SelectField: React.FC<SelectFieldType> = (props) => {
     [normalizedOptions, processedProps.placeholder]
   );
 
-  return hasDefaultStyling ? (
-    <Select {...commonSelectProps} hasError={!!fieldErrors}>
+  return (
+    <Control
+      control="select"
+      field={processedProps}
+      defaultClass="form-element form-select"
+      hasError={!!fieldErrors}
+      {...fieldParams}
+      {...eventHandlers.htmlHandlers}
+      value={isOffered ? (fieldValue as string | number) : ""}
+      className={processedProps.className}
+    >
       {OptionList}
-    </Select>
-  ) : (
-    <select {...commonSelectProps} className={processedProps.className}>
-      {OptionList}
-    </select>
+    </Control>
   );
 };
 

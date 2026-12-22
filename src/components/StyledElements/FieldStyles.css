@@ -1,14 +1,21 @@
 /* Base Form Styles */
 .form-element {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-    sans-serif;
-  font-size: 1rem;
+  font-family: var(
+    --rf-font,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif
+  );
+  font-size: var(--rf-font-size, 1rem);
   line-height: 1.5;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  background-color: white;
+  padding: var(--rf-padding, 0.5rem 0.75rem);
+  border: 1px solid var(--rf-border, #ddd);
+  border-radius: var(--rf-radius, 4px);
+  background-color: var(--rf-background, white);
   transition:
     border-color 0.3s ease-in-out,
     box-shadow 0.3s ease-in-out;
@@ -19,28 +26,37 @@
 
 .form-element:focus {
   outline: none;
-  border-color: #646cff;
-  box-shadow: 0 0 0 2px rgba(100, 108, 255, 0.2);
+  border-color: var(--rf-primary, #646cff);
+  box-shadow: 0 0 0 2px var(--rf-ring, rgba(100, 108, 255, 0.2));
 }
 
 .form-element:disabled {
-  background-color: #f5f5f5;
+  background-color: var(--rf-background-muted, #f5f5f5);
   cursor: not-allowed;
 }
 
 /* Error State */
 .form-element-error {
-  border-color: #d32f2f;
+  border-color: var(--rf-error, #d32f2f);
 }
 
 .form-element-error:focus {
-  border-color: #d32f2f;
-  box-shadow: 0 0 0 2px rgba(211, 47, 47, 0.2);
+  border-color: var(--rf-error, #d32f2f);
+  box-shadow: 0 0 0 2px var(--rf-error-ring, rgba(211, 47, 47, 0.2));
+}
+
+/* Zero specificity for the state, so that one class can override the colour. */
+:is(.form-input, .form-select, .form-textarea):where(:not(:disabled)) {
+  color: var(--rf-text, fieldtext);
+}
+
+.multiselect-input-container {
+  color: var(--rf-text, inherit);
 }
 
 /* Input Specific */
 .form-input {
-  height: 2.5rem;
+  height: var(--rf-height, 2.5rem);
 }
 
 .form-input[type="color"] {
@@ -58,7 +74,7 @@
 
 /* Select Specific */
 .form-select {
-  height: 2.5rem;
+  height: var(--rf-height, 2.5rem);
   appearance: none;
   background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
   background-repeat: no-repeat;
@@ -115,7 +131,7 @@
   appearance: none;
   width: 16px;
   height: 16px;
-  border: 2px solid #ccc;
+  border: 2px solid var(--rf-border-strong, #ccc);
   border-radius: 50%;
   margin: 0;
   position: relative;
@@ -124,8 +140,8 @@
 }
 
 .radio-input:checked {
-  border-color: #646cff;
-  background-color: white;
+  border-color: var(--rf-primary, #646cff);
+  background-color: var(--rf-background, white);
 }
 
 .radio-input:checked::after {
@@ -136,13 +152,13 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background-color: #646cff;
+  background-color: var(--rf-primary, #646cff);
   transform: translate(-50%, -50%);
 }
 
 .radio-input:focus {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(100, 108, 255, 0.2);
+  box-shadow: 0 0 0 2px var(--rf-ring, rgba(100, 108, 255, 0.2));
 }
 
 .radio-input:disabled {
@@ -152,7 +168,7 @@
 
 .radio-label-text {
   font-size: 14px;
-  color: #333;
+  color: var(--rf-text, #333);
 }
 
 /* MultiSelect Styles */
@@ -173,11 +189,11 @@
 }
 
 .multiselect-input-container-open {
-  border-color: #0066cc;
+  border-color: var(--rf-primary, #0066cc);
 }
 
 .multiselect-selected-tag {
-  background: #e0e0e0;
+  background: var(--rf-tag, #e0e0e0);
   padding: 2px 6px;
   border-radius: 4px;
   display: flex;
@@ -192,11 +208,11 @@
   background: none;
   font: inherit;
   cursor: pointer;
-  color: #666;
+  color: var(--rf-text-muted, #666);
 }
 
 .multiselect-remove-tag:hover {
-  color: #333;
+  color: var(--rf-text, #333);
 }
 
 .multiselect-chevron-icon {
@@ -211,7 +227,7 @@
 .multiselect-clear-all {
   background: none;
   border: none;
-  color: #666;
+  color: var(--rf-text-muted, #666);
   cursor: pointer;
   font-size: 0.8em;
   margin-left: auto;
@@ -219,7 +235,7 @@
 }
 
 .multiselect-clear-all:hover {
-  color: #333;
+  color: var(--rf-text, #333);
 }
 
 .multiselect-dropdown {
@@ -227,37 +243,34 @@
   width: 100%;
   max-height: 300px;
   overflow-y: auto;
-  background: white;
-  border: 1px solid #ddd;
-  border-radius: 4px;
+  background: var(--rf-background, white);
+  border: 1px solid var(--rf-border, #ddd);
+  border-radius: var(--rf-radius, 4px);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   z-index: 1000;
   margin-top: 4px;
 }
 
-.multiselect-dropdown-hidden {
-  display: none;
-}
-
 .multiselect-search-container {
   position: sticky;
   top: 0;
-  background: white;
+  background: var(--rf-background, white);
   z-index: 1;
   padding: 8px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--rf-border, #eee);
 }
 
 .multiselect-search-input {
+  box-sizing: border-box;
   width: 100%;
   padding: 8px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
+  border: 1px solid var(--rf-border, #ddd);
+  border-radius: var(--rf-radius, 4px);
   outline: none;
 }
 
 .multiselect-search-input:focus {
-  border-color: #0066cc;
+  border-color: var(--rf-primary, #0066cc);
 }
 
 .multiselect-option-item {
@@ -269,31 +282,31 @@
 }
 
 .multiselect-option-item:hover {
-  background: #f5f5f5;
+  background: var(--rf-background-muted, #f5f5f5);
 }
 
 .multiselect-option-selected {
-  background: #f0f7ff;
-  color: #0066cc;
+  background: var(--rf-selected, #f0f7ff);
+  color: var(--rf-primary, #0066cc);
 }
 
 .multiselect-option-focused {
-  background: #f5f5f5;
+  background: var(--rf-background-muted, #f5f5f5);
 }
 
 .multiselect-placeholder {
-  color: #999;
+  color: var(--rf-text-muted, #999);
 }
 
 .form-button {
   width: 100%;
   height: fit-content;
   padding: 0.5rem 1rem;
-  border-radius: 0.25rem;
-  font-size: 1rem;
+  border-radius: var(--rf-radius, 0.25rem);
+  font-size: var(--rf-font-size, 1rem);
   font-weight: 500;
-  color: #fff;
-  background-color: #007bff;
+  color: var(--rf-on-primary, #fff);
+  background-color: var(--rf-primary, #007bff);
   border: none;
   transition: all 0.2s ease;
   cursor: pointer;
@@ -301,13 +314,13 @@
 }
 .form-button:focus,
 .form-button:hover {
-  background-color: #0056b3;
+  background-color: var(--rf-primary-hover, #0056b3);
   outline: none;
-  box-shadow: 0 0 0 2px rgba(100, 108, 255, 0.2);
+  box-shadow: 0 0 0 2px var(--rf-ring, rgba(100, 108, 255, 0.2));
 }
 
 .form-button:disabled {
-  background-color: #007bff;
+  background-color: var(--rf-primary, #007bff);
   box-shadow: none;
   opacity: 0.65;
   cursor: not-allowed;
@@ -319,26 +332,26 @@
 
 /* Button variants (primary is the default look) */
 .form-button.form-button-secondary {
-  color: #007bff;
-  background-color: #fff;
-  box-shadow: inset 0 0 0 1px #007bff;
+  color: var(--rf-primary, #007bff);
+  background-color: var(--rf-background, #fff);
+  box-shadow: inset 0 0 0 1px var(--rf-primary, #007bff);
 }
 .form-button.form-button-secondary:not(:disabled):hover,
 .form-button.form-button-secondary:focus {
-  background-color: #e7f1ff;
+  background-color: var(--rf-selected, #e7f1ff);
   box-shadow:
-    inset 0 0 0 1px #007bff,
-    0 0 0 2px rgba(100, 108, 255, 0.2);
+    inset 0 0 0 1px var(--rf-primary, #007bff),
+    0 0 0 2px var(--rf-ring, rgba(100, 108, 255, 0.2));
 }
 
 .form-button.form-button-tertiary,
 .form-button.form-button-link {
-  color: #007bff;
+  color: var(--rf-primary, #007bff);
   background-color: transparent;
 }
 .form-button.form-button-tertiary:not(:disabled):hover,
 .form-button.form-button-tertiary:focus {
-  background-color: #e7f1ff;
+  background-color: var(--rf-selected, #e7f1ff);
 }
 
 .form-button.form-button-link {
@@ -346,7 +359,7 @@
 }
 .form-button.form-button-link:not(:disabled):hover,
 .form-button.form-button-link:focus {
-  color: #0056b3;
+  color: var(--rf-primary-hover, #0056b3);
   background-color: transparent;
 }
 

@@ -1,119 +1,87 @@
-import {
-  RadioContainer,
-  RadioInput,
-  RadioLabel,
-  RadioLabelText,
-} from "@/components/StyledElements";
+import { Control } from "@/components/StyledElements";
 import { useField } from "@/hooks";
-import { OptionsType, RadioFieldType } from "@/types";
+import { useClassNames } from "@/hooks/useClassNames";
+import { useOptionLayout } from "@/hooks/useOptionLayout";
+import { RadioFieldType } from "@/types";
 import React from "react";
 
 const RadioField: React.FC<RadioFieldType> = (props) => {
   const {
     eventHandlers,
-    processedProps,
+    fieldId,
     fieldParams,
     fieldValue,
     isTouched,
-    hasDefaultStyling = true,
+    hasDefaultStyling,
     fieldErrors,
   } = useField(props);
+  const cn = useClassNames(props);
+  const layout = props.layout || "inline";
+  const inline = useOptionLayout(props, layout);
+  const { "aria-label": ariaLabel, ...inputParams } = fieldParams;
 
-  const layout = processedProps?.layout || "inline";
-  const hasError = !!fieldErrors;
-
-  // Common props for both styled and unstyled inputs
-  const commonInputProps = {
-    ...fieldParams,
-    ...eventHandlers.htmlHandlers,
-    "data-touched": isTouched,
-    name: fieldParams.name ?? processedProps.fieldId,
-  };
-
-  const renderRadioOption = (option: OptionsType, index: number) => {
-    const isString = typeof option === "string";
-    const optionValue = isString ? option : option.value;
-    const optionLabel = isString ? option : option.label;
-    const key = isString ? option : `${option.value}-${index}`;
-    const additionalProps = {
-      id: `${processedProps.fieldId}-item-${optionValue}`,
-      ...(isString ? {} : option),
-    };
-
-    return hasDefaultStyling ? (
-      <RadioLabel
-        key={key}
-        style={processedProps?.itemsStyles}
-        className={processedProps?.itemsClassName}
-      >
-        <RadioInput
-          {...commonInputProps}
-          {...additionalProps}
-          value={optionValue}
-          checked={fieldValue === optionValue}
-        />
-        <RadioLabelText
-          style={processedProps.innerItemsStyles}
-          className={processedProps.innerItemsClassName}
-        >
-          {optionLabel}
-        </RadioLabelText>
-      </RadioLabel>
-    ) : (
-      <label
-        key={key}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-          cursor: "pointer",
-          ...processedProps?.itemsStyles,
-        }}
-        className={processedProps?.itemsClassName}
-      >
-        <input
-          type="radio"
-          {...commonInputProps}
-          {...additionalProps}
-          value={optionValue}
-          checked={fieldValue === optionValue}
-          className={hasError ? "error" : ""}
-        />
-        <span
-          style={processedProps.innerItemsStyles}
-          className={processedProps.innerItemsClassName}
-        >
-          {optionLabel}
-        </span>
-      </label>
-    );
-  };
-
-  const containerProps = {
-    id: processedProps.fieldId,
-    role: "radiogroup",
-    "aria-label": fieldParams["aria-label"],
-    "data-testid": fieldParams["data-testid"],
-    "data-touched": isTouched,
-    style: processedProps?.containerStyles,
-  };
-
-  return hasDefaultStyling ? (
-    <RadioContainer layout={layout} {...containerProps}>
-      {props.options?.map(renderRadioOption)}
-    </RadioContainer>
-  ) : (
+  return (
     <div
-      {...containerProps}
+      id={fieldId}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      data-testid={fieldParams["data-testid"]}
+      data-touched={isTouched}
+      className={cn(
+        "options",
+        `radio-container radio-container-${layout === "inline" ? layout : "column"}`
+      )}
       style={{
-        display: "flex",
-        flexDirection: layout === "inline" ? "row" : "column",
-        gap: layout === "inline" ? "24px" : "8px",
-        flexWrap: "wrap",
-        ...processedProps?.containerStyles,
+        ...(!hasDefaultStyling && inline.options),
+        ...props.containerStyles,
       }}
     >
-      {props.options?.map(renderRadioOption)}
+      {props.options?.map((option, index) => {
+        const { value, label, ...rest } =
+          typeof option === "string"
+            ? { value: option, label: option }
+            : option;
+        return (
+          <label
+            key={`${value}-${index}`}
+            className={cn("option", "radio-label", props.itemsClassName)}
+            style={{
+              ...(!hasDefaultStyling && inline.option),
+              ...props.itemsStyles,
+            }}
+          >
+            <Control
+              control="radio"
+              styleSlot="optionInput"
+              field={props}
+              defaultClass="radio-input"
+              {...inputParams}
+              {...eventHandlers.htmlHandlers}
+              id={`${fieldId}-item-${value}`}
+              name={fieldParams.name ?? fieldId}
+              {...rest}
+              type="radio"
+              value={value}
+              checked={fieldValue === value}
+              className={
+                hasDefaultStyling
+                  ? fieldParams.className
+                  : fieldErrors && "error"
+              }
+            />
+            <span
+              className={cn(
+                "optionLabel",
+                "radio-label-text",
+                props.innerItemsClassName
+              )}
+              style={props.innerItemsStyles}
+            >
+              {label}
+            </span>
+          </label>
+        );
+      })}
     </div>
   );
 };

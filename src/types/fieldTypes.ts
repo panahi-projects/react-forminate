@@ -68,6 +68,7 @@ import {
   OptionsType,
   WidthType,
 } from "./primitiveTypes";
+import { FormClassNames } from "./themeTypes";
 import { ValidationRule } from "./validationsTypes";
 
 export type FieldValueType =
@@ -131,6 +132,7 @@ export interface BaseField extends CustomEventHandlers {
   containerStyles?: FieldStyleType; // Inline styles for wrapper
   labelClassName?: FieldClassNameType; // CSS classes for label
   labelStyles?: FieldStyleType; // Inline styles for label
+  classNames?: FormClassNames; // CSS classes per part, added to the theme's
   disableDefaultStyling?: FieldDisableDefaultStyling;
 
   // Behavior

@@ -11,6 +11,7 @@ import {
   ValidateFieldParams,
   ValidateFormType,
 } from "./functionTypes";
+import { FormTheme } from "./themeTypes";
 import {
   BaseUrlType,
   ChildrenType,
@@ -42,6 +43,7 @@ export type CustomProviderType = React.FC<FormProviderType>;
 export interface FormOptions {
   validateFieldsOnBlur?: boolean;
   disableDefaultStyling?: FieldDisableDefaultStyling;
+  theme?: FormTheme;
   scrollOnErrorValidation?: boolean;
   skeleton?: {
     visible?: ShowSkeletonLoadingType;

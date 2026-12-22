@@ -7,6 +7,7 @@
 .label {
   margin-bottom: 2px;
   font-weight: 400;
+  color: var(--rf-text, inherit);
 }
 
 .errorPlaceholder,
@@ -19,18 +20,18 @@
 }
 
 .errorMessage {
-  color: #cc0000;
+  color: var(--rf-error, #cc0000);
   display: inline-block;
 }
 
 .description {
   font-size: 0.7rem;
-  color: #828282;
+  color: var(--rf-text-muted, #828282);
   display: inline-block;
   margin: 1px 0 0 0;
 }
 
 .requiredIndicator {
-  color: #cc0000;
+  color: var(--rf-error, #cc0000);
   padding-left: 2px;
 }

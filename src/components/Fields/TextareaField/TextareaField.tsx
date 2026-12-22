@@ -1,28 +1,24 @@
-import { Textarea } from "@/components/StyledElements";
+import { Control } from "@/components/StyledElements";
 import { useField } from "@/hooks";
 import { TextareaFieldType } from "@/types";
 import React from "react";
 
 const TextareaField: React.FC<TextareaFieldType> = (props) => {
-  const {
-    eventHandlers,
-    fieldParams,
-    fieldValue,
-    hasDefaultStyling,
-    fieldErrors,
-  } = useField<TextareaFieldType, HTMLTextAreaElement>(props);
+  const { eventHandlers, fieldParams, fieldValue, fieldErrors } = useField<
+    TextareaFieldType,
+    HTMLTextAreaElement
+  >(props);
 
-  // Common input props
-  const commonInputProps = {
-    ...fieldParams,
-    ...eventHandlers.htmlHandlers,
-    value: (fieldValue as string) ?? "",
-  };
-
-  return hasDefaultStyling ? (
-    <Textarea {...commonInputProps} hasError={!!fieldErrors} />
-  ) : (
-    <textarea {...commonInputProps} />
+  return (
+    <Control
+      control="textarea"
+      field={props}
+      defaultClass="form-element form-textarea"
+      hasError={!!fieldErrors}
+      {...fieldParams}
+      {...eventHandlers.htmlHandlers}
+      value={(fieldValue as string) ?? ""}
+    />
   );
 };
 

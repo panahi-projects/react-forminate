@@ -2,7 +2,11 @@
 import { useContext } from "react";
 
 //Global internal imports
-import { FormProvider as DefaultFormProvider, FormContext } from "@/context";
+import {
+  FormContext,
+  FormProvider as DefaultFormProvider,
+  FormThemeProvider,
+} from "@/context";
 import { FormStoreContext } from "@/context/formStore";
 import { useOverridableFormStore } from "@/hooks/formStoreHooks";
 import { DynamicFormType } from "@/types";
@@ -28,13 +32,22 @@ const DynamicForm: React.FC<DynamicFormType> = ({
   const existingContext = useContext(FormContext);
   const Provider = customProvider || DefaultFormProvider; // Use the custom provider if available
 
+  const { theme, layout } = formData.options ?? {};
+  // A form's own layout wins over the `fields` classes of the app's theme.
+  const formTheme =
+    layout && !theme?.classNames?.fields
+      ? { ...theme, classNames: { ...theme?.classNames, fields: "" } }
+      : theme;
+
   const content = (
-    <FormContent
-      formId={formId}
-      formData={formData}
-      onSubmit={onSubmit}
-      isLoading={isLoading}
-    />
+    <FormThemeProvider theme={formTheme}>
+      <FormContent
+        formId={formId}
+        formData={formData}
+        onSubmit={onSubmit}
+        isLoading={isLoading}
+      />
+    </FormThemeProvider>
   );
 
   if (existingContext) return <OverridableStore>{content}</OverridableStore>;

@@ -1,14 +1,14 @@
 /* Submit Button Styles */
 .submit-button {
-  background-color: #0457aa;
+  background-color: var(--rf-primary, #0457aa);
   border: none;
-  color: white;
+  color: var(--rf-on-primary, white);
   padding: 8px 16px;
   text-align: center;
   text-decoration: none;
   display: inline-block;
-  font-size: 16px;
-  border-radius: 8px;
+  font-size: var(--rf-font-size, 16px);
+  border-radius: var(--rf-radius, 8px);
   cursor: pointer;
   margin: 12px 0;
   transition:
@@ -18,13 +18,13 @@
 
 .submit-button:hover,
 .submit-button:focus {
-  background-color: #034b94;
+  background-color: var(--rf-primary-hover, #034b94);
   outline: none;
-  box-shadow: 0 0 0 3px rgba(4, 87, 170, 0.4);
+  box-shadow: 0 0 0 3px var(--rf-ring, rgba(4, 87, 170, 0.4));
 }
 
 .submit-button:active {
-  background-color: #023b77;
+  background-color: var(--rf-primary-hover, #023b77);
   transform: scale(0.98);
 }
 

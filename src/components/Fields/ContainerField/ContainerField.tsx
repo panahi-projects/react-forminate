@@ -22,6 +22,7 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
   header,
   footer,
   itemsParentAttributes,
+  classNames: _classNames,
   ...rest
 }) => {
   const getMergedGridItemStyle = (

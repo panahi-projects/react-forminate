@@ -1,12 +1,7 @@
-import { FieldWrapper } from "@/components/FieldWrapper";
 import { useForm } from "@/hooks";
+import { useClassNames } from "@/hooks/useClassNames";
 import { findFieldById } from "@/utils";
-import {
-  dynamicOptionsType,
-  GridViewFieldType,
-  TFieldLabel,
-  TFieldRequired,
-} from "@/types";
+import { dynamicOptionsType, GridViewFieldType } from "@/types";
 import React, { useEffect, useState } from "react";
 import "./GridViewStyle.css";
 interface DynamicField {
@@ -19,17 +14,11 @@ interface GridItem {
   [key: string]: any;
 }
 
-const GridViewField: React.FC<GridViewFieldType> = ({
-  fieldId,
-  label,
-  required,
-  className = "",
-  styles = {},
-  containerClassName = "",
-  containerStyles = {},
-  itemsClassName = "",
-  itemsStyles = {},
-}) => {
+const GridViewField: React.FC<GridViewFieldType> = (props) => {
+  const { fieldId, label, className, styles, itemsClassName, itemsStyles } =
+    props;
+  // disableDefaultStyling has never applied here; theme.unstyled does.
+  const cn = useClassNames({ type: props.type, classNames: props.classNames });
   const { values, setValue, dynamicOptions, fetchDynamicOptions, formSchema } =
     useForm();
 
@@ -75,15 +64,10 @@ const GridViewField: React.FC<GridViewFieldType> = ({
   const handlePrev = () => setPage((p) => Math.max(p - 1, 1));
 
   return (
-    <FieldWrapper
-      id={fieldId}
-      label={label as TFieldLabel}
-      required={required as TFieldRequired}
-      className={containerClassName}
-      styles={containerStyles}
-    >
+    <>
       <div
-        className={`grid-view-container ${className}`}
+        id={fieldId}
+        className={cn("grid", "grid-view-container", className)}
         style={styles}
         role="radiogroup"
         aria-label={label as string}
@@ -95,9 +79,11 @@ const GridViewField: React.FC<GridViewFieldType> = ({
           items.map((item) => (
             <div
               key={item.value}
-              className={`grid-item-wrapper ${itemsClassName} ${
-                values[fieldId] === item.value ? "selected" : ""
-              }`}
+              className={cn(
+                "gridItem",
+                `grid-item-wrapper ${values[fieldId] === item.value ? "selected" : ""}`,
+                itemsClassName
+              )}
               style={itemsStyles}
               role="radio"
               aria-checked={values[fieldId] === item.value}
@@ -109,31 +95,35 @@ const GridViewField: React.FC<GridViewFieldType> = ({
                 <img
                   src={item.image}
                   alt={item.label}
-                  className="grid-view-image"
+                  className={cn("gridImage", "grid-view-image")}
                 />
               )}
-              <div className="grid-item-label">{item.label}</div>
+              <div className={cn("gridLabel", "grid-item-label")}>
+                {item.label}
+              </div>
               {item.price && (
-                <div className="grid-item-price">${item.price}</div>
+                <div className={cn("gridPrice", "grid-item-price")}>
+                  ${item.price}
+                </div>
               )}
             </div>
           ))
         )}
       </div>
 
-      <div className="grid-view-pagination">
+      <div className={cn("pagination", "grid-view-pagination")}>
         <button
           type="button"
-          className="grid-view-button"
+          className={cn("pageButton", "grid-view-button")}
           onClick={handlePrev}
           disabled={page <= 1 || loading}
         >
           Previous
         </button>
-        <span className="text-sm">Page {page}</span>
+        <span>Page {page}</span>
         <button
           type="button"
-          className="grid-view-button"
+          className={cn("pageButton", "grid-view-button")}
           onClick={handleNext}
           disabled={Boolean(
             loading || (pagination?.maxPage && page >= pagination.maxPage)
@@ -142,7 +132,7 @@ const GridViewField: React.FC<GridViewFieldType> = ({
           Next
         </button>
       </div>
-    </FieldWrapper>
+    </>
   );
 };
 

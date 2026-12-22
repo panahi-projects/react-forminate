@@ -31,7 +31,9 @@ describe("MultiSelectField", () => {
 
   it("renders a mix of string and {value,label} options", () => {
     renderInForm(MultiSelectField, field);
-    const labels = screen.getAllByRole("option").map((o) => o.textContent);
+    const labels = screen
+      .getAllByRole("option", { hidden: true })
+      .map((o) => o.textContent);
     expect(labels).toEqual(["Alpha", "Beta", "Gamma"]);
   });
 
@@ -40,10 +42,9 @@ describe("MultiSelectField", () => {
       ...field,
       options: [{ value: "x", label: "Ex" }, "Why"],
     });
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Ex",
-      "Why",
-    ]);
+    expect(
+      screen.getAllByRole("option", { hidden: true }).map((o) => o.textContent)
+    ).toEqual(["Ex", "Why"]);
   });
 
   it("closes on an outside mousedown when given a ref, as DynamicFormField does", () => {

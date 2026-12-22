@@ -1,0 +1,73 @@
+import { ElementType } from "react";
+
+/** The parts of a form that can be given classes. */
+export type FormSlot =
+  // form
+  | "form"
+  | "fields"
+  | "submitContainer"
+  | "submit"
+  // every field
+  | "container"
+  | "label"
+  | "required"
+  | "description"
+  | "error"
+  // text, number, email, date, select, textarea, multiSelect, file...
+  | "input"
+  | "inputError"
+  // checkbox and radio
+  | "options"
+  | "option"
+  | "optionInput"
+  | "optionLabel"
+  // button
+  | "button"
+  // group
+  | "group"
+  | "legend"
+  // multiSelect
+  | "tag"
+  | "tagRemove"
+  | "clearAll"
+  | "chevron"
+  | "placeholder"
+  | "dropdown"
+  | "search"
+  | "searchInput"
+  | "dropdownOption"
+  // gridview
+  | "grid"
+  | "gridItem"
+  | "gridImage"
+  | "gridLabel"
+  | "gridPrice"
+  | "pagination"
+  | "pageButton"
+  // file
+  | "filePreview"
+  | "fileRemove";
+
+export type FormClassNames = Partial<Record<FormSlot, string>>;
+
+/** Native controls that a design system's components can replace. */
+export type FormControl =
+  | "input"
+  | "textarea"
+  | "select"
+  | "checkbox"
+  | "radio"
+  | "button";
+
+export interface FormTheme {
+  /** Classes per part, for every field. */
+  classNames?: FormClassNames;
+  /** Classes per part for one field type; they replace the ones above. */
+  fields?: Record<string, FormClassNames>;
+  /** Leave out all default classes. */
+  unstyled?: boolean;
+  /** Joins classes, e.g. tailwind-merge's twMerge. Default: a space. */
+  mergeClassNames?: (...classNames: string[]) => string;
+  /** Components to render instead of the native controls. */
+  components?: Partial<Record<FormControl, ElementType>>;
+}

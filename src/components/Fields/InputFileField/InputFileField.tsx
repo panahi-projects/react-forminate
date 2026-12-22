@@ -1,4 +1,7 @@
 import { useField, useFormActions } from "@/hooks";
+import { Control } from "@/components/StyledElements";
+import { useFormTheme } from "@/context/FormTheme";
+import { useClassNames } from "@/hooks/useClassNames";
 import {
   FileMetadata,
   FileStorageFormatType,
@@ -17,7 +20,9 @@ const FilePreviewRenderer: React.FC<{
   previewUrl?: string;
   storageFormat: FileStorageFormatType;
   onRemove?: () => void;
-}> = ({ file, previewUrl, storageFormat, onRemove }) => {
+  field: InputFileType;
+}> = ({ file, previewUrl, storageFormat, onRemove, field }) => {
+  const cn = useClassNames(field);
   if (!file) return null;
 
   const renderContent = () => {
@@ -34,10 +39,14 @@ const FilePreviewRenderer: React.FC<{
   };
 
   return (
-    <div className="file-preview">
+    <div className={cn("filePreview", "file-preview")}>
       {renderContent()}
       {onRemove && (
-        <button type="button" onClick={onRemove} className="remove-file">
+        <button
+          type="button"
+          onClick={onRemove}
+          className={cn("fileRemove", "remove-file")}
+        >
           Remove
         </button>
       )}
@@ -50,10 +59,12 @@ const InputFileField: React.FC<InputFileType> = (props) => {
     eventHandlers,
     fieldParams,
     fieldValue = null,
+    fieldErrors,
     isTouched,
     setValue,
   } = useField(props);
   const { setTouched, setBlurred } = useFormActions();
+  const { unstyled } = useFormTheme();
 
   const storageFormat: FileStorageFormatType = props.storageFormat || "file";
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
@@ -173,6 +184,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
       return fieldValue.map((file, index) => (
         <FilePreviewRenderer
           key={`${props.fieldId}-${index}`}
+          field={props}
           file={file}
           previewUrl={previewUrls[index]}
           storageFormat={storageFormat}
@@ -187,6 +199,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
 
     return (
       <FilePreviewRenderer
+        field={props}
         file={fieldValue as FileValue}
         previewUrl={previewUrls[0]}
         storageFormat={storageFormat}
@@ -196,8 +209,11 @@ const InputFileField: React.FC<InputFileType> = (props) => {
   };
 
   return (
-    <div className="file-input-container">
-      <input
+    <div className={unstyled ? undefined : "file-input-container"}>
+      <Control
+        control="input"
+        field={props}
+        hasError={!!fieldErrors}
         {...fieldParams}
         {...htmlHandlers}
         type="file"
@@ -206,7 +222,9 @@ const InputFileField: React.FC<InputFileType> = (props) => {
         multiple={props.multiple}
         data-touched={isTouched}
       />
-      <div className="file-previews">{renderFilePreviews()}</div>
+      <div className={unstyled ? undefined : "file-previews"}>
+        {renderFilePreviews()}
+      </div>
     </div>
   );
 };

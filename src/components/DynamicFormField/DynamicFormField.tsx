@@ -106,9 +106,8 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         labelStyles={processedProps.labelStyles}
         type={processedProps.type}
         description={processedProps.description}
-        ariaDescribedby={
-          processedProps.ariaDescribedby || processedProps.description
-        }
+        classNames={processedProps.classNames}
+        ariaDescribedby={processedProps.ariaDescribedby}
         ariaDisabled={
           processedProps.ariaDisabled ||
           (processedProps.disabled as TFieldDisabled)

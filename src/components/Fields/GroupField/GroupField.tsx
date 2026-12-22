@@ -1,4 +1,5 @@
 import { DynamicFormField } from "@/components/DynamicFormField";
+import { useClassNames } from "@/hooks/useClassNames";
 import { GroupFieldType, TFieldLabel } from "@/types";
 import React from "react";
 
@@ -13,13 +14,15 @@ const GroupField: React.FC<GroupFieldType> = ({
   legendStyles = {},
   labelClassName, // we must keep it that not to automatically inject it to the HTML as an attribute
   labelStyles = {},
+  classNames,
   ...rest
 }) => {
+  const cn = useClassNames({ type: "group", classNames });
   return (
     <Component
       id={id}
       data-testid="group-field"
-      className={className}
+      className={cn("group", false, className)}
       style={styles}
       // Only pass 'disabled' if it's a boolean, otherwise omit it
       {...(typeof rest.disabled === "boolean"
@@ -30,7 +33,10 @@ const GroupField: React.FC<GroupFieldType> = ({
       )}
     >
       {Component === "fieldset" && (
-        <legend className={legendClassName} style={legendStyles}>
+        <legend
+          className={cn("legend", false, legendClassName)}
+          style={legendStyles}
+        >
           {label as TFieldLabel}
         </legend>
       )}

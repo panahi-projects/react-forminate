@@ -1,5 +1,6 @@
-import { Button } from "@/components/StyledElements";
+import { Control } from "@/components/StyledElements";
 import { useFormActions, useFormValues, useOptimizedField } from "@/hooks";
+import { useFormTheme } from "@/context/FormTheme";
 import { ButtonFieldType } from "@/types";
 import React, { useCallback } from "react";
 
@@ -44,66 +45,45 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
   );
 
   const { variant, size, icon, loading } = fieldProps;
-  const className = [
-    fieldParams.className,
+  const { unstyled } = useFormTheme();
+  const modifiers = [
     variant && `form-button-${variant}`,
     size && `form-button-${size}`,
     loading && "form-button-loading",
-  ]
-    .filter(Boolean)
-    .join(" ");
+    fieldParams.className,
+  ].filter(Boolean);
 
-  // Create button props without conflicting event handlers
-  const buttonProps = {
-    ...fieldParams,
-    className: className || undefined,
-    size: undefined, // the schema's size is a modifier, not the HTML attribute
-    type: fieldProps.buttonType || "button",
-    disabled: fieldParams.disabled || loading || undefined,
-    "aria-busy": loading || undefined,
-    // hasError: !!fieldErrors,
-  };
-
-  const content = (
-    <>
-      {loading ? (
-        <span className="form-button-spinner" aria-hidden="true" />
-      ) : (
-        icon && (
-          <span className="form-button-icon" aria-hidden="true">
-            {icon}
-          </span>
-        )
-      )}
+  return (
+    <Control
+      control="button"
+      styleSlot="button"
+      field={fieldProps}
+      defaultClass="form-element form-button"
+      {...fieldParams}
+      className={unstyled ? fieldParams.className : modifiers.join(" ")}
+      size={undefined} // the schema's size is a modifier, not the HTML attribute
+      data-variant={variant}
+      data-size={size}
+      type={fieldProps.buttonType || "button"}
+      disabled={fieldParams.disabled || loading || undefined}
+      aria-busy={loading || undefined}
+      onClick={handleClick}
+    >
+      {loading
+        ? !unstyled && (
+            <span className="form-button-spinner" aria-hidden="true" />
+          )
+        : icon && (
+            <span
+              className={unstyled ? undefined : "form-button-icon"}
+              aria-hidden="true"
+            >
+              {icon}
+            </span>
+          )}
       {props.text as string}
-    </>
+    </Control>
   );
-
-  // Handle click separately to avoid type conflicts
-  const handleButtonClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    handleClick(e);
-  };
-  return !fieldProps.disableDefaultStyling ? (
-    <Button {...buttonProps} onClick={handleButtonClick}>
-      {content}
-    </Button>
-  ) : (
-    <button {...buttonProps} onClick={handleButtonClick}>
-      {content}
-    </button>
-  );
-  // return !fieldProps.disableDefaultStyling ? (
-  //   <Button
-  //     {...buttonProps}
-  //     onClick={handleButtonClick}
-  //     text={fieldParams.text}
-  //     {...(eventHandlers.htmlHandlers as any)}
-  //   />
-  // ) : (
-  //   <button {...buttonProps} onClick={handleButtonClick}>
-  //     {fieldParams.text}
-  //   </button>
-  // );
 };
 
 export default React.memo(ButtonField);

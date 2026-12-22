@@ -6,7 +6,7 @@
 }
 
 .grid-item-wrapper {
-  border: 1px solid #ddd;
+  border: 1px solid var(--rf-border, #ddd);
   border-radius: 8px;
   padding: 1rem;
   cursor: pointer;
@@ -15,11 +15,11 @@
 }
 
 .grid-item-wrapper:hover {
-  background-color: #f9f9f9;
+  background-color: var(--rf-background-muted, #f9f9f9);
 }
 
 .grid-item-wrapper.selected {
-  background-color: #e0f2fe;
+  background-color: var(--rf-selected, #e0f2fe);
 }
 
 .grid-view-image {
@@ -38,7 +38,7 @@
 }
 
 .grid-view-button {
-  background-color: #eee;
+  background-color: var(--rf-background-muted, #eee);
   padding: 0.5rem 1rem;
   border-radius: 4px;
   font-size: 0.875rem;
@@ -63,10 +63,10 @@
 
 .grid-item-price {
   font-size: 0.875rem;
-  color: #6b7280;
+  color: var(--rf-text-muted, #6b7280);
 }
 
 .grid-item-wrapper:focus-visible {
-  outline: 2px solid #0066cc;
+  outline: 2px solid var(--rf-primary, #0066cc);
   outline-offset: 2px;
 }

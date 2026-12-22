@@ -1,4 +1,7 @@
+import { Control } from "@/components/StyledElements";
+import { useFormTheme } from "@/context/FormTheme";
 import { useFormWatch } from "@/hooks/formStoreHooks";
+import { useClassNames } from "@/hooks/useClassNames";
 import { DynamicFormType } from "@/types";
 import React, {
   useCallback,
@@ -19,6 +22,17 @@ const DefaultLoadingSpinner = React.memo(() => (
   </div>
 ));
 
+// Inline, so that it also works for forms that do not load the stylesheet.
+const SR_ONLY: React.CSSProperties = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  margin: -1,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+  whiteSpace: "nowrap",
+};
+
 interface FormContentProps extends DynamicFormType {
   onSubmit?: (values: any, isValid: boolean) => void;
   isLoading?: boolean;
@@ -32,6 +46,8 @@ const FormContent: React.FC<FormContentProps> = React.memo(
   ({ formData, onSubmit, isLoading }) => {
     // Re-render for errors only; values are read when the form submits.
     const watcher = useFormWatch();
+    const { unstyled } = useFormTheme();
+    const cn = useClassNames();
     const errors = watcher.all("errors");
     const { validateForm } = watcher.context.actions;
     const [isValidating, setIsValidating] = useState(false);
@@ -102,10 +118,15 @@ const FormContent: React.FC<FormContentProps> = React.memo(
 
     // Memoized loading overlay
     const loadingOverlay = useMemo(() => {
-      if (loading?.visible === false || allFieldsLoaded) return null;
+      if (
+        loading?.visible === false ||
+        allFieldsLoaded ||
+        (unstyled && !CustomLoadingComponent)
+      )
+        return null;
 
       return (
-        <div className="form-loading-overlay">
+        <div className={unstyled ? undefined : "form-loading-overlay"}>
           {CustomLoadingComponent ? (
             React.isValidElement(CustomLoadingComponent) ? (
               CustomLoadingComponent
@@ -117,32 +138,36 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           )}
         </div>
       );
-    }, [loading?.visible, allFieldsLoaded, CustomLoadingComponent]);
+    }, [loading?.visible, allFieldsLoaded, CustomLoadingComponent, unstyled]);
 
     // Memoized submit button
     const submitButton = useMemo(() => {
       if (submit?.visible === false || !allFieldsLoaded) return null;
 
       return (
-        <div className="form-submit-container">
+        <div className={unstyled ? undefined : "form-submit-container"}>
           {SubmitCustomComponent ?? (
             <div
-              className={`submit-button-container ${submit?.containerClassName || ""}`}
+              className={cn(
+                "submitContainer",
+                "submit-button-container",
+                submit?.containerClassName
+              )}
               style={submit?.containerStyles}
             >
-              <button
+              <Control
+                control="button"
+                styleSlot="submit"
+                field={{ disableDefaultStyling }}
+                defaultClass="submit-button"
                 type="submit"
-                className={
-                  [!disableDefaultStyling && "submit-button", submit?.className]
-                    .filter(Boolean)
-                    .join(" ") || undefined
-                }
+                className={submit?.className}
                 style={submit?.styles}
                 disabled={isLoading}
                 aria-disabled={isLoading}
               >
                 {isLoading ? "Submitting..." : submit?.text || "Submit"}
-              </button>
+              </Control>
             </div>
           )}
         </div>
@@ -153,6 +178,8 @@ const FormContent: React.FC<FormContentProps> = React.memo(
       isLoading,
       SubmitCustomComponent,
       disableDefaultStyling,
+      unstyled,
+      cn,
     ]);
 
     // Memoize fields rendering to prevent unnecessary re-renders
@@ -174,16 +201,19 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         role="form"
         aria-busy={isLoading || !allFieldsLoaded}
         aria-live="polite"
-        className={`form-content ${allFieldsLoaded ? "loaded" : ""}`}
+        className={cn(
+          "form",
+          `form-content ${allFieldsLoaded ? "loaded" : ""}`
+        )}
       >
         {/* Accessibility announcements */}
         {!allFieldsLoaded && (
-          <div role="status" aria-live="polite" className="sr-only">
+          <div role="status" aria-live="polite" style={SR_ONLY}>
             Loading form fields...
           </div>
         )}
         {isLoading && (
-          <div role="status" aria-live="assertive" className="sr-only">
+          <div role="status" aria-live="assertive" style={SR_ONLY}>
             Form is submitting...
           </div>
         )}
@@ -191,14 +221,21 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         {loadingOverlay}
 
         <div
-          style={{
-            display: layout?.layoutType || "block",
-            columnGap: layout?.layoutConfig?.columnGap || "1rem",
-            rowGap: layout?.layoutConfig?.rowGap || "0rem",
-            gridTemplateColumns:
-              layout?.layoutConfig?.gridTemplateColumns || "repeat(12, 1fr)",
-            ...layout?.layoutConfig,
-          }}
+          className={cn("fields")}
+          style={
+            // Classes could not override an inline layout.
+            cn("fields")
+              ? undefined
+              : {
+                  display: layout?.layoutType || "block",
+                  columnGap: layout?.layoutConfig?.columnGap || "1rem",
+                  rowGap: layout?.layoutConfig?.rowGap || "0rem",
+                  gridTemplateColumns:
+                    layout?.layoutConfig?.gridTemplateColumns ||
+                    "repeat(12, 1fr)",
+                  ...layout?.layoutConfig,
+                }
+          }
         >
           {renderedFields}
         </div>

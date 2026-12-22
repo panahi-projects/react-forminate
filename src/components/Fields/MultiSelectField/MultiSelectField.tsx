@@ -7,6 +7,8 @@ import React, {
 } from "react";
 import { useField } from "@/hooks";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
+import { useFormTheme } from "@/context/FormTheme";
+import { useClassNames } from "@/hooks/useClassNames";
 import { MultiSelectFieldType } from "@/types";
 import "../../StyledElements/FieldStyles.css";
 
@@ -23,6 +25,9 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
     validateField,
   } = useField<MultiSelectFieldType, HTMLInputElement>(props);
 
+  // disableDefaultStyling has never applied here; theme.unstyled does.
+  const cn = useClassNames({ type: props.type, classNames: props.classNames });
+  const { unstyled } = useFormTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedValues, setSelectedValues] = useState<string[]>([]);
@@ -89,9 +94,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
   // Scroll focused item into view
   useEffect(() => {
     if (focusedIndex >= 0 && dropdownRef.current) {
-      const items = dropdownRef.current.querySelectorAll(
-        ".multiselect-option-item"
-      );
+      const items = dropdownRef.current.querySelectorAll("[role=option]");
       if (items[focusedIndex]) {
         items[focusedIndex].scrollIntoView({
           block: "nearest",
@@ -204,28 +207,42 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
       aria-controls={`${fieldId}-dropdown`}
       {...fieldParams}
       // fieldParams.className already holds the schema className and the error class.
-      className={`multiselect-wrapper ${fieldParams.className || ""}`}
+      className={
+        [!unstyled && "multiselect-wrapper", fieldParams.className]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
+      style={{ position: "relative", ...fieldParams.style }}
       ref={containerRef}
     >
       <div
-        className={`form-element multiselect-input-container ${fieldErrors ? "form-element-error" : ""} ${isOpen ? "multiselect-input-container-open" : ""}`}
+        className={cn(
+          "input",
+          `form-element multiselect-input-container ${isOpen ? "multiselect-input-container-open" : ""}`,
+          "",
+          !!fieldErrors
+        )}
+        data-open={isOpen || undefined}
         ref={controlRef}
         onClick={toggleDropdown}
         tabIndex={0}
       >
         {selectedValues.length === 0 ? (
-          <span className="multiselect-placeholder">
+          <span className={cn("placeholder", "multiselect-placeholder")}>
             {processedProps.placeholder || "Select options"}
           </span>
         ) : (
           selectedValues.map((value) => {
             const option = normalizedOptions.find((opt) => opt.value === value);
             return (
-              <div key={value} className="multiselect-selected-tag">
+              <div
+                key={value}
+                className={cn("tag", "multiselect-selected-tag")}
+              >
                 {option ? option.label : value}
                 <button
                   type="button"
-                  className="multiselect-remove-tag"
+                  className={cn("tagRemove", "multiselect-remove-tag")}
                   onClick={(e) => removeSelected(value, e)}
                   onKeyDown={(e) => e.key !== "Tab" && e.stopPropagation()}
                   aria-label={`Remove ${option?.label || value}`}
@@ -239,7 +256,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
         {processedProps.showClearAll && selectedValues.length > 0 && (
           <button
             type="button"
-            className="multiselect-clear-all"
+            className={cn("clearAll", "multiselect-clear-all")}
             onClick={removeAllSelected}
             aria-label="Clear all selections"
             onKeyDown={(e) => e.stopPropagation()}
@@ -248,7 +265,10 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
           </button>
         )}
         <span
-          className={`multiselect-chevron-icon ${isOpen ? "multiselect-chevron-icon-open" : ""}`}
+          className={cn(
+            "chevron",
+            `multiselect-chevron-icon ${isOpen ? "multiselect-chevron-icon-open" : ""}`
+          )}
           aria-hidden="true"
         >
           ▼
@@ -256,17 +276,18 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
       </div>
 
       <div
-        className={`multiselect-dropdown ${isOpen ? "" : "multiselect-dropdown-hidden"}`}
+        className={cn("dropdown", "multiselect-dropdown")}
+        style={isOpen ? undefined : { display: "none" }}
         ref={dropdownRef}
         role="listbox"
         id={`${fieldId}-dropdown`}
         aria-multiselectable="true"
       >
-        <div className="multiselect-search-container">
+        <div className={cn("search", "multiselect-search-container")}>
           <input
             ref={searchInputRef}
             type="text"
-            className="multiselect-search-input"
+            className={cn("searchInput", "multiselect-search-input")}
             placeholder="Search..."
             value={searchTerm}
             onChange={(e) => {
@@ -281,7 +302,11 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
         {filteredOptions.map((option, index) => (
           <div
             key={option.value}
-            className={`multiselect-option-item ${selectedValues.includes(option.value) ? "multiselect-option-selected" : ""} ${index === focusedIndex ? "multiselect-option-focused" : ""}`}
+            className={cn(
+              "dropdownOption",
+              `multiselect-option-item ${selectedValues.includes(option.value) ? "multiselect-option-selected" : ""} ${index === focusedIndex ? "multiselect-option-focused" : ""}`
+            )}
+            data-focused={index === focusedIndex || undefined}
             onClick={() => handleSelect(option.value)}
             role="option"
             aria-selected={selectedValues.includes(option.value)}
