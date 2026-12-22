@@ -34,7 +34,7 @@ jobs:
       # Build the package (if needed)
       - run: npm run build
 
-      # Publish to NPM (only if not a prerelease version)
-      - run: npm publish --access public
+      # Publish to NPM. npm 11 requires --tag for prerelease versions; betas are released as latest
+      - run: npm publish --access public --tag latest
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
