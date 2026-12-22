@@ -1,9 +1,26 @@
 /// <reference types="vitest" />
 import path from "path";
-import { defineConfig } from "vite";
+import { defineConfig, Plugin } from "vite";
 import viteCompression from "vite-plugin-compression";
 import dts from "vite-plugin-dts";
 import { peerDependencies } from "./package.json";
+
+// Ships the default styles a second time inside a cascade layer, for apps
+// (Tailwind v4 ones, say) whose own layers should be able to override them.
+const layeredCss = (): Plugin => ({
+  name: "layered-css",
+  enforce: "post", // after Vite has emitted the stylesheet
+  generateBundle(_, bundle) {
+    for (const asset of Object.values(bundle)) {
+      if (asset.type === "asset" && asset.fileName.endsWith(".css"))
+        this.emitFile({
+          type: "asset",
+          fileName: "layered.css",
+          source: `@layer react-forminate{${asset.source}}`,
+        });
+    }
+  },
+});
 
 export default defineConfig({
   resolve: {
@@ -16,11 +33,17 @@ export default defineConfig({
     lib: {
       entry: "./src/index.ts", // Specifies the entry point for building the library.
       name: "react-forminate", // Sets the name of the generated library.
-      fileName: (format) => `index.${format}.js`, // Generates the output file name based on the format.
+      // The package is an ES module, so Node reads CommonJS only from .cjs files.
+      fileName: (format) => (format === "cjs" ? "index.cjs" : "index.es.js"),
       formats: ["cjs", "es"], // Specifies the output formats (CommonJS and ES modules).
     },
     rollupOptions: {
-      external: [...Object.keys(peerDependencies)], // Defines external dependencies for Rollup bundling.
+      // react/jsx-runtime included, or CommonJS consumers get a second copy.
+      external: Object.keys(peerDependencies).map(
+        (name) => new RegExp(`^${name}(/.*)?$`)
+      ),
+      // Next.js App Router: importable from server components.
+      output: { banner: '"use client";' },
     },
     sourcemap: false, // Generates source maps for debugging if it is true.
     emptyOutDir: true, // Clears the output directory before building.
@@ -30,6 +53,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    layeredCss(),
     dts(),
     viteCompression({
       algorithm: "gzip",

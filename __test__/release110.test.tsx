@@ -406,6 +406,38 @@ describe("validation", () => {
   });
 });
 
+describe("hidden and disabled fields", () => {
+  const child = text("a", { required: true });
+  it.each([
+    ["a hidden group", { type: "group", label: "g", visibility: false }],
+    ["a hidden container", { type: "container", visibility: () => false }],
+    ["a disabled group", { type: "group", label: "g", disabled: true }],
+  ])("does not validate the children of %s", async (_, parent) => {
+    const onSubmit = vi.fn();
+    render(
+      <DynamicForm
+        formData={form([{ fieldId: "g", fields: [child], ...parent }])}
+        onSubmit={onSubmit}
+      />
+    );
+    await screen.findByText("Submit");
+    await submit();
+    expect(onSubmit).toHaveBeenLastCalledWith({}, true);
+  });
+
+  it("does not validate a field disabled by a function", async () => {
+    const onSubmit = vi.fn();
+    render(
+      <DynamicForm
+        formData={form([{ ...child, disabled: () => true }])}
+        onSubmit={onSubmit}
+      />
+    );
+    await submit();
+    expect(onSubmit).toHaveBeenLastCalledWith({}, true);
+  });
+});
+
 describe("fields", () => {
   it("stores booleans from a single checkbox when asked to", async () => {
     const onSubmit = vi.fn();

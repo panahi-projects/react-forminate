@@ -14,6 +14,14 @@ import { ARRAY_FIELD_TYPES } from "@/constants";
 import { FieldProcessor, findFieldById } from "@/utils";
 
 // Helper functions
+const isInactive = (
+  processedField: FormFieldType,
+  values: Record<string, any>,
+  formSchema: FormDataCollectionType
+) =>
+  processedField.disabled === true ||
+  !shouldShowField(processedField, values, formSchema);
+
 const shouldSkipValidation = (
   field: FormFieldType,
   value: SupportedTypes,
@@ -34,12 +42,7 @@ const shouldSkipValidation = (
   }
 
   // Skip if hidden or disabled
-  if (
-    !shouldShowField(field, context.values, formSchema) ||
-    isDisableField(field, context.values, formSchema)
-  ) {
-    return true;
-  }
+  if (isInactive(processedField, context.values, formSchema)) return true;
 
   // Skip empty non-required fields
   const isEmptyArray =
@@ -170,12 +173,14 @@ export const validateForm = async (
     let isValid = true;
 
     for (const field of fields) {
+      const processedField = processor.process(field, values, formSchema);
       if (field.fields?.length) {
-        isValid = (await validateFields(field.fields)) && isValid;
+        // The children of a hidden or disabled parent are out of reach.
+        if (!isInactive(processedField as FormFieldType, values, formSchema))
+          isValid = (await validateFields(field.fields)) && isValid;
         continue;
       }
 
-      const processedField = processor.process(field, values, formSchema);
       const value = valueToValidate(field, values[field.fieldId]);
 
       if (
@@ -368,25 +373,4 @@ export const shouldShowField = (
   }
 
   return true;
-};
-
-export const isDisableField = (
-  field: FormFieldType,
-  values: Record<string, SupportedTypes>,
-  formSchema: FormDataCollectionType
-): boolean => {
-  if (typeof field.disabled === "boolean") return field.disabled;
-  if (
-    typeof field.disabled === "object" &&
-    "fn" in field.disabled &&
-    typeof field.disabled?.fn === "function"
-  ) {
-    return field.disabled.fn({
-      fieldId: field.fieldId,
-      values: values || {},
-      fieldSchema: field,
-      formSchema: formSchema,
-    });
-  }
-  return false;
 };
