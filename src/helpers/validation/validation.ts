@@ -50,6 +50,10 @@ const shouldSkipValidation = (
   return isEmpty && !processedField.required;
 };
 
+// An unticked checkbox is empty, also when it stores booleans.
+const valueToValidate = (field: FormFieldType, value: SupportedTypes) =>
+  field.type === "checkbox" && value === false ? "" : value;
+
 const prepareValidationRules = (
   field: FormFieldType,
   values: Record<string, any>
@@ -96,6 +100,7 @@ export const validateField = async (
 ) => {
   const field = findFieldById(fieldId, formSchema.fields, values, formSchema);
   if (!field) return;
+  value = valueToValidate(field, value);
 
   const context: ValidationContext = {
     values,
@@ -171,7 +176,7 @@ export const validateForm = async (
       }
 
       const processedField = processor.process(field, values, formSchema);
-      const value = values[field.fieldId];
+      const value = valueToValidate(field, values[field.fieldId]);
 
       if (
         shouldSkipValidation(field, value, context, processedField, formSchema)

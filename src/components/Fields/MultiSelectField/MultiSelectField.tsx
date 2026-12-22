@@ -51,7 +51,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
   const filteredOptions = useMemo(() => {
     if (!searchTerm) return normalizedOptions;
     return normalizedOptions.filter((option) =>
-      option.label.toLowerCase().includes(searchTerm.toLowerCase())
+      String(option.label).toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [normalizedOptions, searchTerm]);
 
@@ -184,6 +184,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
     const newSelectedValues = selectedValues.filter((v) => v !== value);
     setSelectedValues(newSelectedValues);
     setValue(fieldId, newSelectedValues);
+    controlRef.current?.focus();
   };
 
   const removeAllSelected = (e: React.MouseEvent) => {
@@ -222,13 +223,15 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
             return (
               <div key={value} className="multiselect-selected-tag">
                 {option ? option.label : value}
-                <span
+                <button
+                  type="button"
                   className="multiselect-remove-tag"
                   onClick={(e) => removeSelected(value, e)}
+                  onKeyDown={(e) => e.key !== "Tab" && e.stopPropagation()}
                   aria-label={`Remove ${option?.label || value}`}
                 >
                   ×
-                </span>
+                </button>
               </div>
             );
           })

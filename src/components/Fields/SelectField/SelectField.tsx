@@ -27,10 +27,18 @@ const SelectField: React.FC<SelectFieldType> = (props) => {
     return rawOptions as OptionsType[];
   }, [dynamicOptions?.[fieldId], processedProps.options]);
 
+  // A value that is not offered shows the placeholder: the browser would show
+  // the first option instead, which is not what the form holds.
+  const isOffered = normalizedOptions.some(
+    (option) =>
+      String(typeof option === "string" ? option : option.value) ===
+      String(fieldValue)
+  );
+
   const commonSelectProps = {
     ...fieldParams,
     ...eventHandlers.htmlHandlers,
-    value: fieldValue as string | number,
+    value: isOffered ? (fieldValue as string | number) : "",
     className: processedProps.className, // Pass through any className
   };
 

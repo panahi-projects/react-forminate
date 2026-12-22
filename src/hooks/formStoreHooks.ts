@@ -15,8 +15,8 @@ import {
   NOT_PROVIDED,
   ownContextValues,
 } from "@/context/formStore";
-import { FormFieldType, ProcessedFieldProps } from "@/types";
-import { FieldProcessor } from "@/utils";
+import { FormFieldType } from "@/types";
+import { FieldProcessor, ProcessedField } from "@/utils";
 import { useContext, useMemo, useRef, useSyncExternalStore } from "react";
 
 const noopSubscribe = () => () => {};
@@ -150,36 +150,22 @@ export const useFormWatch = (): FormWatcher => {
   return watcher;
 };
 
-// The values a field's processed props and visibility are computed from:
-// those its computed props declare (the processor caches on exactly these)
-// plus the field its visibility condition reads.
-const renderDependencies = (field: FormFieldType): string[] => {
-  const deps = FieldProcessor.getInstance().getFieldDependencies(field);
-  const visibility = field.visibility;
-  if (
-    visibility &&
-    typeof visibility === "object" &&
-    "dependsOn" in visibility &&
-    typeof visibility.dependsOn === "string"
-  ) {
-    deps.push(visibility.dependsOn);
-  }
-  return deps;
-};
-
 export const useProcessedField = <T extends FormFieldType>(
   watcher: FormWatcher,
   field: T
 ) => {
   const { formSchema, actions } = watcher.context;
-  renderDependencies(field).forEach((key) => watcher.watch("values", key));
-  const { values } = watcher.store.getState();
-  const processedProps: ProcessedFieldProps<T> = useMemo(
-    () => FieldProcessor.getInstance().process(field, values, formSchema),
-    [field, values, formSchema]
+  const ref = useRef<ProcessedField<T> | null>(null);
+  const entry = FieldProcessor.getInstance().refresh(
+    ref.current,
+    field,
+    watcher.store.getState().values,
+    formSchema
   );
+  ref.current = entry;
+  entry.reads.forEach((key) => watcher.watch("values", key));
   return {
-    processedProps,
-    isVisible: actions.shouldShowField(processedProps as FormFieldType),
+    processedProps: entry.processed,
+    isVisible: actions.shouldShowField(entry.processed as FormFieldType),
   };
 };

@@ -1,221 +1,55 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { FormProvider } from "../src/context";
-import FormContent from "../src/components/DynamicForm/FormContent";
-import { FormDataCollectionType } from "../src";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DynamicForm, FormDataCollectionType } from "../src";
 
-// Mock the scrollToFirstError utility
-vi.mock("../src/utils/fieldUtils", () => ({
-  scrollToFirstError: vi.fn(),
-}));
+const scrollIntoView = vi.fn();
 
-// Mock the scrollIntoView method
-const mockScrollIntoView = vi.fn();
-Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-  value: mockScrollIntoView,
-  writable: true,
-});
-
-// Mock the focus method
-const mockFocus = vi.fn();
-Object.defineProperty(HTMLElement.prototype, "focus", {
-  value: mockFocus,
-  writable: true,
-});
-
-// Mock form data with validation
-const mockFormData: FormDataCollectionType = {
+const form = (
+  scrollOnErrorValidation: boolean,
+  required: boolean
+): FormDataCollectionType => ({
   formId: "test-form",
-  title: "Test Form",
-  options: {
-    scrollOnErrorValidation: true,
-  },
+  options: { scrollOnErrorValidation },
   fields: [
-    { fieldId: "name", type: "text", label: "Name", required: true },
-    { fieldId: "email", type: "email", label: "Email", required: true },
+    { fieldId: "name", type: "text", label: "Name", required },
+    { fieldId: "email", type: "email", label: "Email", required },
   ],
+});
+
+const submit = async (formData: FormDataCollectionType) => {
+  const onSubmit = vi.fn();
+  render(<DynamicForm formData={formData} onSubmit={onSubmit} />);
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalled());
 };
 
-// Mock form context values
-const mockFormContext = {
-  values: {},
-  errors: {},
-  dynamicOptions: {},
-  formSchema: mockFormData,
-  observer: {
-    subscribe: vi.fn(() => vi.fn()),
-    unsubscribe: vi.fn(),
-    notify: vi.fn(),
-  },
-  formOptions: mockFormData.options,
-  touched: {},
-  setTouched: vi.fn(),
-  blurred: {},
-  setBlurred: vi.fn(),
-  setValue: vi.fn(),
-  validateField: vi.fn(),
-  validateForm: vi.fn(),
-  shouldShowField: vi.fn(() => true),
-  fetchDynamicOptions: vi.fn(),
-  getFieldSchema: vi.fn(),
-};
+// The scroll starts 100 ms after the errors appear.
+const afterScrollDelay = () =>
+  new Promise((resolve) => setTimeout(resolve, 150));
 
 describe("FormContent component with scrollOnErrorValidation", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    // Mock document.getElementById to return a mock element
-    document.getElementById = vi.fn(
-      () =>
-        ({
-          scrollIntoView: mockScrollIntoView,
-          querySelector: vi.fn(() => ({
-            focus: mockFocus,
-          })),
-        }) as any
-    );
+    scrollIntoView.mockClear();
+    Element.prototype.scrollIntoView = scrollIntoView;
   });
 
-  it("should scroll to first error when form validation fails and scrollOnErrorValidation is enabled", async () => {
-    const mockValidateForm = vi.fn().mockResolvedValue(false);
-    const mockOnSubmit = vi.fn();
-
-    // Mock the useFormActions hook
-    vi.doMock("../src/hooks", () => ({
-      useFormActions: () => ({
-        validateForm: mockValidateForm,
-      }),
-      useFormValues: () => ({}),
-      useFormErrors: () => ({ name: "Name is required" }),
-    }));
-
-    render(
-      <FormProvider formSchema={mockFormData}>
-        <FormContent
-          formData={mockFormData}
-          onSubmit={mockOnSubmit}
-          isLoading={false}
-        />
-      </FormProvider>
-    );
-
-    // Wait for form to be rendered
-    await waitFor(() => {
-      expect(screen.getByRole("form")).toBeInTheDocument();
-    });
-
-    // Submit the form
-    fireEvent.submit(screen.getByRole("form"));
-
-    // Wait for validation and scroll behavior
-    await waitFor(() => {
-      expect(mockValidateForm).toHaveBeenCalled();
-    });
-
-    // Check that scrollToFirstError was called (with setTimeout delay)
-    await waitFor(
-      () => {
-        expect(mockScrollIntoView).toHaveBeenCalled();
-      },
-      { timeout: 200 }
-    );
+  it("should scroll to and focus the first field with an error", async () => {
+    await submit(form(true, true));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByLabelText(/Name/));
+    expect(document.activeElement).toBe(screen.getByLabelText(/Name/));
   });
 
   it("should not scroll when form validation passes", async () => {
-    const mockValidateForm = vi.fn().mockResolvedValue(true);
-    const mockOnSubmit = vi.fn();
-
-    // Mock the useFormActions hook
-    vi.doMock("../src/hooks", () => ({
-      useFormActions: () => ({
-        validateForm: mockValidateForm,
-      }),
-      useFormValues: () => ({}),
-      useFormErrors: () => ({}),
-    }));
-
-    render(
-      <FormProvider formSchema={mockFormData}>
-        <FormContent
-          formData={mockFormData}
-          onSubmit={mockOnSubmit}
-          isLoading={false}
-        />
-      </FormProvider>
-    );
-
-    // Wait for form to be rendered
-    await waitFor(() => {
-      expect(screen.getByRole("form")).toBeInTheDocument();
-    });
-
-    // Submit the form
-    fireEvent.submit(screen.getByRole("form"));
-
-    // Wait for validation
-    await waitFor(() => {
-      expect(mockValidateForm).toHaveBeenCalled();
-    });
-
-    // Check that scrollToFirstError was not called
-    await waitFor(
-      () => {
-        expect(mockScrollIntoView).not.toHaveBeenCalled();
-      },
-      { timeout: 200 }
-    );
+    await submit(form(true, false));
+    await afterScrollDelay();
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it("should not scroll when scrollOnErrorValidation is disabled", async () => {
-    const formDataWithoutScroll = {
-      ...mockFormData,
-      options: {
-        ...mockFormData.options,
-        scrollOnErrorValidation: false,
-      },
-    };
-
-    const mockValidateForm = vi.fn().mockResolvedValue(false);
-    const mockOnSubmit = vi.fn();
-
-    // Mock the useFormActions hook
-    vi.doMock("../src/hooks", () => ({
-      useFormActions: () => ({
-        validateForm: mockValidateForm,
-      }),
-      useFormValues: () => ({}),
-      useFormErrors: () => ({ name: "Name is required" }),
-    }));
-
-    render(
-      <FormProvider formSchema={formDataWithoutScroll}>
-        <FormContent
-          formData={formDataWithoutScroll}
-          onSubmit={mockOnSubmit}
-          isLoading={false}
-        />
-      </FormProvider>
-    );
-
-    // Wait for form to be rendered
-    await waitFor(() => {
-      expect(screen.getByRole("form")).toBeInTheDocument();
-    });
-
-    // Submit the form
-    fireEvent.submit(screen.getByRole("form"));
-
-    // Wait for validation
-    await waitFor(() => {
-      expect(mockValidateForm).toHaveBeenCalled();
-    });
-
-    // Check that scrollToFirstError was not called
-    await waitFor(
-      () => {
-        expect(mockScrollIntoView).not.toHaveBeenCalled();
-      },
-      { timeout: 200 }
-    );
+    await submit(form(false, true));
+    await afterScrollDelay();
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

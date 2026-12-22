@@ -1,58 +1,33 @@
 import { FieldTypeType } from "@/types";
 import { getValidJSXProps } from "@/utils";
 
-type DefaultFieldPropsType = Record<
-  string,
-  {
-    "data-testid": string;
-    excludedProps: string[];
-    htmlTagName?: string;
-  }
->;
+const EXCLUDED_PROPS = ["required", "options", "labelClassName"];
+const TYPES_WITH_OWN_TEST_ID = [
+  "email",
+  "password",
+  "number",
+  "tel",
+  "url",
+  "search",
+  "radio",
+  "checkbox",
+  "file",
+];
 
-const excludedFieldProps = ["required", "options", "labelClassName"];
-const baseFieldConfig = (tagName: string = "input", type: string = "text") => {
-  return {
-    "data-testid": `${tagName}-${type}-field`,
-    excludedProps: [...excludedFieldProps],
-    htmlTagName: tagName,
-  };
-};
-
-const defaultFieldsSetupByType: DefaultFieldPropsType = {
-  text: { ...baseFieldConfig("input", "text") },
-  email: { ...baseFieldConfig("input", "email") },
-  password: { ...baseFieldConfig("input", "password") },
-  number: { ...baseFieldConfig("input", "number") },
-  tel: { ...baseFieldConfig("input", "tel") },
-  url: { ...baseFieldConfig("input", "url") },
-  search: { ...baseFieldConfig("input", "search") },
-  radio: { ...baseFieldConfig("input", "radio") },
-  checkbox: { ...baseFieldConfig("input", "checkbox") },
-  select: { ...baseFieldConfig("select", "select") },
-  file: { ...baseFieldConfig("input", "file") },
-};
+const testIdOf = (type: FieldTypeType) =>
+  type === "select"
+    ? "select-select-field"
+    : `input-${TYPES_WITH_OWN_TEST_ID.includes(type) ? type : "text"}-field`;
 
 export const initFieldSetup = (
   fieldType: FieldTypeType,
   props: Record<string, any>,
   isTouched?: boolean,
   hasError?: boolean
-): Partial<Record<string, any>> => {
-  const fieldConfig =
-    defaultFieldsSetupByType[fieldType] || defaultFieldsSetupByType.text;
-  if (fieldConfig.htmlTagName) {
-    return {
-      ...getValidJSXProps(
-        fieldConfig.htmlTagName as keyof HTMLElementTagNameMap,
-        props,
-        fieldConfig.excludedProps
-      ),
-      id: props.fieldId || props.id || "",
-      "data-testid": fieldConfig["data-testid"],
-      "data-touched": isTouched,
-      "data-error": hasError,
-    };
-  }
-  return {};
-};
+): Partial<Record<string, any>> => ({
+  ...getValidJSXProps(props, EXCLUDED_PROPS),
+  id: props.fieldId || props.id || "",
+  "data-testid": testIdOf(fieldType),
+  "data-touched": isTouched,
+  "data-error": hasError,
+});

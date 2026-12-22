@@ -1,4 +1,4 @@
-import { JSX_ATTRIBUTES, TAG_TO_ELEMENT_TAG } from "@/constants";
+import { JSX_ATTRIBUTES } from "@/constants";
 import {
   FieldPropFunction,
   FieldPropFunctionReturnParams,
@@ -36,39 +36,19 @@ export function isSelectField(field: FormFieldType): field is SelectFieldType {
   return field.type === "select" || field.type === "multiSelect";
 }
 
-// Collecting an element's attributes walks every property of a new element,
-// and the result never changes, so it is done once per tag.
-const validAttributesByTag = new Map<string, Set<string>>();
+// A fixed list, so the server and the browser render the same attributes.
+const validAttributes = new Set<string>(JSX_ATTRIBUTES);
 
-const validAttributesOf = (tag: keyof HTMLElementTagNameMap) => {
-  let validAttributes = validAttributesByTag.get(tag);
-  if (!validAttributes) {
-    validAttributes = new Set<string>(JSX_ATTRIBUTES);
-    for (const key in document.createElement(tag)) {
-      validAttributes.add(key);
-    }
-    validAttributesByTag.set(tag, validAttributes);
-  }
-  return validAttributes;
-};
-
-export function getValidJSXProps<K extends keyof HTMLElementTagNameMap>(
-  tagName: K,
+export function getValidJSXProps(
   props: Record<string, any>,
-  excludeKeys: string[] = [] // ← new parameter to blacklist certain keys
-): Partial<Record<string, any>> {
-  const validAttributes = validAttributesOf(
-    TAG_TO_ELEMENT_TAG[tagName] || "div"
-  );
-
-  const isValidAttr = (attr: string) =>
-    !excludeKeys.includes(attr) &&
-    (validAttributes.has(attr) ||
-      attr.startsWith("data-") ||
-      attr.startsWith("aria-"));
-
+  excludeKeys: string[] = []
+): Record<string, any> {
   return Object.fromEntries(
-    Object.entries(props).filter(([key]) => isValidAttr(key))
+    Object.entries(props).filter(
+      ([key]) =>
+        !excludeKeys.includes(key) &&
+        (validAttributes.has(key) || /^(data|aria)-/.test(key))
+    )
   );
 }
 

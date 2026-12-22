@@ -178,7 +178,10 @@ class UrlValidationStrategy extends BaseValidationStrategy {
     const trimmedValue = value.trim();
 
     // Handle IP validation
-    if (rule.validateAs === "ip" || this.patterns.ip.test(trimmedValue)) {
+    if (
+      rule.validateAs === "ip" ||
+      (!rule.validateAs && this.patterns.ip.test(trimmedValue))
+    ) {
       return this.createResponse(
         this.patterns.ip.test(trimmedValue),
         rule.message || "Invalid IP address format (e.g., 192.168.1.1)"

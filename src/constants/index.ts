@@ -59,6 +59,8 @@ export const JSX_ATTRIBUTES = [
   "accept",
   "autoFocus",
   "autoComplete",
+  "autocomplete",
+  "size",
   "autoCorrect",
   "spellCheck",
   "form",
@@ -80,6 +82,9 @@ export const JSX_ATTRIBUTES = [
   "contentEditable",
   "draggable",
   "accessKey",
+  "translate",
+  "slot",
+  "nonce",
 
   // Media
   "src",
@@ -103,23 +108,6 @@ export const JSX_ATTRIBUTES = [
   "dangerouslySetInnerHTML",
   // Add more if needed
 ] as const;
-
-export const TAG_TO_ELEMENT_TAG: Record<string, keyof HTMLElementTagNameMap> = {
-  input: "input",
-  textarea: "textarea",
-  select: "select",
-  button: "button",
-  form: "form",
-  div: "div",
-  span: "span",
-  label: "label",
-  a: "a",
-  img: "img",
-  radio: "input",
-  checkbox: "input",
-  file: "input",
-  // Add more if needed
-};
 
 export const ARRAY_FIELD_TYPES = ["checkbox", "multiSelect"] as string[];
 

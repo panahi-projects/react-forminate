@@ -64,27 +64,19 @@ export const Checkbox: React.FC<InputProps> = ({
   return <input type="checkbox" className={classes} {...props} />;
 };
 
-interface RadioContainerProps {
+interface RadioContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   layout?: "inline" | "column";
-  children: React.ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
 }
 
 export const RadioContainer: React.FC<RadioContainerProps> = ({
   layout = "inline",
-  children,
   className = "",
-  style,
+  ...props
 }) => {
   const layoutClass =
     layout === "inline" ? "radio-container-inline" : "radio-container-column";
   const classes = `radio-container ${layoutClass} ${className}`;
-  return (
-    <div className={classes} style={style}>
-      {children}
-    </div>
-  );
+  return <div className={classes} {...props} />;
 };
 
 interface RadioLabelProps {

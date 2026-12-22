@@ -27,6 +27,7 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
     ...fieldParams,
     ...eventHandlers.htmlHandlers,
     "data-touched": isTouched,
+    name: fieldParams.name ?? processedProps.fieldId,
   };
 
   const renderRadioOption = (option: OptionsType, index: number) => {
@@ -34,7 +35,10 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
     const optionValue = isString ? option : option.value;
     const optionLabel = isString ? option : option.label;
     const key = isString ? option : `${option.value}-${index}`;
-    const additionalProps = !isString ? option : {};
+    const additionalProps = {
+      id: `${processedProps.fieldId}-item-${optionValue}`,
+      ...(isString ? {} : option),
+    };
 
     return hasDefaultStyling ? (
       <RadioLabel
@@ -86,6 +90,9 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
   };
 
   const containerProps = {
+    id: processedProps.fieldId,
+    role: "radiogroup",
+    "aria-label": fieldParams["aria-label"],
     "data-testid": fieldParams["data-testid"],
     "data-touched": isTouched,
     style: processedProps?.containerStyles,

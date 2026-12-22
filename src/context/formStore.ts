@@ -5,6 +5,7 @@ import type {
   FormDataCollectionType,
   SupportedTypes,
 } from "@/types";
+import { shallowEqual } from "@/utils/globalUtils";
 import { Context, createContext, createElement, Provider } from "react";
 import type { FormContextMap } from "./FormRegistryContext";
 
@@ -36,17 +37,6 @@ export type FormStore = FormStoreReader & {
     value: FormState[K][string]
   ) => void;
   reset: (state: FormState) => void;
-};
-
-const shallowEqual = (
-  a: Record<string, unknown>,
-  b: Record<string, unknown>
-) => {
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => key in b && Object.is(a[key], b[key]))
-  );
 };
 
 export const createFormStore = (initial: FormState): FormStore => {

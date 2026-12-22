@@ -25,7 +25,7 @@ const SpacerField: React.FC<SpacerFieldType> = ({
         height,
         ...styles,
       }}
-      {...getValidJSXProps(Component, rest, SPACER_EXCLUDED_PROPS)}
+      {...getValidJSXProps(rest, SPACER_EXCLUDED_PROPS)}
     >
       {children}
     </Component>

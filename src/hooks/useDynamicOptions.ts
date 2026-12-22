@@ -76,7 +76,9 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
     };
 
     try {
-      let data = await attemptFetch().catch(() => {
+      let data = await attemptFetch().catch((error) => {
+        // Replaced by a newer request, not failed.
+        if (controller.signal.aborted) throw error;
         console.warn(`[Retry] Failed fetching ${fieldId}, retrying...`);
         return attemptFetch();
       });
@@ -95,12 +97,9 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
         [fieldId]: transformed,
       }));
       return transformed;
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        console.log(`[Aborted] Fetch for ${fieldId} was cancelled.`);
-      } else {
+    } catch (err) {
+      if (!controller.signal.aborted)
         console.error(`Failed to fetch dynamicOptions for ${fieldId}`, err);
-      }
     }
   };
 

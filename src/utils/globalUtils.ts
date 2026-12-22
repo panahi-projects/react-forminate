@@ -31,3 +31,37 @@ export const customStringify = (obj: unknown): string => {
     return value;
   });
 };
+
+export const shallowEqual = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>
+) => {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => key in b && Object.is(a[key], b[key]))
+  );
+};
+
+/**
+ * Whether two values hold the same data, treating any two functions as equal.
+ * Objects other than arrays and plain ones (React nodes, files, dates) are
+ * equal only to themselves.
+ */
+export const sameShape = (a: any, b: any): boolean => {
+  if (Object.is(a, b)) return true;
+  if (typeof a === "function") return typeof b === "function";
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const proto = Object.getPrototypeOf(a);
+  if (
+    proto !== Object.getPrototypeOf(b) ||
+    (proto !== Object.prototype && !Array.isArray(a)) ||
+    React.isValidElement(a)
+  )
+    return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => key in b && sameShape(a[key], b[key]))
+  );
+};

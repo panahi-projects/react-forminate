@@ -1,7 +1,6 @@
 import {
   BaseField,
   FieldIdType,
-  FieldPropFunction,
   FieldPropValue,
   FormDataCollectionType,
   FormFieldType,
@@ -55,24 +54,6 @@ export const processFieldProps = <T extends BaseField>(
   }, {} as ProcessedFieldProps<T>);
 };
 
-export const getLegacyDependencies = (prop: unknown): string[] => {
-  const dependsOn: string[] = [];
-  // Legacy format - enhanced detection
-  const funcStr = (prop as any).toString();
-
-  // Detect values.xxx and formValues.xxx and values?.xxx patterns
-  const matches = funcStr.match(
-    /(values|formValues|values\?)\.([a-zA-Z0-9_]+)/g
-  );
-  if (matches) {
-    matches.forEach((match: string) => {
-      const dep: FieldIdType = match.split(".")[1]; // Extract the field name
-      dependsOn.push(dep);
-    });
-  }
-  return dependsOn;
-};
-
 export const getFieldDependencies = (field: FormFieldType): FieldIdType[] => {
   if (!field || typeof field !== "object") return [];
 
@@ -119,18 +100,6 @@ export const getFieldDependencies = (field: FormFieldType): FieldIdType[] => {
 
   checkObject(field);
   return Array.from(dependencies);
-};
-
-export const convertLegacyFieldToNew = <T>(
-  prop: FieldPropFunction<T>
-): FieldPropValue<T> | null => {
-  if (typeof prop === "function") {
-    return {
-      fn: prop,
-      dependsOn: [...getLegacyDependencies(prop)],
-    } as FieldPropValue<T>;
-  }
-  return prop;
 };
 
 export const collectFieldDependencies = (

@@ -31,7 +31,7 @@ const CheckboxField: React.FC<CheckboxFieldType> = React.memo((props) => {
     [processedProps?.singlePositiveAnswerValue]
   );
   const singleNegativeAnswerValue = useMemo(
-    () => processedProps?.singleNegativeAnswerValue || "",
+    () => processedProps?.singleNegativeAnswerValue ?? "",
     [processedProps?.singleNegativeAnswerValue]
   );
 
@@ -165,6 +165,8 @@ const CheckboxField: React.FC<CheckboxFieldType> = React.memo((props) => {
 
   return (
     <div
+      id={isSingleCheckbox ? undefined : fieldId}
+      role={isSingleCheckbox ? undefined : "group"}
       data-testid={fieldParams["data-testid"]}
       data-touched={isTouched}
       style={containerStyle}

@@ -187,6 +187,10 @@
 }
 
 .multiselect-remove-tag {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
   cursor: pointer;
   color: #666;
 }

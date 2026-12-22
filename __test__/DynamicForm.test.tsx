@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { DynamicForm, FormDataCollection } from "../src/components";
+import { DynamicForm, FormDataCollectionType } from "../src";
 
 // Mock form data
-const mockFormData: FormDataCollection = {
+const mockFormData: FormDataCollectionType = {
   formId: "test-form",
   title: "Test Form",
   fields: [
@@ -48,6 +48,6 @@ describe("DynamicForm component", () => {
     );
 
     fireEvent.submit(screen.getByRole("form"));
-    expect(handleSubmit).toHaveBeenCalled();
+    await waitFor(() => expect(handleSubmit).toHaveBeenCalled());
   });
 });

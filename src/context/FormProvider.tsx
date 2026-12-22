@@ -5,9 +5,14 @@ import {
   validateField as validateFieldOriginal,
   validateForm,
 } from "@/helpers";
-import { shouldRefetchOptions, updateFieldCache } from "@/helpers";
+import {
+  dependencyValues,
+  haveDependenciesChanged,
+  shouldRefetchOptions,
+} from "@/helpers";
 import { useDynamicOptions } from "@/hooks";
 import {
+  DynamicOptionsCache,
   FieldIdType,
   FormDataCollectionType,
   FormFieldType,
@@ -17,6 +22,7 @@ import {
 import {
   collectEqualToDependents,
   collectFieldDependencies,
+  FieldProcessor,
   findFieldById,
   isSelectField,
 } from "@/utils";
@@ -78,6 +84,19 @@ const collectFetchOnInit = (fields: FormFieldType[], ids: string[] = []) => {
   return ids;
 };
 
+// Fields whose `options` are computed from other values.
+const collectComputedOptions = (
+  fields: FormFieldType[],
+  found: FormFieldType[] = []
+) => {
+  for (const field of fields) {
+    const { options } = field as { options?: unknown };
+    if (options && !Array.isArray(options)) found.push(field);
+    if (field.fields?.length) collectComputedOptions(field.fields, found);
+  }
+  return found;
+};
+
 // Rebuilds a value only when one of the things it is built from changes.
 const memoizeLatest = <D extends unknown[], R>(build: (...deps: D) => R) => {
   let last: { deps: D; result: R } | undefined;
@@ -105,49 +124,43 @@ const createFormController = (
   let mapsFor: FormFieldType[] | undefined;
   let dependencyMap: Record<string, string[]> = {};
   let equalToDependents: Record<string, string[]> = {};
+  let computedOptions: FormFieldType[] = [];
   const dependencyMaps = () => {
     const { fields } = schema();
     if (fields !== mapsFor) {
       mapsFor = fields;
       dependencyMap = collectFieldDependencies(fields);
       equalToDependents = collectEqualToDependents(fields);
+      computedOptions = collectComputedOptions(fields);
     }
-    return { dependencyMap, equalToDependents };
+    return { dependencyMap, equalToDependents, computedOptions };
   };
 
   const fetchDynamicOptions: FormActions["fetchDynamicOptions"] = (...args) =>
     latest.current.fetchDynamicOptions(...args);
 
-  const fetchIfStale = async (
-    fieldId: string,
-    currentValues: Record<string, any>
+  // The latest validation of each field: an older one that finishes later must
+  // not replace its result.
+  const runs = new Map<FieldIdType, object>();
+  let formRun = {};
+  const checkField = (
+    fieldId: FieldIdType,
+    value: SupportedTypes,
+    force = false
   ) => {
-    const field = findFieldById(fieldId, schema().fields, currentValues);
-    if (!field || !isSelectField(field) || !field.dynamicOptions) return;
-
-    if (!shouldRefetchOptions(field, currentValues)) {
-      return;
-    }
-
-    try {
-      const options = await fetchDynamicOptions(fieldId, currentValues);
-      updateFieldCache(field, currentValues);
-      return options;
-    } catch (error) {
-      console.error(`Failed to fetch options for ${fieldId}`, error);
-    }
-  };
-
-  const validateField = (fieldId: FieldIdType, value: SupportedTypes) => {
     const { values, touched } = store.getState();
+    const run = {};
+    runs.set(fieldId, run);
     validateFieldOriginal(
       fieldId,
       value,
       schema(),
       values,
-      setErrors,
+      (update) => {
+        if (runs.get(fieldId) === run) setErrors(update);
+      },
       touched,
-      false
+      force
     );
   };
 
@@ -176,9 +189,48 @@ const createFormController = (
     }
   };
 
+  const caches = new Map<FieldIdType, DynamicOptionsCache>();
+  const loading = new Map<
+    FieldIdType,
+    { key: string; request: Promise<unknown> }
+  >();
+  const fetchIfStale = async (
+    fieldId: string,
+    values: Record<string, any>,
+    clearMissing = false
+  ) => {
+    const field = findFieldById(fieldId, schema().fields, values);
+    if (!field || !isSelectField(field) || !field.dynamicOptions) return;
+
+    const lastValues = dependencyValues(field, values);
+    const key = JSON.stringify(lastValues);
+    const cache = caches.get(fieldId) ?? {};
+    let current = loading.get(fieldId);
+    // A request for the same values is left to finish.
+    if (current?.key !== key) {
+      if (!shouldRefetchOptions(field, cache, values)) return;
+      current = { key, request: fetchDynamicOptions(fieldId, values) };
+      loading.set(fieldId, current);
+    }
+    const changed = haveDependenciesChanged(field, cache, values);
+
+    try {
+      const options = await current!.request;
+      if (loading.get(fieldId) === current) {
+        loading.delete(fieldId);
+        caches.set(fieldId, { lastFetchTime: Date.now(), lastValues });
+      }
+      if ((clearMissing || changed) && Array.isArray(options))
+        clearValueMissingFromOptions(fieldId, options);
+    } catch (error) {
+      loading.delete(fieldId);
+      console.error(`Failed to fetch options for ${fieldId}`, error);
+    }
+  };
+
   const afterChange = (fieldId: FieldIdType, value: SupportedTypes) => {
     const formSchema = schema();
-    const { values, errors, touched, blurred } = store.getState();
+    const { values, errors, blurred } = store.getState();
     const { dependencyMap, equalToDependents } = dependencyMaps();
     const dependents = dependencyMap[fieldId];
     if (dependents?.length) {
@@ -189,36 +241,46 @@ const createFormController = (
       formSchema.options?.validateFieldsOnBlur === false ||
       blurred[fieldId]
     ) {
-      validateField(fieldId, value);
+      checkField(fieldId, value);
     }
 
     // Re-check fields whose equalTo compares against this one, once the
     // user has been through them (blurred) or they already show an error.
     equalToDependents[fieldId]?.forEach((dependentId) => {
       if (blurred[dependentId] || errors[dependentId] !== undefined) {
-        validateFieldOriginal(
-          dependentId,
-          values[dependentId],
-          formSchema,
-          values,
-          setErrors,
-          touched,
-          true
-        );
+        checkField(dependentId, values[dependentId], true);
       }
     });
 
     // Only fetch for dependent fields
-    dependents?.forEach(async (dependentFieldId) => {
-      const fetched = await fetchIfStale(dependentFieldId, values);
-      if (Array.isArray(fetched)) {
-        clearValueMissingFromOptions(dependentFieldId, fetched);
-      }
+    dependents?.forEach((dependentId) => {
+      fetchIfStale(dependentId, values, true);
     });
   };
 
   const setValue = (fieldId: FieldIdType, value: SupportedTypes) => {
+    // Only selections can be dropped, so forms without computed options skip it.
+    const optionsOf = (field: FormFieldType): unknown =>
+      (
+        FieldProcessor.getInstance().process(
+          field,
+          store.getState().values,
+          schema()
+        ) as { options?: unknown }
+      ).options;
+    const { computedOptions } = dependencyMaps();
+    const optionsBefore = computedOptions.map(optionsOf);
+
     store.setKey("values", fieldId, value);
+
+    // Drop a selection the new value no longer offers in the same update, so
+    // that it can never be submitted.
+    computedOptions.forEach((field, i) => {
+      const options = optionsOf(field);
+      if (options !== optionsBefore[i] && Array.isArray(options))
+        clearValueMissingFromOptions(field.fieldId, options);
+    });
+
     // One timer per field: typing in another field must not cancel the
     // checks still pending for this one.
     clearTimeout(timers.get(fieldId));
@@ -231,15 +293,34 @@ const createFormController = (
     );
   };
 
+  const cancelPending = () => {
+    timers.forEach(clearTimeout);
+    timers.clear();
+    runs.clear();
+    formRun = {};
+  };
+
   const actions: FormActions = {
     setValue,
-    validateField,
+    validateField: (fieldId, value) => checkField(fieldId, value),
     validateForm: async () => {
       const { values, touched } = store.getState();
+      runs.clear();
+      const run = (formRun = {});
       return await validateForm(
         schema(),
         values,
-        (errors) => store.set("errors", errors),
+        (errors) => {
+          if (run !== formRun) return;
+          // Fields checked since then keep their newer result.
+          const newer = store.getState().errors;
+          const next = { ...errors };
+          runs.forEach((_, fieldId) => {
+            delete next[fieldId];
+            if (newer[fieldId] !== undefined) next[fieldId] = newer[fieldId];
+          });
+          store.set("errors", next);
+        },
         touched,
         true
       );
@@ -259,14 +340,16 @@ const createFormController = (
     shouldShowField: (field: FormFieldType) =>
       shouldShowField(field, store.getState().values, schema()),
     observer,
-    resetForm: () =>
+    resetForm: () => {
+      cancelPending();
       store.reset({
         ...store.getState(),
         values: setDefaultsRecursively(schema().fields),
         errors: {},
         touched: {},
         blurred: {},
-      }),
+      });
+    },
   };
 
   // Everything the public contexts and the registry carry is replaced when the
@@ -309,12 +392,13 @@ const createFormController = (
     return selectMeta(dynamicOptions, schema(), touched, blurred);
   };
 
-  const dispose = () => {
-    timers.forEach(clearTimeout);
-    timers.clear();
+  return {
+    actions,
+    currentActions,
+    currentMeta,
+    fetchIfStale,
+    dispose: cancelPending,
   };
-
-  return { actions, currentActions, currentMeta, fetchIfStale, dispose };
 };
 
 type FormController = ReturnType<typeof createFormController>;
@@ -418,9 +502,9 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   useEffect(() => {
     const ids = collectFetchOnInit(formSchema.fields);
     if (!ids.length) return;
-    const fetchAll = async () => {
+    const fetchAll = () => {
       const { values } = store.getState();
-      for (const fieldId of ids) await fetchIfStale(fieldId, values);
+      ids.forEach((fieldId) => fetchIfStale(fieldId, values));
     };
     fetchAll();
     return store.subscribe(fetchAll);
