@@ -153,10 +153,12 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     const renderedError = useMemo(() => {
       if (FIELDS_WITHOUT_LABEL.includes(type as string)) return null;
 
-      if (!error)
-        return theme.unstyled ? null : (
-          <div className={styles.errorPlaceholder} aria-hidden="true" />
+      if (!error) {
+        const placeholder = cn("errorPlaceholder", styles.errorPlaceholder);
+        return (
+          placeholder && <div className={placeholder} aria-hidden="true" />
         );
+      }
 
       if (ErrorComponent) {
         return <ErrorComponent error={error} />;
@@ -172,16 +174,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
           {error}
         </span>
       );
-    }, [
-      type,
-      error,
-      ErrorComponent,
-      errorId,
-      errorClassName,
-      errorStyles,
-      theme,
-      cn,
-    ]);
+    }, [type, error, ErrorComponent, errorId, errorClassName, errorStyles, cn]);
 
     // Memoize description rendering to prevent unnecessary re-renders
     const renderedDescription = useMemo(() => {

@@ -13,6 +13,9 @@ export type FormSlot =
   | "required"
   | "description"
   | "error"
+  // Takes the place of an error; without it the form moves when one comes or
+  // goes, which can happen in the middle of a click.
+  | "errorPlaceholder"
   // text, number, email, date, select, textarea, multiSelect, file...
   | "input"
   | "inputError"

@@ -50,7 +50,11 @@ const schema: FormDataCollectionType = {
       label: "Confirm password (equalTo)",
       required: true,
       validation: [
-        { type: "equalTo", equalTo: "{{password}}", message: "Passwords differ." },
+        {
+          type: "equalTo",
+          equalTo: "{{password}}",
+          message: "Passwords differ.",
+        },
       ],
     },
     {

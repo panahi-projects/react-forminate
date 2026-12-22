@@ -84,6 +84,7 @@ describe("theme", () => {
       "required",
       "description",
       "error",
+      "errorPlaceholder",
       "input",
       "inputError",
       "options",
@@ -276,6 +277,18 @@ describe("theme", () => {
 });
 
 describe("accessible names", () => {
+  it("shows the description of a single checkbox once", () => {
+    render(
+      <DynamicForm
+        formData={form(undefined, [
+          { fieldId: "a", type: "checkbox", description: "I agree" },
+        ])}
+      />
+    );
+    expect(screen.getAllByText("I agree")).toHaveLength(1);
+    expect(screen.getByLabelText("I agree")).toBe(byId("a"));
+  });
+
   it("describes a control by the ids of its help and error texts", async () => {
     render(
       <DynamicForm

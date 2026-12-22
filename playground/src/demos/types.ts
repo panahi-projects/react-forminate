@@ -8,5 +8,7 @@ export interface Demo {
   covers: string[];
   /** Library bugs this page runs into; shown as a callout above the demo. */
   knownIssues?: string[];
+  /** Under src/, without the extension. Default: demos/<id>. */
+  sourceFile?: string;
   render: () => ReactNode;
 }

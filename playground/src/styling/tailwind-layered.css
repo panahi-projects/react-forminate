@@ -1,0 +1,4 @@
+/* The default styles sit below the utilities, so any utility overrides them. */
+@layer theme, base, react-forminate, components, utilities;
+@import "tailwindcss";
+@import "react-forminate/layered.css";

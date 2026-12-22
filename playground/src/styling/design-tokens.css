@@ -1,0 +1,37 @@
+body {
+  font-family: system-ui, sans-serif;
+}
+
+.card {
+  max-width: 560px;
+  padding: 24px;
+  border-radius: 12px;
+}
+
+/* Set the variables on any element around the form. */
+.brand-violet {
+  --rf-primary: #7c3aed;
+  --rf-primary-hover: #6d28d9;
+  --rf-ring: rgb(124 58 237 / 25%);
+  --rf-selected: #f5f3ff;
+  --rf-radius: 10px;
+}
+
+.brand-dark {
+  color-scheme: dark;
+  color: #e5e7eb;
+  background: #111827;
+  --rf-text: #f3f4f6;
+  --rf-text-muted: #9ca3af;
+  --rf-background: #1f2937;
+  --rf-background-muted: #374151;
+  --rf-border: #4b5563;
+  --rf-border-strong: #6b7280;
+  --rf-primary: #38bdf8;
+  --rf-primary-hover: #7dd3fc;
+  --rf-on-primary: #082f49;
+  --rf-ring: rgb(56 189 248 / 30%);
+  --rf-selected: #0c4a6e;
+  --rf-tag: #374151;
+  --rf-error: #f87171;
+}

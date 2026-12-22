@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FormRegistryProvider } from "react-forminate";
 import { demos } from "./demos";
 
-const sources = import.meta.glob("./demos/*.tsx", {
+const sources = import.meta.glob(["./demos/*.tsx", "./styling/*.tsx"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -31,7 +31,7 @@ const App = () => {
   }, []);
 
   const demo = demos.find((d) => d.id === activeId) ?? demos[0];
-  const source = sources[`./demos/${demo.id}.tsx`];
+  const source = sources[`./${demo.sourceFile ?? `demos/${demo.id}`}.tsx`];
 
   return (
     <FormRegistryProvider>

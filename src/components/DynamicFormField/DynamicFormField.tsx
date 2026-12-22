@@ -105,7 +105,14 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         labelClassName={processedProps.labelClassName}
         labelStyles={processedProps.labelStyles}
         type={processedProps.type}
-        description={processedProps.description}
+        description={
+          // A single checkbox shows it next to the box.
+          processedProps.type === "checkbox" &&
+          !("options" in processedProps) &&
+          !processedProps.descriptionComponent
+            ? undefined
+            : processedProps.description
+        }
         classNames={processedProps.classNames}
         ariaDescribedby={processedProps.ariaDescribedby}
         ariaDisabled={
