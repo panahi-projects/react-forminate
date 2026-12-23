@@ -5,19 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.1.1] - 2026-12-23
 
-A hotfix for the bugs of 1.1.0. Your schemas keep working. Some fixes change what a form stores or sends: read "Changed" before you upgrade.
+A hotfix for the bugs of 1.1.0. Schemas need no new syntax, but some fixes change what a form stores or sends: read "Changed" before you upgrade.
 
 ### Changed
 
-- **`radio` and `checkbox` store an option's value as you wrote it.** `{ value: 1 }` gives `1`; it used to give `"1"`. `select` still stores text.
+- **`radio` and `checkbox` store an option's value as you wrote it.** `{ value: 1 }` gives `1`; it used to give `"1"`. `select` still stores text. If your own code or a computed prop compares such a value with `"1"`, compare it with `1`; `visibility` objects match both.
 - **A cleared `number` field stores `""`** instead of `0`, so `required` notices it.
 - **A `file` field with `multiple` always stores a list**, also for one file.
-- **`onCustomUpload` no longer changes what a `file` field stores.** Its result used to replace the value.
+- **`onCustomUpload` no longer changes what a `file` field stores.** With it, one chosen file was stored as a list; now it is the file itself, unless `multiple` is set.
 - **A `file` field with one file shows a preview.** Turn it off with `preview: false`, which now works.
 - **`contains` on a list needs a whole item.** `java` no longer matches a list with `javascript`. On text it still finds a part.
 - **Conditions compare numbers in text as numbers**: `"9"` is less than `18`, and `"1"` equals `1`.
 - **Values in an `endpoint` are URL-encoded**, except a `{{placeholder}}` at the very start, which can hold a whole URL. Remove your own `encodeURIComponent` if you added one.
-- **`baseUrl` is put before relative endpoints**, as documented. If your schema has a `baseUrl` that was ignored until now, check it.
+- **`baseUrl` is put before relative endpoints**, as documented. If your schema has a `baseUrl` that was ignored until now, its relative requests go to that address from this version on.
 - **`pagination.startPage` is respected**, so `startPage: 0` begins with page 0.
 - **The `formId` prop of `DynamicForm` works** and wins over the `formId` of the schema.
 - **Disabled groups and containers disable the fields inside them**, whatever `as` is.
