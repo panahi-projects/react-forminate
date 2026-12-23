@@ -284,103 +284,54 @@ export const shouldShowField = (
     // If parentValue is null/undefined, don't show the field
     if (parentValue === null || parentValue === undefined) return false;
 
-    const compareValues = (a: any, b: any): number | null => {
-      // If either value is null/undefined, comparison is impossible
-      if (a === null || a === undefined || b === null || b === undefined) {
-        return null;
-      }
-      // Handle numeric comparison, of numbers in text too
-      if (isNumeric(a) && isNumeric(b)) {
-        return +a - +b;
-      }
-      // Nothing was entered, so there is nothing to compare with a number
-      if (a === "" && isNumeric(b)) return null;
-      // Handle date comparison
-      if (a instanceof Date && b instanceof Date) {
-        return a.getTime() - b.getTime();
-      }
-      // Fallback to string comparison
-      return String(a).localeCompare(String(b));
+    // Below, at or above zero, or NaN when the two can't be compared.
+    const compare = (current: any) => {
+      if (current === null || current === undefined) return NaN;
+      if (isNumeric(current) && isNumeric(value)) return +current - +value;
+      // Nothing was entered, so there is nothing to compare with a number.
+      if (current === "" && isNumeric(value)) return NaN;
+      return String(current).localeCompare(String(value));
     };
-
-    const handleComparison = (
-      comparisonResult: number | null,
-      operator: string
-    ): boolean => {
-      if (comparisonResult === null) return false;
-      switch (operator) {
-        case ">":
-          return comparisonResult > 0;
-        case ">=":
-          return comparisonResult >= 0;
-        case "<":
-          return comparisonResult < 0;
-        case "<=":
-          return comparisonResult <= 0;
-        default:
-          return false;
-      }
-    };
-
-    // A list contains whole items, a text contains parts of itself.
-    const hasValue = (current: unknown) =>
+    // A list holds whole items, a text contains parts of itself.
+    const contains = (current: unknown) =>
       Array.isArray(current)
         ? includes(current, value)
         : String(current).includes(String(value));
-    const containsValue = (current: unknown) =>
-      Array.isArray(dependsOn)
-        ? (current as unknown[]).some(hasValue)
-        : hasValue(current);
+    const isEmptyText = parentValue === "" || value === "";
+    // With several values, one that matches is enough.
+    const any = (test: (current: any) => boolean) =>
+      Array.isArray(parentValue) ? parentValue.some(test) : test(parentValue);
 
     switch (condition) {
       case "equals":
-        return Array.isArray(parentValue)
-          ? parentValue.some((val) => isSame(val, value))
-          : isSame(parentValue, value);
+        return any((current) => isSame(current, value));
       case "not_equals":
-        return Array.isArray(parentValue)
-          ? parentValue.every((val) => !isSame(val, value))
-          : !isSame(parentValue, value);
+        return !any((current) => isSame(current, value));
       case "greater_than":
-        return Array.isArray(parentValue)
-          ? parentValue.some((val) =>
-              handleComparison(compareValues(val, value), ">")
-            )
-          : handleComparison(compareValues(parentValue, value), ">");
+        return any((current) => compare(current) > 0);
       case "greater_than_or_equal":
-        return Array.isArray(parentValue)
-          ? parentValue.some((val) =>
-              handleComparison(compareValues(val, value), ">=")
-            )
-          : handleComparison(compareValues(parentValue, value), ">=");
+        return any((current) => compare(current) >= 0);
       case "less_than":
-        return Array.isArray(parentValue)
-          ? parentValue.some((val) =>
-              handleComparison(compareValues(val, value), "<")
-            )
-          : handleComparison(compareValues(parentValue, value), "<");
+        return any((current) => compare(current) < 0);
       case "less_than_or_equal":
-        return Array.isArray(parentValue)
-          ? parentValue.some((val) =>
-              handleComparison(compareValues(val, value), "<=")
-            )
-          : handleComparison(compareValues(parentValue, value), "<=");
+        return any((current) => compare(current) <= 0);
       case "contains":
-        if (parentValue === "" || value === "") return false;
-        return containsValue(parentValue);
-      case "not_contains":
-        if (parentValue === "" || value === "") return true;
-        return !containsValue(parentValue);
+      case "not_contains": {
+        const found =
+          !isEmptyText &&
+          (Array.isArray(dependsOn)
+            ? (parentValue as unknown[]).some(contains)
+            : contains(parentValue));
+        return found === (condition === "contains");
+      }
       case "in":
-        if (!Array.isArray(value)) return false;
-        return Array.isArray(parentValue)
-          ? parentValue.some((val) => includes(value, val))
-          : includes(value, parentValue);
+        return (
+          Array.isArray(value) && any((current) => includes(value, current))
+        );
       case "not_in":
-        if (!Array.isArray(value)) return true;
-        return Array.isArray(parentValue)
-          ? parentValue.every((val) => !includes(value, val))
-          : !includes(value, parentValue);
+        return !(
+          Array.isArray(value) && any((current) => includes(value, current))
+        );
       default:
         return false; // Changed from true to false for safety
     }

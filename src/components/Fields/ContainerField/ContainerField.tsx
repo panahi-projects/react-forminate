@@ -1,5 +1,5 @@
 import { DynamicFormField } from "@/components/DynamicFormField";
-import { withoutSchemaProps } from "@/constants";
+import { withoutSchemaProps } from "../withoutSchemaProps";
 import { ContainerFieldType, FieldAsHTMLContainerTagType } from "@/types";
 import React, { createElement } from "react";
 

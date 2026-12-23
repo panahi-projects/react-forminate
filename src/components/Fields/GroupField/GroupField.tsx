@@ -1,5 +1,5 @@
 import { DynamicFormField } from "@/components/DynamicFormField";
-import { withoutSchemaProps } from "@/constants";
+import { withoutSchemaProps } from "../withoutSchemaProps";
 import { useClassNames } from "@/hooks/useClassNames";
 import { GroupFieldType, TFieldLabel } from "@/types";
 import React from "react";

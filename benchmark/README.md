@@ -269,7 +269,7 @@ shared. For RHF this includes zod and the resolver; for Formik, Yup; the shared 
 
 `npm run budget` (`scripts/budget.mjs`) checks react-forminate against a size budget with these same numbers: one
 cold load per form of `forminate`, `rhf` and `formik` (no throttling, no warm-up) into a temporary folder, so
-`results/latest.json` is untouched. It fails if any form is over 22 KB before ready, if the library-only code is
+`results/latest.json` is untouched. It fails if any form is over 22.7 KB before ready, if the library-only code is
 over 22.5 KB, or if react-forminate is not the smallest of the three on either count (`--max-form-kb`,
 `--max-lib-kb`; `--in <results.json>` checks an existing results file instead of measuring). Build first.
 

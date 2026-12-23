@@ -5,7 +5,7 @@ import React, {
   useRef,
   KeyboardEvent,
 } from "react";
-import { focusWithin } from "@/helpers";
+import { focusWithin } from "../focusWithin";
 import { useField } from "@/hooks";
 import { useFormTheme } from "@/context/FormTheme";
 import { useClassNames } from "@/hooks/useClassNames";

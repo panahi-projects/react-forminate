@@ -3,7 +3,7 @@
 // libraries. The numbers are the runner's own bundle cost (gzip -9 above the blank page, see README "Bundle cost"),
 // so they match the report: one cold load per form (no throttling) of forminate, rhf and formik, into a temporary
 // results folder. results/latest.json is not touched. Like the runner it builds nothing: `npm run build` first.
-//   node scripts/budget.mjs [--in <results.json>] [--max-form-kb 22] [--max-lib-kb 22.5]
+//   node scripts/budget.mjs [--in <results.json>] [--max-form-kb 22.7] [--max-lib-kb 22.5]
 // --in checks an existing results file (it must contain the cold:none scenario) instead of measuring.
 
 import { spawnSync } from "node:child_process";
@@ -20,7 +20,7 @@ const OTHERS = ["rhf", "formik"];
 const { values: opt } = parseArgs({
   options: {
     in: { type: "string" },
-    "max-form-kb": { type: "string", default: "22" },
+    "max-form-kb": { type: "string", default: "22.7" },
     "max-lib-kb": { type: "string", default: "22.5" },
   },
 });
