@@ -40,7 +40,7 @@ Fields:
   - `disabled`, `validateOnChange` and `debounceSearch` did nothing;
   - `onCustomChange`, `onCustomFocus`, `onCustomBlur`, `onCustomAddItems` and `onCustomRemoveItems` didn't fire, and it never validated on blur;
   - `resetForm` left its tags;
-  - a space couldn't be typed in the search.
+  - a space couldn't be typed in the search, and `onCustomSearch` got the field's id instead of the search text.
 - `file`: `onUpload`, `onRemove` and `onError` didn't fire, a removed file couldn't be chosen again, and removing one preview broke the others.
 - `gridview`: `dependsOn`, `disabled` and events did nothing, it stayed empty with `fetchOnInit: false`, and it couldn't show a list of strings.
 - `button`: `iconPosition`, `iconSize`, `iconColor`, `iconBackgroundColor` and `events` were ignored, and a computed `text` crashed the form.

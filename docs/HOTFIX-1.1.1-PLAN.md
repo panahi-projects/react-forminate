@@ -62,6 +62,7 @@ Rule for every fix: schemas that work in 1.1.0 keep working.
 | 41 | Skeletons ignore `gridColumn` and `gridRow` | |
 | 42 | A single checkbox with `options: undefined` shows its description twice | yes |
 | 43 | TypeScript rejects computed `placeholder`, and conditions with a boolean or a list | partly |
+| 44 | `onCustomSearch` of a `multiSelect` gets the field's id instead of the search text (found by QA) | yes |
 
 ## Not in this hotfix
 
@@ -75,6 +76,6 @@ TypeScript also rejects computed `className` and `validation`. Allowing them mak
 
 ## What the fixes cost
 
-They add about 1 KB (gzip) to each form: 21.2–21.8 KB in 1.1.0, 22.2–22.7 KB in 1.1.1. The 1.1.0 limit of 22 KB per
+They add about 1 KB (gzip) to each form: 21.2–21.8 KB in 1.1.0, 22.1–22.7 KB in 1.1.1. The 1.1.0 limit of 22 KB per
 form is raised to 22.7 KB. The library-only limit (22.5 KB) stays, and the bundle is still the smallest of the three:
 Formik needs 25.7–26.2 KB, React Hook Form 39.1–39.6 KB.
