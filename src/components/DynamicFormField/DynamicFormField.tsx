@@ -108,7 +108,7 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         description={
           // A single checkbox shows it next to the box.
           processedProps.type === "checkbox" &&
-          !("options" in processedProps) &&
+          !(processedProps as CheckboxFieldType).options &&
           !processedProps.descriptionComponent
             ? undefined
             : processedProps.description
