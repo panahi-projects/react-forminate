@@ -6,6 +6,19 @@ import {
 import { findFieldById } from "@/utils";
 import { useRef, useState } from "react";
 
+// A whole address in front is left alone; anywhere else a value is one part of
+// the URL and must not add to it.
+const fillEndpoint = (endpoint: string, values: Record<string, any>) =>
+  endpoint.replace(/\{\{(.*?)\}\}/g, (_, key: string, position: number) => {
+    const value = String(values[key] ?? "");
+    return position ? encodeURIComponent(value) : value;
+  });
+
+const withBaseUrl = (url: string, baseUrl?: string) =>
+  !baseUrl || /^([a-z][a-z\d+.-]*:|\/\/)/i.test(url)
+    ? url
+    : `${baseUrl.replace(/\/+$/, "")}/${url.replace(/^\/+/, "")}`;
+
 export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
@@ -26,10 +39,9 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
     const controller = new AbortController();
     abortControllers.current[fieldId] = controller;
 
-    let url = config.endpoint;
-    url = url.replace(
-      /\{\{(.*?)\}\}/g,
-      (_: string, key: string) => allValues[key] ?? ""
+    const url = withBaseUrl(
+      fillEndpoint(config.endpoint, allValues),
+      formSchema.baseUrl
     );
 
     const searchParams = new URLSearchParams();
@@ -42,9 +54,9 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
     }
 
     const paginationCfg = config.pagination;
-    const page = pagination?.page ?? 1;
     const limit = pagination?.limit ?? paginationCfg?.limit ?? 10;
     const startPage = paginationCfg?.startPage ?? 1;
+    const page = pagination?.page ?? startPage;
     const pageMode = paginationCfg?.pageMode ?? "page";
 
     if (pageMode === "skip") {
@@ -72,6 +84,8 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
         headers: config.headers || {},
         signal: controller.signal,
       });
+      if (response.ok === false)
+        throw new Error(`The server answered with status ${response.status}`);
       return response.json();
     };
 
@@ -91,6 +105,10 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
       const transformed = config.transformResponse
         ? config.transformResponse(data)
         : data;
+      if (!Array.isArray(transformed))
+        throw new Error(
+          "The options are not a list. Check resultPath and transformResponse."
+        );
 
       setDynamicOptions((prev) => ({
         ...prev,
@@ -103,5 +121,8 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
     }
   };
 
-  return { dynamicOptions, fetchDynamicOptions };
+  const dropDynamicOptions = (fieldId: string) =>
+    setDynamicOptions(({ [fieldId]: _dropped, ...rest }) => rest);
+
+  return { dynamicOptions, fetchDynamicOptions, dropDynamicOptions };
 };

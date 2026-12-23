@@ -68,10 +68,10 @@ type Latest = {
   current: {
     registry: Pick<FormRegistry, "registerForm" | "unregisterForm">;
     formSchema: FormDataCollectionType;
-    fetchDynamicOptions: ReturnType<
-      typeof useDynamicOptions
-    >["fetchDynamicOptions"];
-  };
+  } & Pick<
+    ReturnType<typeof useDynamicOptions>,
+    "fetchDynamicOptions" | "dropDynamicOptions"
+  >;
 };
 
 const collectFetchOnInit = (fields: FormFieldType[], ids: string[] = []) => {
@@ -213,15 +213,29 @@ const createFormController = (
       loading.set(fieldId, current);
     }
     const changed = haveDependenciesChanged(field, cache, values);
+    const isFirst = !cache.lastFetchTime;
 
     try {
       const options = await current!.request;
-      if (loading.get(fieldId) === current) {
+      const isLatest = loading.get(fieldId) === current;
+      if (isLatest) {
         loading.delete(fieldId);
         caches.set(fieldId, { lastFetchTime: Date.now(), lastValues });
       }
-      if ((clearMissing || changed) && Array.isArray(options))
-        clearValueMissingFromOptions(fieldId, options);
+      if (Array.isArray(options)) {
+        if (clearMissing || changed)
+          clearValueMissingFromOptions(fieldId, options);
+      } else if (
+        isLatest &&
+        (changed || (clearMissing && isFirst && key !== "{}"))
+      ) {
+        // The request failed. What is there belongs to the previous values.
+        latest.current.dropDynamicOptions(fieldId);
+        clearValueMissingFromOptions(
+          fieldId,
+          Array.isArray(field.options) ? field.options : []
+        );
+      }
     } catch (error) {
       loading.delete(fieldId);
       console.error(`Failed to fetch options for ${fieldId}`, error);
@@ -348,13 +362,17 @@ const createFormController = (
     setBlurred: (fieldId: string, isBlurred: boolean) =>
       store.setKey("blurred", fieldId, isBlurred),
     fetchDynamicOptions,
-    getFieldSchema: (fieldId: string) =>
-      findFieldById(
-        fieldId,
-        schema().fields,
-        store.getState().values,
-        schema()
-      ) as FormFieldType | null,
+    getFieldSchema: (fieldId: string) => {
+      const field = findFieldById(fieldId, schema().fields);
+      return (
+        field &&
+        (FieldProcessor.getInstance().process(
+          field,
+          store.getState().values,
+          schema()
+        ) as FormFieldType)
+      );
+    },
     shouldShowField: (field: FormFieldType) =>
       shouldShowField(field, store.getState().values, schema()),
     observer,
@@ -367,6 +385,11 @@ const createFormController = (
         touched: {},
         blurred: {},
       });
+      // Options loaded for the values from before the reset.
+      const { values } = store.getState();
+      new Set([...caches.keys(), ...loading.keys()]).forEach((fieldId) =>
+        fetchIfStale(fieldId, values)
+      );
     },
   };
 
@@ -482,6 +505,7 @@ const LegacyContexts = ({
 
 const FormStateProvider: React.FC<FormProviderType> = ({
   children,
+  formId: ownFormId,
   formSchema,
 }) => {
   // An app can provide FormRegistryContext itself, without our registry.
@@ -497,7 +521,8 @@ const FormStateProvider: React.FC<FormProviderType> = ({
     })
   );
   const [observer] = useState(() => new Observer());
-  const { dynamicOptions, fetchDynamicOptions } = useDynamicOptions(formSchema);
+  const { dynamicOptions, fetchDynamicOptions, dropDynamicOptions } =
+    useDynamicOptions(formSchema);
   // Published after the commit, as the contexts did before the store: code
   // that awaits fetchDynamicOptions and then sets state from a stale closure
   // relies on an effect correcting it afterwards (GridViewField does).
@@ -505,8 +530,13 @@ const FormStateProvider: React.FC<FormProviderType> = ({
     store.set("dynamicOptions", dynamicOptions);
   }, [store, dynamicOptions]);
 
-  const latest: Latest = useRef({ registry, formSchema, fetchDynamicOptions });
-  latest.current = { registry, formSchema, fetchDynamicOptions };
+  const latest: Latest = useRef(null!);
+  latest.current = {
+    registry,
+    formSchema,
+    fetchDynamicOptions,
+    dropDynamicOptions,
+  };
 
   const controller = useMemo(
     () => createFormController(store, observer, latest),
@@ -514,6 +544,16 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   );
   const { actions, currentActions, fetchIfStale } = controller;
   useEffect(() => controller.dispose, [controller]);
+
+  // Fields can be added to the schema later; their defaults still count.
+  useEffect(() => {
+    const { values } = store.getState();
+    const added = Object.entries(
+      setDefaultsRecursively(formSchema.fields)
+    ).filter(([fieldId]) => !(fieldId in values));
+    if (added.length)
+      store.set("values", { ...values, ...Object.fromEntries(added) });
+  }, [store, formSchema.fields]);
 
   // Selects with fetchOnInit load on mount, and again on later changes once
   // a value they depend on changed or their cache expired.
@@ -528,7 +568,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
     return store.subscribe(fetchAll);
   }, [store, fetchIfStale, formSchema.fields]);
 
-  const { formId } = formSchema;
+  const formId = ownFormId ?? formSchema.formId;
   useEffect(() => {
     const register = () => {
       const { values, errors } = store.getState();
