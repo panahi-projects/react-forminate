@@ -24,6 +24,11 @@ abstract class BaseValidationStrategy implements ValidationStrategy {
     return typeof value === "number" || isConvertableToNumber(value);
   }
 
+  // A number field stores a number; pattern and length rules read its digits.
+  protected numberToText(value: any): any {
+    return typeof value === "number" ? String(value) : value;
+  }
+
   protected isArray(value: any): boolean {
     return Array.isArray(value);
   }
@@ -64,7 +69,10 @@ class PasswordValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (this.isEmpty(value)) return this.createResponse(true);
     if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+      return this.createResponse(
+        false,
+        rule.message || "Value must be a string."
+      );
 
     const requirements = {
       minLength: rule.minLength ?? 8,
@@ -75,11 +83,8 @@ class PasswordValidationStrategy extends BaseValidationStrategy {
       specialChars: rule.specialCharsPattern ?? this.defaultSpecialChars,
     };
 
-    // Convert specialChars to RegExp if it's a string
-    const specialCharsRegex =
-      typeof requirements.specialChars === "string"
-        ? new RegExp(requirements.specialChars)
-        : requirements.specialChars;
+    // A copy also starts from the beginning when it has the "g" flag.
+    const specialCharsRegex = new RegExp(requirements.specialChars);
 
     const checks = {
       length: value.length >= requirements.minLength,
@@ -135,7 +140,10 @@ class EmailValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (this.isEmpty(value)) return this.createResponse(true);
     if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+      return this.createResponse(
+        false,
+        rule.message || "Value must be a string."
+      );
 
     return this.createResponse(
       this.emailRegex.test(value),
@@ -173,7 +181,10 @@ class UrlValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (this.isEmpty(value)) return this.createResponse(true);
     if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+      return this.createResponse(
+        false,
+        rule.message || "Value must be a string."
+      );
 
     const trimmedValue = value.trim();
 
@@ -250,8 +261,12 @@ class UrlValidationStrategy extends BaseValidationStrategy {
 
 class PatternValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
+    value = this.numberToText(value);
     if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+      return this.createResponse(
+        false,
+        rule.message || "Value must be a string."
+      );
     if (!rule.pattern) return this.createResponse(true);
 
     return this.createResponse(
@@ -263,8 +278,12 @@ class PatternValidationStrategy extends BaseValidationStrategy {
 
 class LengthValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
+    value = this.numberToText(value);
     if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+      return this.createResponse(
+        false,
+        rule.message || "Value must be a string."
+      );
 
     const checks = {
       min: rule.minLength !== undefined && value.length >= rule.minLength,
@@ -297,7 +316,10 @@ class LengthValidationStrategy extends BaseValidationStrategy {
 class NumberValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (!this.isNumber(value))
-      return this.createResponse(false, "Value must be a number.");
+      return this.createResponse(
+        false,
+        rule.message || "Value must be a number."
+      );
 
     const numValue = typeof value === "string" ? parseFloat(value) : value;
     const checks = {
@@ -325,14 +347,29 @@ class NumberValidationStrategy extends BaseValidationStrategy {
 }
 
 class DateValidationStrategy extends BaseValidationStrategy {
+  // "2025-06-06" is midnight UTC, but "06/06/2025" is midnight here. Days are
+  // compared as days, so both have to mean the same moment.
+  private toDate(value: any): Date {
+    const date = new Date(value);
+    if (
+      typeof value === "string" &&
+      !value.includes(":") &&
+      !/^\d{4}(-\d{2}){0,2}$/.test(value.trim())
+    )
+      return new Date(
+        Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+      );
+    return date;
+  }
+
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    const dateValue = new Date(value);
+    const dateValue = this.toDate(value);
     if (!this.isDate(dateValue))
-      return this.createResponse(false, "Invalid date format.");
+      return this.createResponse(false, rule.message || "Invalid date format.");
 
     const checks = {
-      min: rule.minDate !== undefined && dateValue >= new Date(rule.minDate),
-      max: rule.maxDate !== undefined && dateValue <= new Date(rule.maxDate),
+      min: rule.minDate !== undefined && dateValue >= this.toDate(rule.minDate),
+      max: rule.maxDate !== undefined && dateValue <= this.toDate(rule.maxDate),
     };
 
     if (
@@ -357,7 +394,10 @@ class DateValidationStrategy extends BaseValidationStrategy {
 class ArrayValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (!this.isArray(value))
-      return this.createResponse(false, "Value must be an array.");
+      return this.createResponse(
+        false,
+        rule.message || "Value must be an array."
+      );
 
     const checks = {
       min: rule.minItems !== undefined && value.length >= rule.minItems,

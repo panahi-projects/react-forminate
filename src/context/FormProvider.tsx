@@ -237,12 +237,30 @@ const createFormController = (
       dependents.forEach((dep) => observer.notify(dep));
     }
 
+    const hasError = errors[fieldId] !== undefined;
     if (
       formSchema.options?.validateFieldsOnBlur === false ||
-      blurred[fieldId]
+      blurred[fieldId] ||
+      hasError
     ) {
-      checkField(fieldId, value);
+      checkField(fieldId, value, hasError);
     }
+
+    // An error can depend on this value too, e.g. through a computed required.
+    Object.keys(errors).forEach((id) => {
+      if (id === fieldId) return;
+      const field = findFieldById(id, formSchema.fields);
+      if (
+        field &&
+        FieldProcessor.getInstance().readsValue(
+          field,
+          fieldId,
+          values,
+          formSchema
+        )
+      )
+        checkField(id, values[id], true);
+    });
 
     // Re-check fields whose equalTo compares against this one, once the
     // user has been through them (blurred) or they already show an error.
