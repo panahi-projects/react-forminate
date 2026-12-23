@@ -1,12 +1,11 @@
 import { SpacerFieldType } from "@/types";
-import { getValidJSXProps } from "@/utils";
+import { asNode } from "@/utils";
 import React from "react";
-
-// Schema props that happen to share a name with a DOM attribute.
-const SPACER_EXCLUDED_PROPS = ["type", "required", "disabled"];
+import { safeElement } from "../safeElement";
+import { elementProps } from "../withoutSchemaProps";
 
 const SpacerField: React.FC<SpacerFieldType> = ({
-  as: Component = "div",
+  as,
   fieldId,
   width = "100%",
   height = 16,
@@ -15,6 +14,8 @@ const SpacerField: React.FC<SpacerFieldType> = ({
   children,
   ...rest
 }) => {
+  const content = asNode(children);
+  const Component = safeElement(as, content != null);
   return (
     <Component
       data-testid="spacer-field"
@@ -25,9 +26,9 @@ const SpacerField: React.FC<SpacerFieldType> = ({
         height,
         ...styles,
       }}
-      {...getValidJSXProps(rest, SPACER_EXCLUDED_PROPS)}
+      {...elementProps(rest)}
     >
-      {children}
+      {content}
     </Component>
   );
 };

@@ -4,6 +4,7 @@ import { useField } from "@/hooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { useOptionLayout } from "@/hooks/useOptionLayout";
 import { CheckboxFieldType } from "@/types";
+import { asChoices, asNode } from "@/utils";
 import React from "react";
 
 /**
@@ -39,7 +40,7 @@ const CheckboxField: React.FC<CheckboxFieldType> = (props) => {
         {...inputProps}
       />
       {label !== undefined && (
-        <span className={cn("optionLabel")}>{label}</span>
+        <span className={cn("optionLabel")}>{asNode(label)}</span>
       )}
     </label>
   );
@@ -57,11 +58,7 @@ const CheckboxField: React.FC<CheckboxFieldType> = (props) => {
       style={{ ...inline.options, ...props.containerStyles }}
     >
       {options
-        ? options.map((option) => {
-            const { value, label } =
-              typeof option === "string"
-                ? { value: option, label: option }
-                : option;
+        ? asChoices(options).map(({ value, label }) => {
             return renderOption(
               `${fieldId}-item-${value}`,
               {

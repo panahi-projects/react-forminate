@@ -8,6 +8,7 @@ import {
   TFieldLabel,
   TFieldRequired,
 } from "@/types";
+import { asNode } from "@/utils";
 import React, {
   createContext,
   FC,
@@ -111,17 +112,21 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
 
     if (!isVisible) return null;
     if (!componentLoaded) return renderSkeleton();
-    if (!FieldComponent) return null;
+    if (!FieldComponent) {
+      console.warn(`react-forminate: unknown field type "${props.type}"`);
+      return null;
+    }
 
     // Either spelling, "ariaLive" or "aria-live"; the field's own value wins.
     const aria = (name: string) =>
       (processedProps as Record<string, any>)[`aria${name}`] ??
       (processedProps as Record<string, any>)[`aria-${name.toLowerCase()}`];
 
+    const label = asNode(processedProps.label) as TFieldLabel;
     const field = (
       <FieldWrapper
         id={processedProps.fieldId}
-        label={processedProps.label as TFieldLabel}
+        label={label}
         required={processedProps.required as TFieldRequired}
         error={fieldErrors}
         className={processedProps.containerClassName}
@@ -140,7 +145,7 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         classNames={processedProps.classNames}
         ariaDescribedby={aria("Describedby")}
         ariaDisabled={aria("Disabled") || (disabled as TFieldDisabled)}
-        ariaLabel={aria("Label") || (processedProps.label as TFieldLabel)}
+        ariaLabel={aria("Label") || label}
         ariaLabelledby={aria("Labelledby")}
         ariaInvalid={aria("Invalid")}
         ariaRequired={aria("Required")}

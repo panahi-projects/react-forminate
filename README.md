@@ -44,6 +44,7 @@ React Forminate turns a JSON-like schema into a working form. Fields, validation
 
 - **Built-in rules**: required, email, URL, password strength, pattern, length, number, date, item count and field matching
 - **Custom rules**: synchronous or asynchronous, per field or registered globally
+- **Schema check**: `validateSchema` finds mistakes before you render
 - **Your timing**: validate on blur or while typing, and scroll to the first error
 
 **Developer experience**
@@ -282,6 +283,61 @@ Options can depend on other fields. When the country changes, a city that is no 
 
 When enabled, clicking the submit button on an invalid form will automatically scroll to the first field with a validation error, providing better user experience for long forms.
 
+## Schemas from untrusted sources 🔒
+
+A schema can come from a server, a user or a language model. Check it before you render it:
+
+```tsx
+import { DynamicForm, validateSchema } from "react-forminate";
+
+const issues = validateSchema(schema, { customTypes: ["rating"] });
+const errors = issues.filter((issue) => issue.severity === "error");
+// { severity: "error", path: "fields[2].type", message: "Unknown field type …" }
+
+if (!errors.length)
+  return (
+    <FormBoundary key={schema.formId}>
+      <DynamicForm
+        formData={schema}
+        allowedOrigins={["https://api.example.com"]}
+      />
+    </FormBoundary>
+  );
+```
+
+The check does not find every mistake, so put an error boundary around the form. Without one, a bad value can blank your whole app:
+
+```tsx
+import { Component, type ReactNode } from "react";
+
+class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  render() {
+    return this.state.failed ? <p>This form can't be shown.</p> : this.props.children;
+  }
+}
+```
+
+`customTypes` names the field types and validation rules of your app that are not registered where the check runs, e.g. on a server.
+
+**What the library prevents**
+
+- `as` creates only harmless text and layout tags; anything else renders as a `div`. These elements and radio options take only known attributes, and a schema's theme can only use React components. Raw HTML from a schema is never rendered.
+- `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
+- A malformed `fields`, `options`, label or validation pattern does not crash the form.
+
+**What it does not prevent**
+
+- Without `allowedOrigins`, a schema can send what the user types to any site. With it, your own server can still be asked for anything, with any method, and a server you allow can redirect elsewhere. A `customProvider` that loads options with its own code is not covered.
+- A `visibility` condition can depend on a password, so a request can still give something about it away. Set `allowedOrigins` to keep such requests from other sites.
+- A form can ask for anything. A `text` field labelled "Password" is not a `password` field.
+- `styles` and `className` can cover the page or load images. A slow `pattern` can block the browser. With `form`, a field can join another form of your page, and a `button` can submit it to its own address.
+- Your own components can get any prop. Don't pass props such as `href` on unchecked.
+- Other malformed values can still throw, so keep an error boundary around the form.
+
+An empty result of `validateSchema` means that nothing was found, not that the schema is safe.
+
 ## Field Types Supported 🏗️
 
 **Input Fields**
@@ -346,6 +402,8 @@ const { validateForm, setValue } = useFormActions("formId");
 ```
 
 ## Upgrading ⚠️
+
+**From 1.1.1:** `as` accepts a fixed list of HTML tags, layout tags take only known attributes, and `dynamicOptions` never sends a password. See "Changed" in the [changelog](./CHANGELOG.md).
 
 **From 1.1.0:** some fixes change what a form stores or sends, such as numbers in `radio` and `checkbox`, and `baseUrl`. See "Changed" in the [changelog](./CHANGELOG.md).
 

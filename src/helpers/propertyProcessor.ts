@@ -45,7 +45,8 @@ export class PropertyProcessor {
     reads: Reads
   ): T {
     const isFunction = typeof prop === "function";
-    const isComputed = prop && typeof prop === "object" && "fn" in prop;
+    const isComputed =
+      typeof (prop as Partial<ComputedValue<T>> | null)?.fn === "function";
     if (!isFunction && !isComputed) return prop as T;
 
     const { fn, dependsOn, defaultValue } = (

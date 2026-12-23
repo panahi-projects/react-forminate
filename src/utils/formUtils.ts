@@ -8,6 +8,27 @@ import {
   SupportedTypes,
 } from "@/types";
 import { getPropValue } from "./fieldUtils";
+import { asList, shallowEqual } from "./globalUtils";
+
+/**
+ * The schema with a list of objects in every `fields`, so that a malformed one
+ * can't take the page down. A valid schema comes back as the same object.
+ */
+export const withValidFields = <T extends { fields?: FormFieldType[] }>(
+  node: T,
+  isForm = false
+): T => {
+  const { fields } = node;
+  if (!fields && !isForm) return node;
+  if (!Array.isArray(fields))
+    console.error('react-forminate: "fields" has to be a list', node);
+  const valid = asList(fields)
+    .filter((field) => typeof field === "object")
+    .map((field) => withValidFields(field));
+  return Array.isArray(fields) && shallowEqual(valid as any, fields as any)
+    ? node
+    : { ...node, fields: valid };
+};
 
 export function flattenSchema(fields: FormFieldType[]): {
   fieldIds: FieldIdType[];

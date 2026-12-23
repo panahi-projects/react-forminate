@@ -19,10 +19,13 @@ const isDate = (value: any): boolean => !isNaN(new Date(value).getTime());
 const numberToText = (value: any): any =>
   typeof value === "number" ? String(value) : value;
 
-const VALID: ValidationResponseType = { isValid: true, message: undefined };
+export const VALID: ValidationResponseType = {
+  isValid: true,
+  message: undefined,
+};
 
 /** The rule's own message wins over the built-in one. */
-const respond = (
+export const respond = (
   isValid: boolean,
   rule: ValidationRule,
   message: string
@@ -343,105 +346,11 @@ class RequiredValidationStrategy implements ValidationStrategy {
   }
 }
 
-type FileInfo = { name?: string; type?: string; size?: number };
-
+// Few forms check files, and rules can be asynchronous.
 class FileValidationStrategy implements ValidationStrategy {
-  private toList(value: any): any[] {
-    if (value === undefined || value === null || value === "") return [];
-    if (Array.isArray(value)) return value;
-    if (typeof FileList !== "undefined" && value instanceof FileList)
-      return Array.from(value);
-    // An empty plain object is the file field's "nothing selected" fallback.
-    if (
-      typeof value === "object" &&
-      !(value instanceof Blob) &&
-      !(value instanceof ArrayBuffer) &&
-      Object.keys(value).length === 0
-    )
-      return [];
-    return [value];
-  }
-
-  private getInfo(item: any): FileInfo {
-    if (typeof Blob !== "undefined" && item instanceof Blob)
-      return {
-        name: (item as File).name,
-        type: item.type,
-        size: item.size,
-      };
-    if (item instanceof ArrayBuffer) return { size: item.byteLength };
-    if (typeof item === "string") {
-      const dataUrl = /^data:([^;,]*)(;[^,]*)?,(.*)$/s.exec(item);
-      if (!dataUrl) return {};
-      const [, type, params = "", payload] = dataUrl;
-      const isBase64 = /;base64/i.test(params);
-      const padding = isBase64 ? (payload.match(/=+$/)?.[0].length ?? 0) : 0;
-      return {
-        type,
-        size: isBase64
-          ? Math.floor((payload.length * 3) / 4) - padding
-          : decodeURIComponent(payload).length,
-      };
-    }
-    if (item && typeof item === "object")
-      return { name: item.name, type: item.type, size: item.size };
-    return {};
-  }
-
-  private matchesType(info: FileInfo, accepted: string): boolean {
-    const pattern = accepted.trim().toLowerCase();
-    if (!pattern) return false;
-    if (pattern.startsWith("."))
-      return !!info.name && info.name.toLowerCase().endsWith(pattern);
-    const type = (info.type || "").toLowerCase();
-    if (pattern.endsWith("/*")) return type.startsWith(pattern.slice(0, -1));
-    return type === pattern;
-  }
-
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    const files = this.toList(value);
-    // Emptiness is the required rule's job.
-    if (!files.length) return VALID;
-
-    if (rule.minFiles !== undefined && files.length < rule.minFiles) {
-      return respond(
-        false,
-        rule,
-        `Select at least ${rule.minFiles} file${rule.minFiles === 1 ? "" : "s"}.`
-      );
-    }
-
-    for (const file of files) {
-      const info = this.getInfo(file);
-      const label = info.name ? `"${info.name}"` : "A file";
-
-      if (
-        rule.maxSizeMB !== undefined &&
-        info.size !== undefined &&
-        info.size > rule.maxSizeMB * 1024 * 1024
-      ) {
-        return respond(
-          false,
-          rule,
-          `${label} is larger than the ${rule.maxSizeMB} MB limit.`
-        );
-      }
-
-      const hasTypeInfo = info.type !== undefined || info.name !== undefined;
-      if (
-        rule.fileTypes?.length &&
-        hasTypeInfo &&
-        !rule.fileTypes.some((accepted) => this.matchesType(info, accepted))
-      ) {
-        return respond(
-          false,
-          rule,
-          `${label} is not an allowed file type (${rule.fileTypes.join(", ")}).`
-        );
-      }
-    }
-
-    return VALID;
+  async validate(value: any, rule: ValidationRule) {
+    const { validateFiles } = await import("./fileValidation");
+    return validateFiles(value, rule);
   }
 }
 
@@ -499,6 +408,11 @@ export class ValidationEngine {
     return "type";
   }
 
+  /** The strategy that checks a rule; without one the rule is skipped. */
+  public strategyFor(rule: ValidationRule): ValidationStrategy | undefined {
+    return this.strategies[this.determineRuleType(rule)];
+  }
+
   public registerStrategy(name: string, strategy: ValidationStrategy): void {
     this.strategies[name] = strategy;
   }
@@ -511,14 +425,18 @@ export class ValidationEngine {
     if (!rules?.length) return { isValid: true };
 
     for (const rule of rules) {
-      const ruleType = this.determineRuleType(rule);
-      const strategy = this.strategies[ruleType];
+      const strategy = this.strategyFor(rule);
 
       if (strategy) {
-        const result = await Promise.resolve(
-          strategy.validate(value, rule, context)
-        );
-        if (!result.isValid) return result;
+        try {
+          const result = await strategy.validate(value, rule, context);
+          if (!result.isValid) return result;
+        } catch (error) {
+          // A rule that can't run, such as a pattern that is no valid regular
+          // expression, must neither pass nor break the submit.
+          console.error(error);
+          return { isValid: false, message: rule.message };
+        }
       }
     }
 

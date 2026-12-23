@@ -6,6 +6,7 @@ import {
   FieldTypeType,
   FormClassNames,
 } from "@/types";
+import { asNode } from "@/utils";
 import React, { ReactNode, memo, useMemo } from "react";
 import { useCellPlacement } from "./FieldCell";
 import styles from "./FieldWrapper.module.css";
@@ -170,7 +171,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
           className={cn("error", styles.errorMessage, errorClassName)}
           style={errorStyles}
         >
-          {error}
+          {asNode(error)}
         </span>
       );
     }, [type, error, ErrorComponent, errorId, errorClassName, errorStyles, cn]);
@@ -193,7 +194,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
           )}
           style={descriptionStyles}
         >
-          {description}
+          {asNode(description)}
         </span>
       );
     }, [

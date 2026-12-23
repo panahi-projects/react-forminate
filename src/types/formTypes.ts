@@ -112,9 +112,16 @@ export interface FormContextType {
   resetForm: () => void;
 }
 
+/**
+ * Origins, such as "https://api.example.com", that dynamicOptions may request
+ * besides the page's own. Without it every address is allowed.
+ */
+export type AllowedOriginsType = string[];
+
 export interface FormProviderType {
   formId?: FormIdType;
   formSchema: FormDataCollectionType;
+  allowedOrigins?: AllowedOriginsType;
   children: ChildrenType;
 }
 
@@ -124,6 +131,7 @@ export interface DynamicFormType {
   onSubmit?: OnSubmitType;
   isLoading?: IsLoadingType;
   customProvider?: CustomProviderType;
+  allowedOrigins?: AllowedOriginsType;
 }
 
 export interface FieldPropContext {

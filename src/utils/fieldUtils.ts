@@ -10,6 +10,7 @@ import {
   SupportedTypes,
 } from "@/types";
 import { processFieldProps } from "./formUtils";
+import { pickProps } from "./globalUtils";
 
 export const fallbackValue: { [key: string]: unknown } = {
   checkbox: [],
@@ -43,12 +44,11 @@ export function getValidJSXProps(
   props: Record<string, any>,
   excludeKeys: string[] = []
 ): Record<string, any> {
-  return Object.fromEntries(
-    Object.entries(props).filter(
-      ([key]) =>
-        !excludeKeys.includes(key) &&
-        (validAttributes.has(key) || /^(data|aria)-/.test(key))
-    )
+  return pickProps(
+    props,
+    (key) =>
+      !excludeKeys.includes(key) &&
+      (validAttributes.has(key) || /^(data|aria)-/.test(key))
   );
 }
 

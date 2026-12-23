@@ -163,3 +163,15 @@ export const createFormRegistry = (): FormRegistry => {
 export const FormRegistryStoreContext = createContext<FormRegistry | null>(
   null
 );
+
+/** Set by DynamicForm, read by the FormProvider that loads the options. */
+export const AllowedOriginsContext = createContext<string[] | undefined>(
+  undefined
+);
+
+// The form's state, and with it the loading of options, belongs to the outermost
+// provider; an allowedOrigins below it would protect nothing.
+export const warnUnusedOrigins = () =>
+  console.error(
+    "react-forminate: allowedOrigins only works on the outermost FormProvider."
+  );

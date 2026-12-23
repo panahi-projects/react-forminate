@@ -1,3 +1,5 @@
+// Attributes a schema may set. Raw HTML is left out, and so are formAction and
+// its like: with `form`, a button could send another form of the page away.
 export const JSX_ATTRIBUTES = [
   // React-specific
   "className",
@@ -19,7 +21,6 @@ export const JSX_ATTRIBUTES = [
   "key",
   "ref",
   "style",
-  "dangerouslySetInnerHTML",
   "suppressContentEditableWarning",
   "suppressHydrationWarning",
 
@@ -51,10 +52,6 @@ export const JSX_ATTRIBUTES = [
   "autoCorrect",
   "spellCheck",
   "form",
-  "formAction",
-  "formMethod",
-  "formNoValidate",
-  "formTarget",
   "inputMode",
   "list",
   "rows",
@@ -70,8 +67,6 @@ export const JSX_ATTRIBUTES = [
   "autofocus",
   "spellcheck",
   "writingSuggestions",
-  "formEncType",
-  "formEnctype",
   "popoverTarget",
   "popoverTargetAction",
 
@@ -109,8 +104,6 @@ export const JSX_ATTRIBUTES = [
   "download",
   "rel",
 
-  // Misc
-  "dangerouslySetInnerHTML",
   // Add more if needed
 ] as const;
 
@@ -133,4 +126,12 @@ export const FIELDS_WITHOUT_LABEL = [
   "button",
   "group",
   "container",
+] as string[];
+
+// Built-in types whose `options` have to be a list
+export const CHOICE_FIELD_TYPES = [
+  "select",
+  "multiSelect",
+  "radio",
+  "checkbox",
 ] as string[];

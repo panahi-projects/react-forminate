@@ -2,6 +2,7 @@ import { Control } from "@/components/StyledElements";
 import { useFormActions, useFormValues, useOptimizedField } from "@/hooks";
 import { useFormTheme } from "@/context/FormTheme";
 import { ButtonFieldType } from "@/types";
+import { asNode } from "@/utils";
 import React, { useCallback } from "react";
 
 const ButtonField: React.FC<ButtonFieldType> = (props) => {
@@ -70,7 +71,7 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
       }}
       aria-hidden="true"
     >
-      {icon}
+      {asNode(icon)}
     </span>
   );
   const modifiers = [
@@ -104,7 +105,7 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
         <span className="form-button-spinner" aria-hidden="true" />
       )}
       {iconPosition !== "right" && iconElement}
-      {props.text as string}
+      {asNode(props.text as string)}
       {iconPosition === "right" && iconElement}
     </Control>
   );

@@ -1,7 +1,7 @@
 # Project Context — react-forminate
 
 > Auto-generated onboarding map for Claude. Human edits welcome — they're preserved on refresh.
-> Basis: npm · react-forminate@1.1.1 · react 19.0.0 (peer `>=18`) · vite ^6.2 · typescript ^5.8 · vitest ^3.0 · storybook ^8.6 · generated 2026-12-14 · refreshed 2026-12-23 for 1.1.1 (branch `hotfix/1.1.1`)
+> Basis: npm · react-forminate@1.2.0 · react 19.0.0 (peer `>=18`) · vite ^6.2 · typescript ^5.8 · vitest ^3.0 · storybook ^8.6 · generated 2026-12-14 · refreshed 2026-12-23 for 1.2.0 (branch `hotfix/schema-safety`)
 
 ## What this is
 
@@ -15,7 +15,7 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 
 ## Architecture & structure
 
-- Shape: single package. Public API = [src/index.ts](src/index.ts) → re-exports `context`, `components`, `hooks`, `types`, plus `DynamicForm` and `validationEngine`. Anything not reachable from there is internal.
+- Shape: single package. Public API = [src/index.ts](src/index.ts) → re-exports `context`, `components`, `hooks`, `types`, plus `DynamicForm`, `validationEngine` and `validateSchema`. Anything not reachable from there is internal.
 - Render pipeline:
   1. `DynamicForm` ([src/components/DynamicForm/DynamicForm.tsx](src/components/DynamicForm/DynamicForm.tsx)) wraps in `FormProvider` (or `customProvider`) unless already inside a `FormContext`.
   2. `FormProvider` ([src/context/FormProvider.tsx](src/context/FormProvider.tsx)) keeps `values`, `errors`, `touched`, `blurred` and dynamic options in an **internal store** ([formStore.ts](src/context/formStore.ts), not exported) behind `FormStoreContext`. Actions are created once and read the store when called. A `LegacyContexts` child subscribes to the whole store and keeps the public **split contexts** (`FormActionsContext`, `FormValuesContext`, `FormErrorsContext`, `FormMetaContext`) and the legacy all-in-one `FormContext` current. `setValue` → immediate store update + a 500 ms timer **per field** for validation, `equalTo` re-checks, dependent-field notification (Observer) and dependent `dynamicOptions` refetch. The public contexts get new action objects whenever the values change, so code that compares them re-runs; fields use the stable ones. Each change also registers the form's current state in the form registry.
@@ -83,7 +83,7 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 ## Gotchas & house rules
 
 - **Owner's standing rule: every change a user of the library could notice goes into the docs repo (`../doc-project/react-forminate-docs`) in the same task, always including its AI cheat sheet `src/pages/ai.md`** (served at `/ai` and as `/llms-full.txt`) and the Persian copies under `i18n/fa/`. Props, field types, defaults, validation rules and messages, hooks, exports, styling parts and tokens, fixed bugs and known limits all count. Pure refactors, tests and benchmarks need no docs change.
-- **The test suite is green**; a failing test is caused by your change. `release110.test.tsx` and `hotfix111/` hold one test per bug fixed in 1.1.0 and 1.1.1 (list: [docs/HOTFIX-1.1.1-PLAN.md](docs/HOTFIX-1.1.1-PLAN.md)), `theme.test.tsx` the styling rules.
+- **The test suite is green**; a failing test is caused by your change. `schemaSafety.test.tsx` covers untrusted and malformed schemas, `release110.test.tsx` and `hotfix111/` hold one test per bug fixed in 1.1.0 and 1.1.1 (list: [docs/HOTFIX-1.1.1-PLAN.md](docs/HOTFIX-1.1.1-PLAN.md)), `theme.test.tsx` the styling rules.
 - `__test__/renderCount.test.tsx` counts re-renders per field with a `Profiler` per field and asserts that typing or focusing one field re-renders no other. `__test__/formState.test.tsx` covers what the per-field subscriptions must not miss (visibility, computed props, `equalTo`, dependent options, `formId` hooks, per-field debounce) at nesting depth 2.
 - `FieldProcessor` caches per field **object** in a `WeakMap`. A computed prop with `dependsOn` depends on exactly those values; one without it depends on the values it reads, recorded with a Proxy. A mounted field calls `refresh`, which keeps the old result when nothing changed, so inline schemas don't re-render everything but still use their latest functions.
 - No git hook is active in a fresh clone, so run eslint, prettier, `tsc` and vitest yourself before committing.
@@ -93,7 +93,12 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 - A disabled `group` or `container` reaches its fields through `ParentDisabledContext`, set in `DynamicFormField` around the whole `FieldWrapper`: the wrapper clones aria props onto its direct child, so nothing may sit between them.
 - Which context a field takes `setValue` from is pinned by the override tests: `GridViewField` uses `useForm` (`FormContext`), `multiSelect` and `file` use `useField` (`FormActionsContext`).
 - `customHandlers.onValueChange` in `buildFieldEventHandlers` only fires `onCustomChange`; the component calls its own `setValue`.
-- Components spread schema props onto the DOM only through `withoutSchemaProps` ([src/components/Fields/withoutSchemaProps.ts](src/components/Fields/withoutSchemaProps.ts)) or the attribute whitelist.
+- **A schema is untrusted input.** Use allowlists, never denylists: an element named by `as` goes through `safeElement` ([safeElement.ts](src/components/Fields/safeElement.ts)), a schema's theme through `schemaTheme` ([schemaTheme.ts](src/components/DynamicForm/schemaTheme.ts); the app's `FormThemeProvider` is trusted), and any spread of schema data onto an element through `elementProps` ([withoutSchemaProps.ts](src/components/Fields/withoutSchemaProps.ts)), `getValidJSXProps` or an own list, as in `RadioField`. Only a component in `as` gets unknown props. React 18 sets lower-case `onclick` text as a handler on custom elements and on elements with `is`, so test such changes with React 18 too. `safeElement.ts` has a chunk of its own (`manualChunks` in `vite.config.ts`), because `validateSchema` would otherwise pull it into the entry that every form loads; it must not import anything, or that moves into the chunk as well.
+- `allowedOrigins` travels from `DynamicForm` to `FormProvider` in the internal `AllowedOriginsContext`, so a `customProvider` need not forward it. It must never be read from the schema.
+- `withValidFields` replaces malformed `fields` at the two entry points, `DynamicForm` and `FormProvider`, and returns the same object for a valid schema. The built-in fields read `options` through `asChoices` and render labels and content through `asNode`; they do it themselves because a registered type may use these properties its own way.
+- [validateSchema.ts](src/validateSchema.ts) takes the property names from the types (`names<keyof X>` does not compile when one is missing) and field types and rules from the registries. A new prop, rule option or condition has to be added there; `__test__/validateSchema.test.tsx` also runs it over every example form. Keep all of it inside functions, so that bundlers drop it.
+- The `file` rule is loaded on demand (`fileValidation.ts`). The size budget has about 10 bytes of room for the largest form.
+- A group with a component in `as` passes it `withoutSchemaProps`; a container passes it everything.
 - `dynamicOptions` reach the store in an effect after `useDynamicOptions` commits, not straight from the fetch. `GridViewField` sets its items from a stale closure after `await fetchDynamicOptions` and relies on its effect correcting them afterwards; publishing synchronously reverses that order.
 - Load gate: there is none per field. `FormContent` asks the registry whether every type in the schema can render (`useFieldComponents`); for bundled types that is true in the first render. Don't reintroduce `React.lazy` for field types: it suspends on first render even when loaded, and React 19 then delays the reveal by up to 300 ms.
 - The `<form>` renders `noValidate`, so the library's own validation (not the browser's) handles `type="email"`/`"url"` inputs.

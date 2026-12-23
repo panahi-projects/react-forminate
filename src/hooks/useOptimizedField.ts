@@ -64,25 +64,15 @@ export const useOptimizedField = <
         const { currentActions, formSchema, formOptions, formContext } =
           watcher.context;
         if (formContext) return formContext;
-        const actions = currentActions();
         return {
+          ...currentActions(),
+          formSchema,
+          formOptions,
           values: watcher.all("values"),
           errors: watcher.all("errors"),
           dynamicOptions: watcher.all("dynamicOptions"),
-          formSchema,
-          observer: actions.observer,
-          formOptions,
           touched: watcher.all("touched"),
           blurred: watcher.all("blurred"),
-          setTouched: actions.setTouched,
-          setBlurred: actions.setBlurred,
-          setValue: actions.setValue,
-          validateField: actions.validateField,
-          validateForm: actions.validateForm,
-          shouldShowField: actions.shouldShowField,
-          fetchDynamicOptions: actions.fetchDynamicOptions,
-          getFieldSchema: actions.getFieldSchema,
-          resetForm: actions.resetForm,
         };
       },
     }),
