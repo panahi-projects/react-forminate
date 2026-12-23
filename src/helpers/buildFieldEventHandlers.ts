@@ -13,7 +13,7 @@ import React from "react";
 export interface EventHandlersResult<T = HTMLElement> {
   htmlHandlers: React.HTMLAttributes<T>; // For standard HTML events
   customHandlers: {
-    /** Stores a value and calls onCustomChange, for controls that are not inputs. */
+    /** Calls onCustomChange, for a field that stored its value itself. */
     onValueChange: (value: SupportedTypes) => void;
     onUpload?: (files: File[], fieldId: FieldIdType) => void;
     onRemove?: (file: File | string, fieldId: FieldIdType) => void;
@@ -199,7 +199,6 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
   };
 
   const handleValueChange = (value: SupportedTypes) => {
-    form.setValue(fieldId, value);
     handleCustomEvent(
       events.onCustomChange,
       createCustomEvent(value, fieldId),

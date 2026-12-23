@@ -87,7 +87,9 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   }, [dependencies]);
 
   const handleSelect = (item: GridItem) => {
-    if (!disabled) customHandlers.onValueChange(item.value);
+    if (disabled) return;
+    setValue(fieldId, item.value);
+    customHandlers.onValueChange(item.value);
   };
 
   const handleItemKeyDown = (

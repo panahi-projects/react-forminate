@@ -8,34 +8,81 @@ import {
   FileValue,
   InputFileType,
 } from "@/types";
-import React, { useCallback, useState, useMemo, useEffect } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 
-// Utility functions moved outside component
 const isFile = (value: unknown): value is File => value instanceof File;
 const isFileMetadata = (value: unknown): value is FileMetadata =>
   !!value && typeof value === "object" && "name" in value;
 
+// The value as a list, whether it holds one file or several.
+const toList = (value: any): FileValue[] => {
+  if (Array.isArray(value)) return value;
+  if (typeof FileList !== "undefined" && value instanceof FileList)
+    return Array.from(value);
+  const isEmptyObject =
+    !!value &&
+    Object.getPrototypeOf(value) === Object.prototype &&
+    !Object.keys(value).length;
+  return !value || isEmptyObject ? [] : [value];
+};
+
+const toFileList = (files: File[]) => {
+  if (typeof DataTransfer === "undefined") return files;
+  const transfer = new DataTransfer();
+  files.forEach((file) => transfer.items.add(file));
+  return transfer.files;
+};
+
+const read = (file: File, as: "readAsDataURL" | "readAsArrayBuffer") =>
+  new Promise<string | ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result!);
+    reader.onerror = () =>
+      reject(reader.error ?? new Error(`${file.name} can't be read`));
+    reader[as](file);
+  });
+
+const convert = async (
+  file: File,
+  storageFormat: FileStorageFormatType
+): Promise<FileValue> => {
+  switch (storageFormat) {
+    case "base64":
+      return read(file, "readAsDataURL");
+    case "arrayBuffer":
+      return read(file, "readAsArrayBuffer");
+    case "blobUrl":
+      return URL.createObjectURL(file);
+    case "remoteUrl":
+      return `https://example.com/uploads/${file.name}`;
+    case "metadata":
+      return {
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        lastModified: file.lastModified,
+      };
+    default:
+      return file;
+  }
+};
+
 const FilePreviewRenderer: React.FC<{
   file: FileValue;
-  previewUrl?: string;
   storageFormat: FileStorageFormatType;
   onRemove?: () => void;
   field: InputFileType;
-}> = ({ file, previewUrl, storageFormat, onRemove, field }) => {
+}> = ({ file, storageFormat, onRemove, field }) => {
   const cn = useClassNames(field);
-  if (!file) return null;
 
   const renderContent = () => {
-    if (storageFormat === "blobUrl" || storageFormat === "base64") {
-      const src = previewUrl || (typeof file === "string" ? file : null);
-      return src ? <img src={src} alt="File preview" /> : null;
-    }
-
-    if (isFile(file)) return <span>{file.name}</span>;
-    if (isFileMetadata(file)) return <span>{file.name}</span>;
-    if (typeof file === "string") return <span>{file}</span>;
-
-    return null;
+    if (isFile(file) || isFileMetadata(file)) return <span>{file.name}</span>;
+    if (typeof file !== "string") return null;
+    return storageFormat === "blobUrl" || storageFormat === "base64" ? (
+      <img src={file} alt="File preview" />
+    ) : (
+      <span>{file}</span>
+    );
   };
 
   return (
@@ -58,7 +105,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
   const {
     eventHandlers,
     fieldParams,
-    fieldValue = null,
+    fieldValue,
     fieldErrors,
     isTouched,
     setValue,
@@ -66,147 +113,85 @@ const InputFileField: React.FC<InputFileType> = (props) => {
   const { setTouched, setBlurred } = useFormActions();
   const { unstyled } = useFormTheme();
 
+  const { fieldId, events, multiple } = props;
   const storageFormat: FileStorageFormatType = props.storageFormat || "file";
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const { htmlHandlers, customHandlers } = eventHandlers;
+  const files = toList(fieldValue);
 
-  // Cleanup blob URLs on unmount
+  // The browser reports no change when the same file is chosen again, so the
+  // input is emptied along with the value.
+  const input = useRef<HTMLInputElement | null>(null);
+  const isEmpty = !files.length;
   useEffect(() => {
-    return () => {
-      previewUrls.forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, [previewUrls]);
+    if (isEmpty && input.current) input.current.value = "";
+  }, [isEmpty]);
 
-  const processFile = useCallback(
-    async (file: File): Promise<FileValue> => {
-      const processors: Record<
-        FileStorageFormatType,
-        () => Promise<FileValue>
-      > = {
-        file: async () => file,
-        fileList: async () => [file],
-        base64: async () =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.readAsDataURL(file);
-          }),
-        blobUrl: async () => URL.createObjectURL(file),
-        arrayBuffer: async () =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as ArrayBuffer);
-            reader.readAsArrayBuffer(file);
-          }),
-        remoteUrl: async () => `https://example.com/uploads/${file.name}`,
-        metadata: async () => ({
-          name: file.name,
-          type: file.type,
-          size: file.size,
-          lastModified: file.lastModified,
-        }),
-      };
+  const store = (value: any) => {
+    setValue(fieldId, value);
+    customHandlers.onValueChange(value);
+  };
 
-      return processors[storageFormat]();
-    },
-    [storageFormat]
-  );
+  const lastChoice = useRef({});
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { files: chosen } = e.target;
+    if (!chosen?.length) return;
+    input.current = e.target;
+    const choice = (lastChoice.current = {});
 
-  const handleFileChange = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (!e.target.files?.length) return;
-
-      const files = Array.from(e.target.files);
-      const processedFiles = await Promise.all(files.map(processFile));
-
-      if (["base64", "blobUrl"].includes(storageFormat)) {
-        setPreviewUrls(files.map((file) => URL.createObjectURL(file)));
-      }
-
-      const newValue =
-        storageFormat === "fileList"
-          ? e.target.files
-          : processedFiles.length === 1
-            ? processedFiles[0]
-            : processedFiles;
-
-      // Picking files completes the interaction, so validate right away
-      // instead of waiting for a blur (maxSizeMB, minFiles, fileTypes).
-      setTouched(props.fieldId, true);
-      setBlurred(props.fieldId, true);
-      setValue(props.fieldId, newValue);
-      customHandlers?.onUpload?.(processedFiles as File[], props.fieldId);
-    },
-    [
-      processFile,
-      storageFormat,
-      setValue,
-      setTouched,
-      setBlurred,
-      props.fieldId,
-      customHandlers,
-    ]
-  );
-
-  const handleRemoveFile = useCallback(
-    (index?: number) => {
-      const isArray = Array.isArray(fieldValue);
-      const filesToRemove = isArray ? [fieldValue[index!]] : [fieldValue];
-      const newValue = isArray
-        ? fieldValue.filter((_, i) => i !== index)
-        : null;
-
-      // Cleanup blob URLs
-      filesToRemove.forEach((file) => {
-        if (storageFormat === "blobUrl" && typeof file === "string") {
-          URL.revokeObjectURL(file);
+    const converted = await Promise.all(
+      Array.from(chosen, async (file) => {
+        try {
+          return await convert(file, storageFormat);
+        } catch (error) {
+          if (props.onError) props.onError(error as Error, file);
+          else console.error(error);
+          return null;
         }
-      });
+      })
+    );
+    // Other files were chosen while these were read.
+    if (choice !== lastChoice.current) return;
+    const stored = converted.filter((file) => file !== null);
+    if (!stored.length) return;
 
-      setValue(props.fieldId, newValue);
-      setPreviewUrls((prev) =>
-        isArray ? prev.filter((_, i) => i !== index) : []
-      );
-      customHandlers?.onRemove?.(filesToRemove[0], props.fieldId);
-    },
-    [fieldValue, storageFormat, setValue, props.fieldId, customHandlers]
-  );
+    // Picking files completes the interaction, so validate right away
+    // instead of waiting for a blur (maxSizeMB, minFiles, fileTypes).
+    setTouched(fieldId, true);
+    setBlurred(fieldId, true);
+    store(
+      storageFormat === "fileList"
+        ? chosen
+        : multiple || stored.length > 1
+          ? stored
+          : stored[0]
+    );
+    // Not customHandlers.onUpload, which stores the files as well.
+    const uploadEvent = events?.onCustomUpload as InputFileType["onUpload"];
+    uploadEvent?.(stored, fieldId);
+    props.onUpload?.(stored, fieldId);
+  };
+
+  const handleRemoveFile = (index: number) => {
+    const removed = files[index];
+    if (storageFormat === "blobUrl" && typeof removed === "string")
+      URL.revokeObjectURL(removed);
+
+    const rest = files.filter((_, i) => i !== index);
+    store(
+      Array.isArray(fieldValue)
+        ? rest
+        : rest.length
+          ? toFileList(rest as File[])
+          : null
+    );
+    customHandlers.onRemove?.(removed as File | string, fieldId);
+    props.onRemove?.(removed, fieldId);
+  };
 
   const acceptedFileTypes = useMemo(
     () => (Array.isArray(props.accept) ? props.accept.join(",") : props.accept),
     [props.accept]
   );
-
-  const renderFilePreviews = () => {
-    if (!fieldValue) return null;
-
-    if (Array.isArray(fieldValue)) {
-      return fieldValue.map((file, index) => (
-        <FilePreviewRenderer
-          key={`${props.fieldId}-${index}`}
-          field={props}
-          file={file}
-          previewUrl={previewUrls[index]}
-          storageFormat={storageFormat}
-          onRemove={() => handleRemoveFile(index)}
-        />
-      ));
-    }
-
-    if (typeof fieldValue === "object" && !Object.keys(fieldValue).length) {
-      return null;
-    }
-
-    return (
-      <FilePreviewRenderer
-        field={props}
-        file={fieldValue as FileValue}
-        previewUrl={previewUrls[0]}
-        storageFormat={storageFormat}
-        onRemove={() => handleRemoveFile()}
-      />
-    );
-  };
 
   return (
     <div className={unstyled ? undefined : "file-input-container"}>
@@ -219,12 +204,26 @@ const InputFileField: React.FC<InputFileType> = (props) => {
         type="file"
         onChange={handleFileChange}
         accept={acceptedFileTypes}
-        multiple={props.multiple}
+        multiple={multiple}
         data-touched={isTouched}
       />
-      <div className={unstyled ? undefined : "file-previews"}>
-        {renderFilePreviews()}
-      </div>
+      {props.preview !== false && (
+        <div className={unstyled ? undefined : "file-previews"}>
+          {files.map((file, index) => (
+            <FilePreviewRenderer
+              key={index}
+              field={props}
+              file={file}
+              storageFormat={storageFormat}
+              onRemove={
+                props.disabled === true
+                  ? undefined
+                  : () => handleRemoveFile(index)
+              }
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 };
