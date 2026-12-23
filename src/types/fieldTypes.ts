@@ -413,6 +413,22 @@ export type ComputedOptionsFieldType =
   | WithComputedOptions<RadioFieldType>
   | WithComputedOptions<CheckboxFieldType>;
 
+type WithComputedPlaceholder<T extends { placeholder?: unknown }> = Omit<
+  T,
+  "placeholder"
+> & {
+  placeholder:
+    | ComputedValue<FieldPlaceholderType>
+    | ((context: FieldPropContext) => FieldPlaceholderType);
+};
+
+/** Fields whose placeholder is computed from other values. */
+export type ComputedPlaceholderFieldType =
+  | WithComputedPlaceholder<TextFieldType>
+  | WithComputedPlaceholder<TextareaFieldType>
+  | WithComputedPlaceholder<SelectFieldType>
+  | WithComputedPlaceholder<MultiSelectFieldType>;
+
 export type FormFieldType =
   | BaseField
   | TextFieldType
@@ -429,4 +445,5 @@ export type FormFieldType =
   | ContentFieldType
   | MultiSelectFieldType
   | ButtonFieldType
-  | ComputedOptionsFieldType;
+  | ComputedOptionsFieldType
+  | ComputedPlaceholderFieldType;

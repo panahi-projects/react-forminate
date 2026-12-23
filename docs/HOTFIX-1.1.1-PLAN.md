@@ -61,7 +61,7 @@ Rule for every fix: schemas that work in 1.1.0 keep working.
 | 40 | `group` and `container` pass schema props to the DOM, with React warnings | yes |
 | 41 | Skeletons ignore `gridColumn` and `gridRow` | |
 | 42 | A single checkbox with `options: undefined` shows its description twice | yes |
-| 43 | TypeScript rejects computed `placeholder`, `className` and `validation`, and conditions with a boolean or a list | partly |
+| 43 | TypeScript rejects computed `placeholder`, and conditions with a boolean or a list | partly |
 
 ## Not in this hotfix
 
@@ -69,3 +69,12 @@ These are missing features or intended behaviour, not bugs. They stay on the kno
 uploads (`uploadUrl`, `remoteUrl`, …), a request body and `metadataPath` for `dynamicOptions`, translations of the
 built-in texts, async computed props, values of hidden fields in the submit, relative URLs in `{ type: "url" }`,
 one kind of check per rule, and `select` storing its value as text.
+
+TypeScript also rejects computed `className` and `validation`. Allowing them makes `FormFieldType` no longer a
+`BaseField`, which would break apps that compile today, so it has to wait for a minor release.
+
+## What the fixes cost
+
+They add 0.8 KB (gzip) to each form: 21.2–21.8 KB in 1.1.0, 22.0–22.6 KB in 1.1.1. The 1.1.0 limit of 22 KB per
+form is raised to 22.7 KB. The library-only limit (22.5 KB) stays, and the bundle is still the smallest of the three:
+Formik needs 25.7–26.2 KB, React Hook Form 39.1–39.6 KB.
