@@ -147,3 +147,55 @@ export const FIELDS_WITHOUT_LABEL = [
   "group",
   "container",
 ] as string[];
+
+// Schema props that mean something to the library but not to a DOM element.
+const SCHEMA_PROPS = new Set([
+  "type",
+  "label",
+  "description",
+  "required",
+  "disabled",
+  "requiredMessage",
+  "validation",
+  "visibility",
+  "fields",
+  "events",
+  "styles",
+  "containerClassName",
+  "containerStyles",
+  "labelClassName",
+  "labelStyles",
+  "classNames",
+  "disableDefaultStyling",
+  "_defaultValue",
+  "params",
+  "meta",
+  "extraProps",
+  "errorClassName",
+  "errorStyles",
+  "errorComponent",
+  "descriptionClassName",
+  "descriptionStyles",
+  "descriptionComponent",
+  "ariaLabel",
+  "ariaLabelledby",
+  "ariaDescribedby",
+  "ariaInvalid",
+  "ariaRequired",
+  "ariaDisabled",
+  "ariaHidden",
+  "ariaLive",
+  "gridColumn",
+  "gridRow",
+  "offsetColumnStart",
+  "offsetColumnEnd",
+  "offsetColumnStartStyles",
+  "offsetColumnEndStyles",
+  "offsetStartChildren",
+  "offsetEndChildren",
+]);
+
+export const withoutSchemaProps = (props: Record<string, any>) =>
+  Object.fromEntries(
+    Object.entries(props).filter(([key]) => !SCHEMA_PROPS.has(key))
+  );

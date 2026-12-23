@@ -1,4 +1,3 @@
-import { useFormTheme } from "@/context/FormTheme";
 import { useClassNames } from "@/hooks/useClassNames";
 import {
   ChildrenType,
@@ -8,6 +7,7 @@ import {
   FormClassNames,
 } from "@/types";
 import React, { ReactNode, memo, useMemo } from "react";
+import { useCellPlacement } from "./FieldCell";
 import styles from "./FieldWrapper.module.css";
 import { FIELDS_WITHOUT_LABEL } from "@/constants";
 
@@ -110,12 +110,11 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     const shouldAddHtmlFor = type !== "radio" && type !== "checkbox";
     const descriptionId = `${id}-description`;
     const errorId = `${id}-error`;
-    const theme = useFormTheme();
     const cn = useClassNames({ type, classNames });
-    // Fields laid out by the theme's classes keep to the default placement.
-    const byClass = !!theme.classNames?.fields;
-    const gridColumn = ownGridColumn ?? (byClass ? undefined : 12);
-    const gridRow = ownGridRow ?? (byClass ? undefined : 1);
+    const { gridColumn, gridRow } = useCellPlacement({
+      gridColumn: ownGridColumn,
+      gridRow: ownGridRow,
+    });
     const describedBy =
       [ariaDescribedby, description && descriptionId, error && errorId]
         .filter(Boolean)

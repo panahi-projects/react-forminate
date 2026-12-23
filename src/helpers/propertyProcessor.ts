@@ -16,6 +16,7 @@ const COMPUTED_PROPS = [
   "validation",
   "requiredMessage",
   "content",
+  "text",
 ];
 
 type Reads = Set<string | undefined>;

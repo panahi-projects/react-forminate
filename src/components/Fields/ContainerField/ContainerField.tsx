@@ -1,4 +1,5 @@
 import { DynamicFormField } from "@/components/DynamicFormField";
+import { withoutSchemaProps } from "@/constants";
 import { ContainerFieldType, FieldAsHTMLContainerTagType } from "@/types";
 import React, { createElement } from "react";
 
@@ -55,7 +56,7 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
               gap: gap,
               ...styles,
             },
-            ...rest,
+            ...withoutSchemaProps(rest),
           },
           <>
             {fields.map((field) => {

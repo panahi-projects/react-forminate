@@ -8,9 +8,11 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
   const {
     props: fieldProps,
     fieldParams,
+    eventHandlers,
     formContext,
   } = useOptimizedField(props);
 
+  const { unstyled } = useFormTheme();
   const formValues = useFormValues();
   const { validateForm } = useFormActions();
 
@@ -44,8 +46,33 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
     [fieldProps.buttonType, props.onClick, formValues, props.fieldId]
   );
 
-  const { variant, size, icon, loading } = fieldProps;
-  const { unstyled } = useFormTheme();
+  // Without events there is nothing to call, and a button takes no part in
+  // touched and blurred.
+  const {
+    onChange: _onChange,
+    onClick: onCustomClick,
+    ...htmlHandlers
+  } = props.events ? eventHandlers.htmlHandlers : {};
+
+  const { variant, size, icon, iconPosition, loading } = fieldProps;
+  const { iconSize, iconColor, iconBackgroundColor } = fieldProps;
+  const iconElement = icon && !loading && (
+    <span
+      className={
+        unstyled
+          ? undefined
+          : `form-button-icon${iconPosition === "right" ? " form-button-icon-right" : ""}`
+      }
+      style={{
+        fontSize: iconSize,
+        color: iconColor,
+        backgroundColor: iconBackgroundColor,
+      }}
+      aria-hidden="true"
+    >
+      {icon}
+    </span>
+  );
   const modifiers = [
     variant && `form-button-${variant}`,
     size && `form-button-${size}`,
@@ -67,21 +94,18 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
       type={fieldProps.buttonType || "button"}
       disabled={fieldParams.disabled || loading || undefined}
       aria-busy={loading || undefined}
-      onClick={handleClick}
+      {...htmlHandlers}
+      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+        onCustomClick?.(event as React.MouseEvent<any>);
+        handleClick(event);
+      }}
     >
-      {loading
-        ? !unstyled && (
-            <span className="form-button-spinner" aria-hidden="true" />
-          )
-        : icon && (
-            <span
-              className={unstyled ? undefined : "form-button-icon"}
-              aria-hidden="true"
-            >
-              {icon}
-            </span>
-          )}
+      {loading && !unstyled && (
+        <span className="form-button-spinner" aria-hidden="true" />
+      )}
+      {iconPosition !== "right" && iconElement}
       {props.text as string}
+      {iconPosition === "right" && iconElement}
     </Control>
   );
 };

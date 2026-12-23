@@ -1,4 +1,5 @@
 import { DynamicFormField } from "@/components/DynamicFormField";
+import { withoutSchemaProps } from "@/constants";
 import { useClassNames } from "@/hooks/useClassNames";
 import { GroupFieldType, TFieldLabel } from "@/types";
 import React from "react";
@@ -12,8 +13,6 @@ const GroupField: React.FC<GroupFieldType> = ({
   styles = {},
   legendClassName = "",
   legendStyles = {},
-  labelClassName, // we must keep it that not to automatically inject it to the HTML as an attribute
-  labelStyles = {},
   classNames,
   ...rest
 }) => {
@@ -24,13 +23,11 @@ const GroupField: React.FC<GroupFieldType> = ({
       data-testid="group-field"
       className={cn("group", false, className)}
       style={styles}
-      // Only pass 'disabled' if it's a boolean, otherwise omit it
-      {...(typeof rest.disabled === "boolean"
+      // A fieldset disables its controls; no other element has the attribute.
+      {...(Component === "fieldset" && typeof rest.disabled === "boolean"
         ? { disabled: rest.disabled }
         : {})}
-      {...Object.fromEntries(
-        Object.entries(rest).filter(([key]) => key !== "disabled")
-      )}
+      {...withoutSchemaProps(rest)}
     >
       {Component === "fieldset" && (
         <legend

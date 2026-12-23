@@ -26,6 +26,7 @@ export const initFieldSetup = (
   hasError?: boolean
 ): Partial<Record<string, any>> => ({
   ...getValidJSXProps(props, EXCLUDED_PROPS),
+  ...(props.styles && { style: { ...props.styles, ...props.style } }),
   id: props.fieldId || props.id || "",
   "data-testid": testIdOf(fieldType),
   "data-touched": isTouched,
