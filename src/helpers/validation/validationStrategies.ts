@@ -5,66 +5,58 @@ import {
 } from "@/types";
 import { isConvertableToNumber } from "@/utils";
 
-abstract class BaseValidationStrategy implements ValidationStrategy {
-  abstract validate(
-    value: any,
-    rule: ValidationRule,
-    context?: any
-  ): ValidationResponseType | Promise<ValidationResponseType>;
+const isEmpty = (value: any): boolean =>
+  value === undefined || value === null || value === "";
 
-  protected isEmpty(value: any): boolean {
-    return value === undefined || value === null || value === "";
-  }
+const isString = (value: any): value is string => typeof value === "string";
 
-  protected isString(value: any): boolean {
-    return typeof value === "string";
-  }
+const isNumber = (value: any): boolean =>
+  typeof value === "number" || isConvertableToNumber(value);
 
-  protected isNumber(value: any): boolean {
-    return typeof value === "number" || isConvertableToNumber(value);
-  }
+const isDate = (value: any): boolean => !isNaN(new Date(value).getTime());
 
-  protected isArray(value: any): boolean {
-    return Array.isArray(value);
-  }
+// A number field stores a number; pattern and length rules read its digits.
+const numberToText = (value: any): any =>
+  typeof value === "number" ? String(value) : value;
 
-  protected isDate(value: any): boolean {
-    return !isNaN(new Date(value).getTime());
-  }
+const VALID: ValidationResponseType = { isValid: true, message: undefined };
 
-  protected createResponse(
-    isValid: boolean,
-    message?: string
-  ): ValidationResponseType {
-    return { isValid, message: isValid ? undefined : message };
-  }
-}
+/** The rule's own message wins over the built-in one. */
+const respond = (
+  isValid: boolean,
+  rule: ValidationRule,
+  message: string
+): ValidationResponseType =>
+  isValid ? VALID : { isValid, message: rule?.message || message };
 
-class TypeValidationStrategy extends BaseValidationStrategy {
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (this.isEmpty(value)) return this.createResponse(true);
+const wrongKind = (rule: ValidationRule, kind: string) =>
+  respond(false, rule, `Value must be ${kind}.`);
 
-    const typeChecks: Record<string, () => boolean> = {
-      string: () => this.isString(value),
-      number: () => this.isNumber(value),
-      array: () => this.isArray(value),
-      date: () => this.isDate(value),
-    };
+/** Whether a value lies between two limits, either of which can be missing. */
+const checkRange = <T extends number | Date>(
+  value: T,
+  [min, max]: (T | undefined)[],
+  rule: ValidationRule,
+  prefix: string,
+  [below, above]: string[]
+): ValidationResponseType => {
+  const problems = [
+    min !== undefined && !(value >= min) && below,
+    max !== undefined && !(value <= max) && above,
+  ].filter(Boolean);
+  return respond(
+    !problems.length,
+    rule,
+    `${prefix} ${problems.join(" and ")}.`
+  );
+};
 
-    if (rule.type && typeChecks[rule.type] && !typeChecks[rule.type]()) {
-      return this.createResponse(false, `Value must be a ${rule.type}.`);
-    }
-    return this.createResponse(true);
-  }
-}
-
-class PasswordValidationStrategy extends BaseValidationStrategy {
+class PasswordValidationStrategy implements ValidationStrategy {
   private readonly defaultSpecialChars = /[!@#$%^&*(),.?":{}|<>]/;
 
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (this.isEmpty(value)) return this.createResponse(true);
-    if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+    if (isEmpty(value)) return VALID;
+    if (!isString(value)) return wrongKind(rule, "a string");
 
     const requirements = {
       minLength: rule.minLength ?? 8,
@@ -75,11 +67,8 @@ class PasswordValidationStrategy extends BaseValidationStrategy {
       specialChars: rule.specialCharsPattern ?? this.defaultSpecialChars,
     };
 
-    // Convert specialChars to RegExp if it's a string
-    const specialCharsRegex =
-      typeof requirements.specialChars === "string"
-        ? new RegExp(requirements.specialChars)
-        : requirements.specialChars;
+    // A copy also starts from the beginning when it has the "g" flag.
+    const specialCharsRegex = new RegExp(requirements.specialChars);
 
     const checks = {
       length: value.length >= requirements.minLength,
@@ -90,7 +79,7 @@ class PasswordValidationStrategy extends BaseValidationStrategy {
         !requirements.requireSpecialChar || specialCharsRegex.test(value),
     };
 
-    if (Object.values(checks).every(Boolean)) return this.createResponse(true);
+    if (Object.values(checks).every(Boolean)) return VALID;
 
     const messages = [
       !checks.length && `at least ${requirements.minLength} characters`,
@@ -100,51 +89,48 @@ class PasswordValidationStrategy extends BaseValidationStrategy {
       !checks.specialChar && "one special character",
     ].filter(Boolean);
 
-    return this.createResponse(
+    return respond(
       false,
-      rule.message || `Password must contain ${messages.join(", ")}.`
+      rule,
+      `Password must contain ${messages.join(", ")}.`
     );
   }
 }
 
-class EqualToValidationStrategy extends BaseValidationStrategy {
+class EqualToValidationStrategy implements ValidationStrategy {
   validate(
     value: any,
     rule: ValidationRule,
     context?: any
   ): ValidationResponseType {
-    if (this.isEmpty(value)) return this.createResponse(true);
+    if (isEmpty(value)) return VALID;
 
     const compareValue =
       typeof rule.equalTo === "function" ? rule.equalTo(context) : rule.equalTo;
 
-    if (compareValue === undefined) return this.createResponse(true);
+    if (compareValue === undefined) return VALID;
 
     const caseSensitive = rule.caseSensitive ?? true;
     const isValid = caseSensitive
       ? value === compareValue
       : String(value).toLowerCase() === String(compareValue).toLowerCase();
 
-    return this.createResponse(isValid, rule.message || "Values do not match.");
+    return respond(isValid, rule, "Values do not match.");
   }
 }
 
-class EmailValidationStrategy extends BaseValidationStrategy {
+class EmailValidationStrategy implements ValidationStrategy {
   private readonly emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (this.isEmpty(value)) return this.createResponse(true);
-    if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+    if (isEmpty(value)) return VALID;
+    if (!isString(value)) return wrongKind(rule, "a string");
 
-    return this.createResponse(
-      this.emailRegex.test(value),
-      rule.message || "Invalid email format."
-    );
+    return respond(this.emailRegex.test(value), rule, "Invalid email format.");
   }
 }
 
-class UrlValidationStrategy extends BaseValidationStrategy {
+class UrlValidationStrategy implements ValidationStrategy {
   private readonly patterns = {
     ip: /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/,
     ipPort:
@@ -171,9 +157,8 @@ class UrlValidationStrategy extends BaseValidationStrategy {
   }
 
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (this.isEmpty(value)) return this.createResponse(true);
-    if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+    if (isEmpty(value)) return VALID;
+    if (!isString(value)) return wrongKind(rule, "a string");
 
     const trimmedValue = value.trim();
 
@@ -182,9 +167,10 @@ class UrlValidationStrategy extends BaseValidationStrategy {
       rule.validateAs === "ip" ||
       (!rule.validateAs && this.patterns.ip.test(trimmedValue))
     ) {
-      return this.createResponse(
+      return respond(
         this.patterns.ip.test(trimmedValue),
-        rule.message || "Invalid IP address format (e.g., 192.168.1.1)"
+        rule,
+        "Invalid IP address format (e.g., 192.168.1.1)"
       );
     }
 
@@ -194,20 +180,18 @@ class UrlValidationStrategy extends BaseValidationStrategy {
       this.patterns.ipPort.test(trimmedValue)
     ) {
       if (!this.patterns.ipPort.test(trimmedValue)) {
-        return this.createResponse(
+        return respond(
           false,
-          rule.message || "Invalid IP:Port format (e.g., 192.168.1.1:8080)"
+          rule,
+          "Invalid IP:Port format (e.g., 192.168.1.1:8080)"
         );
       }
 
       const port = parseInt(trimmedValue.split(":")[1]);
       if (port < 1 || port > 65535) {
-        return this.createResponse(
-          false,
-          rule.message || "Port must be between 1 and 65535"
-        );
+        return respond(false, rule, "Port must be between 1 and 65535");
       }
-      return this.createResponse(true);
+      return VALID;
     }
 
     // Handle URL validation
@@ -217,24 +201,19 @@ class UrlValidationStrategy extends BaseValidationStrategy {
     const hasProtocol = /^https?:\/\//i.test(trimmedValue);
 
     if (rule.requireAbsolute && !isAbsolute) {
-      return this.createResponse(
+      return respond(
         false,
-        rule.message || "Absolute URL with http:// or https:// is required."
+        rule,
+        "Absolute URL with http:// or https:// is required."
       );
     }
 
     if (rule.requireHttps && (!isHttps || !hasProtocol)) {
-      return this.createResponse(
-        false,
-        rule.message || "HTTPS URL is required."
-      );
+      return respond(false, rule, "HTTPS URL is required.");
     }
 
     if (rule.allowRelative === false && isRelative) {
-      return this.createResponse(
-        false,
-        rule.message || "Relative paths are not allowed."
-      );
+      return respond(false, rule, "Relative paths are not allowed.");
     }
 
     const isValid =
@@ -244,187 +223,132 @@ class UrlValidationStrategy extends BaseValidationStrategy {
       this.patterns.localhost.test(trimmedValue) ||
       this.patterns.ipUrl.test(trimmedValue);
 
-    return this.createResponse(isValid, rule.message || "Invalid URL format");
+    return respond(isValid, rule, "Invalid URL format");
   }
 }
 
-class PatternValidationStrategy extends BaseValidationStrategy {
+class PatternValidationStrategy implements ValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
-    if (!rule.pattern) return this.createResponse(true);
+    value = numberToText(value);
+    if (!isString(value)) return wrongKind(rule, "a string");
+    if (!rule.pattern) return VALID;
 
-    return this.createResponse(
+    return respond(
       new RegExp(rule.pattern).test(value),
-      rule.message || "Pattern validation failed."
+      rule,
+      "Pattern validation failed."
     );
   }
 }
 
-class LengthValidationStrategy extends BaseValidationStrategy {
+class LengthValidationStrategy implements ValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (!this.isString(value))
-      return this.createResponse(false, "Value must be a string.");
+    value = numberToText(value);
+    if (!isString(value)) return wrongKind(rule, "a string");
 
-    const checks = {
-      min: rule.minLength !== undefined && value.length >= rule.minLength,
-      max: rule.maxLength !== undefined && value.length <= rule.maxLength,
-    };
-
-    if (
-      (rule.minLength === undefined || checks.min) &&
-      (rule.maxLength === undefined || checks.max)
-    ) {
-      return this.createResponse(true);
-    }
-
-    const messages = [
-      rule.minLength !== undefined &&
-        !checks.min &&
+    return checkRange(
+      value.length,
+      [rule.minLength, rule.maxLength],
+      rule,
+      "Length must be",
+      [
         `minimum ${rule.minLength} characters`,
-      rule.maxLength !== undefined &&
-        !checks.max &&
         `maximum ${rule.maxLength} characters`,
-    ].filter(Boolean);
-
-    return this.createResponse(
-      false,
-      rule.message || `Length must be ${messages.join(" and ")}.`
+      ]
     );
   }
 }
 
-class NumberValidationStrategy extends BaseValidationStrategy {
+class NumberValidationStrategy implements ValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (!this.isNumber(value))
-      return this.createResponse(false, "Value must be a number.");
+    if (!isNumber(value)) return wrongKind(rule, "a number");
 
     const numValue = typeof value === "string" ? parseFloat(value) : value;
-    const checks = {
-      min: rule.min !== undefined && numValue >= rule.min,
-      max: rule.max !== undefined && numValue <= rule.max,
-    };
-
-    if (
-      (rule.min === undefined || checks.min) &&
-      (rule.max === undefined || checks.max)
-    ) {
-      return this.createResponse(true);
-    }
-
-    const messages = [
-      rule.min !== undefined && !checks.min && `minimum ${rule.min}`,
-      rule.max !== undefined && !checks.max && `maximum ${rule.max}`,
-    ].filter(Boolean);
-
-    return this.createResponse(
-      false,
-      rule.message || `Value must be ${messages.join(" and ")}.`
-    );
+    return checkRange(numValue, [rule.min, rule.max], rule, "Value must be", [
+      `minimum ${rule.min}`,
+      `maximum ${rule.max}`,
+    ]);
   }
 }
 
-class DateValidationStrategy extends BaseValidationStrategy {
+class DateValidationStrategy implements ValidationStrategy {
+  // "2025-06-06" is midnight UTC, but "06/06/2025" is midnight here. Days are
+  // compared as days, so both have to mean the same moment.
+  private toDate(value: any): Date {
+    const date = new Date(value);
+    if (
+      typeof value === "string" &&
+      !value.includes(":") &&
+      !/^\d{4}(-\d{2}){0,2}$/.test(value.trim())
+    )
+      return new Date(
+        Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+      );
+    return date;
+  }
+
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    const dateValue = new Date(value);
-    if (!this.isDate(dateValue))
-      return this.createResponse(false, "Invalid date format.");
+    const dateValue = this.toDate(value);
+    if (!isDate(dateValue)) return respond(false, rule, "Invalid date format.");
 
-    const checks = {
-      min: rule.minDate !== undefined && dateValue >= new Date(rule.minDate),
-      max: rule.maxDate !== undefined && dateValue <= new Date(rule.maxDate),
-    };
-
-    if (
-      (rule.minDate === undefined || checks.min) &&
-      (rule.maxDate === undefined || checks.max)
-    ) {
-      return this.createResponse(true);
-    }
-
-    const messages = [
-      rule.minDate !== undefined && !checks.min && `after ${rule.minDate}`,
-      rule.maxDate !== undefined && !checks.max && `before ${rule.maxDate}`,
-    ].filter(Boolean);
-
-    return this.createResponse(
-      false,
-      rule.message || `Date must be ${messages.join(" and ")}.`
+    const limit = (date?: string) =>
+      date === undefined ? undefined : this.toDate(date);
+    return checkRange(
+      dateValue,
+      [limit(rule.minDate), limit(rule.maxDate)],
+      rule,
+      "Date must be",
+      [`after ${rule.minDate}`, `before ${rule.maxDate}`]
     );
   }
 }
 
-class ArrayValidationStrategy extends BaseValidationStrategy {
+class ArrayValidationStrategy implements ValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (!this.isArray(value))
-      return this.createResponse(false, "Value must be an array.");
+    if (!Array.isArray(value)) return wrongKind(rule, "an array");
 
-    const checks = {
-      min: rule.minItems !== undefined && value.length >= rule.minItems,
-      max: rule.maxItems !== undefined && value.length <= rule.maxItems,
-    };
-
-    if (
-      (rule.minItems === undefined || checks.min) &&
-      (rule.maxItems === undefined || checks.max)
-    ) {
-      return this.createResponse(true);
-    }
-
-    const messages = [
-      rule.minItems !== undefined &&
-        !checks.min &&
-        `minimum ${rule.minItems} items`,
-      rule.maxItems !== undefined &&
-        !checks.max &&
-        `maximum ${rule.maxItems} items`,
-    ].filter(Boolean);
-
-    return this.createResponse(
-      false,
-      rule.message || `Array must contain ${messages.join(" and ")}.`
+    return checkRange(
+      value.length,
+      [rule.minItems, rule.maxItems],
+      rule,
+      "Array must contain",
+      [`minimum ${rule.minItems} items`, `maximum ${rule.maxItems} items`]
     );
   }
 }
 
-class CustomValidationStrategy extends BaseValidationStrategy {
+class CustomValidationStrategy implements ValidationStrategy {
   async validate(
     value: any,
     rule: ValidationRule
   ): Promise<ValidationResponseType> {
-    if (typeof rule.custom !== "function") return this.createResponse(true);
+    if (typeof rule.custom !== "function") return VALID;
 
     try {
       const result = rule.custom(value);
       const isValid = result instanceof Promise ? await result : result;
-      return this.createResponse(
-        isValid,
-        isValid ? undefined : rule.message || "Custom validation failed."
-      );
+      return respond(isValid, rule, "Custom validation failed.");
     } catch (error) {
       console.error(error);
-      return this.createResponse(false, "Validation error occurred");
+      return { isValid: false, message: "Validation error occurred" };
     }
   }
 }
 
-class RequiredValidationStrategy extends BaseValidationStrategy {
+class RequiredValidationStrategy implements ValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     const isValid =
-      !this.isEmpty(value) && (!this.isArray(value) || value.length > 0);
-    return this.createResponse(
-      isValid,
-      rule?.message || "This field is required."
-    );
+      !isEmpty(value) && (!Array.isArray(value) || value.length > 0);
+    return respond(isValid, rule, "This field is required.");
   }
 }
 
 type FileInfo = { name?: string; type?: string; size?: number };
 
-class FileValidationStrategy extends BaseValidationStrategy {
+class FileValidationStrategy implements ValidationStrategy {
   private toList(value: any): any[] {
     if (value === undefined || value === null || value === "") return [];
-    if (this.isArray(value)) return value;
+    if (Array.isArray(value)) return value;
     if (typeof FileList !== "undefined" && value instanceof FileList)
       return Array.from(value);
     // An empty plain object is the file field's "nothing selected" fallback.
@@ -477,13 +401,13 @@ class FileValidationStrategy extends BaseValidationStrategy {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     const files = this.toList(value);
     // Emptiness is the required rule's job.
-    if (!files.length) return this.createResponse(true);
+    if (!files.length) return VALID;
 
     if (rule.minFiles !== undefined && files.length < rule.minFiles) {
-      return this.createResponse(
+      return respond(
         false,
-        rule.message ||
-          `Select at least ${rule.minFiles} file${rule.minFiles === 1 ? "" : "s"}.`
+        rule,
+        `Select at least ${rule.minFiles} file${rule.minFiles === 1 ? "" : "s"}.`
       );
     }
 
@@ -496,10 +420,10 @@ class FileValidationStrategy extends BaseValidationStrategy {
         info.size !== undefined &&
         info.size > rule.maxSizeMB * 1024 * 1024
       ) {
-        return this.createResponse(
+        return respond(
           false,
-          rule.message ||
-            `${label} is larger than the ${rule.maxSizeMB} MB limit.`
+          rule,
+          `${label} is larger than the ${rule.maxSizeMB} MB limit.`
         );
       }
 
@@ -509,15 +433,15 @@ class FileValidationStrategy extends BaseValidationStrategy {
         hasTypeInfo &&
         !rule.fileTypes.some((accepted) => this.matchesType(info, accepted))
       ) {
-        return this.createResponse(
+        return respond(
           false,
-          rule.message ||
-            `${label} is not an allowed file type (${rule.fileTypes.join(", ")}).`
+          rule,
+          `${label} is not an allowed file type (${rule.fileTypes.join(", ")}).`
         );
       }
     }
 
-    return this.createResponse(true);
+    return VALID;
   }
 }
 
@@ -530,7 +454,6 @@ export class ValidationEngine {
   }
 
   private registerDefaultStrategies() {
-    this.registerStrategy("type", new TypeValidationStrategy());
     this.registerStrategy("password", new PasswordValidationStrategy());
     this.registerStrategy("equalTo", new EqualToValidationStrategy());
     this.registerStrategy("email", new EmailValidationStrategy());

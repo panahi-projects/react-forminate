@@ -30,7 +30,10 @@ export const useField = <
   const fieldId: FieldIdType = fieldProps?.fieldId;
   // Get the current value of the field from form values
   const storedValue: SupportedTypes = watcher.get("values", fieldId);
-  const fieldValue = storedValue || fallbackValue[fieldProps.type];
+  const fieldValue =
+    storedValue || storedValue === 0
+      ? storedValue
+      : fallbackValue[fieldProps.type];
 
   const fieldErrors: string = watcher.get("errors", fieldId);
   const isTouched: boolean = watcher.get("touched", fieldId);

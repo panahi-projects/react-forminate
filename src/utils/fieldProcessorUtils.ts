@@ -78,6 +78,18 @@ export class FieldProcessor {
     return entry.processed;
   }
 
+  /** Whether a computed prop or condition of the field uses this value. */
+  public readsValue(
+    field: FormFieldType,
+    key: string,
+    values: Values,
+    formSchema: FormDataCollectionType
+  ): boolean {
+    this.process(field, values, formSchema);
+    const { reads } = this.cache.get(field)!;
+    return reads.has(key) || reads.has(undefined);
+  }
+
   /**
    * For a mounted field: the previous result as long as nothing in it changed,
    * apart from functions, which are kept current behind the same handlers.

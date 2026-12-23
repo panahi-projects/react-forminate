@@ -1,4 +1,5 @@
 import { Control } from "@/components/StyledElements";
+import { singleCheckboxValues } from "@/helpers";
 import { useField } from "@/hooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { useOptionLayout } from "@/hooks/useOptionLayout";
@@ -9,19 +10,12 @@ import React from "react";
  * CheckboxField component - Renders either a single checkbox or a group of checkboxes
  */
 const CheckboxField: React.FC<CheckboxFieldType> = (props) => {
-  const {
-    eventHandlers,
-    fieldParams,
-    fieldValue,
-    fieldId,
-    isTouched,
-    setValue,
-  } = useField(props);
+  const { eventHandlers, fieldParams, fieldValue, fieldId, isTouched } =
+    useField(props);
   const cn = useClassNames(props);
   const inline = useOptionLayout(props, props.layout || "column");
   const { options, description } = props;
-  const checkedValue = props.singlePositiveAnswerValue || "true";
-  const uncheckedValue = props.singleNegativeAnswerValue ?? "";
+  const { checkedValue } = singleCheckboxValues(props);
 
   const renderOption = (
     id: string,
@@ -74,7 +68,7 @@ const CheckboxField: React.FC<CheckboxFieldType> = (props) => {
                 value,
                 checked:
                   Array.isArray(fieldValue) &&
-                  (fieldValue as unknown[]).includes(value),
+                  fieldValue.some((item) => String(item) === String(value)),
                 "aria-label": undefined,
               },
               label
@@ -84,11 +78,6 @@ const CheckboxField: React.FC<CheckboxFieldType> = (props) => {
             fieldId,
             {
               checked: fieldValue === checkedValue || fieldValue === "true",
-              onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-                setValue(
-                  fieldId,
-                  e.target.checked ? checkedValue : uncheckedValue
-                ),
             },
             description || undefined
           )}

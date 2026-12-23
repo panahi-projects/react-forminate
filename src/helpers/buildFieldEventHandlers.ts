@@ -1,12 +1,20 @@
 import { ARRAY_FIELD_TYPES } from "@/constants";
 import type { FormStoreContextValue } from "@/context/formStore";
-import { BaseField, FieldIdType, SupportedTypes } from "@/types";
+import {
+  BaseField,
+  CheckboxFieldType,
+  FieldIdType,
+  SupportedTypes,
+} from "@/types";
 import { fallbackValue } from "@/utils";
+import { createCustomEvent } from "@/utils/events";
 import React from "react";
 
 export interface EventHandlersResult<T = HTMLElement> {
   htmlHandlers: React.HTMLAttributes<T>; // For standard HTML events
   customHandlers: {
+    /** Calls onCustomChange, for a field that stored its value itself. */
+    onValueChange: (value: SupportedTypes) => void;
     onUpload?: (files: File[], fieldId: FieldIdType) => void;
     onRemove?: (file: File | string, fieldId: FieldIdType) => void;
     onChangeItems?: (
@@ -71,6 +79,16 @@ export interface FieldEventHandlersOptions {
 
 const noop = () => {};
 
+/** What a single checkbox stores when it is ticked, and when it is not. */
+export const singleCheckboxValues = (field: BaseField) => {
+  const { singlePositiveAnswerValue, singleNegativeAnswerValue } =
+    field as CheckboxFieldType;
+  return {
+    checkedValue: singlePositiveAnswerValue || "true",
+    uncheckedValue: singleNegativeAnswerValue ?? "",
+  };
+};
+
 // Handlers read the form state when they run, so they stay the same across
 // renders and do not subscribe the field to the whole form.
 export const buildFieldEventHandlers = <T = HTMLInputElement>(
@@ -98,7 +116,20 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
     const value = storedValue();
     return nullish
       ? (value ?? fallbackValue[type])
-      : value || fallbackValue[type];
+      : value || value === 0
+        ? value
+        : fallbackValue[type];
+  };
+
+  // An input holds text; the schema's option can be a number.
+  const chosenOption = (text: string): SupportedTypes => {
+    const { options } = fieldProps as { options?: unknown };
+    if (Array.isArray(options))
+      for (const option of options) {
+        const value = option?.value ?? option;
+        if (String(value) === text) return value;
+      }
+    return text;
   };
 
   const handleCustomEvent = (
@@ -139,15 +170,25 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
 
   const handleChange = (e: React.ChangeEvent<T>) => {
     const target = e.target as unknown as HTMLInputElement;
-    const newValue = type === "number" ? +target.value : target.value;
-    let newFieldValue: SupportedTypes = newValue;
+    let newFieldValue: SupportedTypes = target.value;
 
-    if (ARRAY_FIELD_TYPES.includes(type as string)) {
+    if (type === "number") {
+      if (target.value !== "") newFieldValue = +target.value;
+    } else if (type === "radio") {
+      newFieldValue = chosenOption(target.value);
+    } else if (
+      type === "checkbox" &&
+      !("options" in fieldProps && fieldProps.options)
+    ) {
+      const { checkedValue, uncheckedValue } = singleCheckboxValues(fieldProps);
+      newFieldValue = target.checked ? checkedValue : uncheckedValue;
+    } else if (ARRAY_FIELD_TYPES.includes(type as string)) {
       const currentValue = (shownValue() || []) as unknown[];
+      const others = currentValue.filter(
+        (item) => String(item) !== target.value
+      );
       newFieldValue = (
-        target.checked
-          ? [...currentValue, newValue]
-          : currentValue.filter((item) => item !== newValue)
+        target.checked ? [...others, chosenOption(target.value)] : others
       ) as SupportedTypes;
     }
 
@@ -155,6 +196,14 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
     form.setValue(fieldId, newFieldValue);
 
     handleCustomEvent(events.onCustomChange, e, newFieldValue);
+  };
+
+  const handleValueChange = (value: SupportedTypes) => {
+    handleCustomEvent(
+      events.onCustomChange,
+      createCustomEvent(value, fieldId),
+      value
+    );
   };
 
   const handleUpload = (files: FileList | File[]) => {
@@ -171,6 +220,7 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
   const handleSearch = (
     items?: (string | number | boolean)[],
     selectedItems?: (string | number | boolean)[],
+    _fieldId?: FieldIdType,
     searchTerm?: string | null
   ) => {
     events.onCustomSearch?.(
@@ -199,6 +249,7 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
       onContextMenu: wrapHandler(events.onCustomContextMenu),
     },
     customHandlers: {
+      onValueChange: handleValueChange,
       onUpload: events.onCustomUpload ? handleUpload : undefined,
       onRemove: events.onCustomRemove ? handleRemove : undefined,
       onAddItems: wrapHandler(events.onCustomAddItems),

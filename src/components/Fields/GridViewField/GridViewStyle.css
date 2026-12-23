@@ -22,6 +22,11 @@
   background-color: var(--rf-selected, #e0f2fe);
 }
 
+.grid-view-container[aria-disabled="true"] .grid-item-wrapper {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .grid-view-image {
   width: 100%;
   height: 120px;

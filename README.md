@@ -347,6 +347,8 @@ const { validateForm, setValue } = useFormActions("formId");
 
 ## Upgrading ⚠️
 
+**From 1.1.0:** some fixes change what a form stores or sends, such as numbers in `radio` and `checkbox`, and `baseUrl`. See "Changed" in the [changelog](./CHANGELOG.md).
+
 **From 1.1.0-beta.16:** your schemas keep working. Two things can matter for tests or custom CSS: radio inputs now have the id `<fieldId>-item-<value>`, and the CommonJS file is `dist/index.cjs`.
 
 **From 1.1.0-beta.9 or earlier:**

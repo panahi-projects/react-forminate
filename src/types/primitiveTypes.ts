@@ -35,7 +35,7 @@ export type TFieldVisibility =
   | {
       dependsOn: FieldIdType[] | FieldIdType;
       condition: VisibilityConditionType;
-      value: string | number;
+      value: string | number | boolean | (string | number | boolean)[];
     };
 export type TFunctionalChildrenType = React.ReactNode;
 

@@ -16,6 +16,7 @@ const COMPUTED_PROPS = [
   "validation",
   "requiredMessage",
   "content",
+  "text",
 ];
 
 type Reads = Set<string | undefined>;
@@ -47,7 +48,7 @@ export class PropertyProcessor {
     const isComputed = prop && typeof prop === "object" && "fn" in prop;
     if (!isFunction && !isComputed) return prop as T;
 
-    const { fn, dependsOn } = (
+    const { fn, dependsOn, defaultValue } = (
       isFunction ? { fn: prop } : prop
     ) as ComputedValue<T>;
     const run = (values: FieldPropContext["values"]) =>
@@ -66,6 +67,7 @@ export class PropertyProcessor {
       }
     } catch (error) {
       if (isFunction) return prop as T;
+      if (defaultValue !== undefined) return defaultValue;
       throw error;
     }
   }

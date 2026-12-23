@@ -62,7 +62,7 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
               {...rest}
               type="radio"
               value={value}
-              checked={fieldValue === value}
+              checked={String(fieldValue) === String(value)}
               className={
                 hasDefaultStyling
                   ? fieldParams.className

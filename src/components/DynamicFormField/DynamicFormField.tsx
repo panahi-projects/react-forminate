@@ -8,8 +8,16 @@ import {
   TFieldLabel,
   TFieldRequired,
 } from "@/types";
-import React, { FC, ReactNode, Suspense, useMemo } from "react";
+import React, {
+  createContext,
+  FC,
+  ReactNode,
+  Suspense,
+  useContext,
+  useMemo,
+} from "react";
 import { FieldWrapper } from "../FieldWrapper";
+import { FieldCell } from "../FieldWrapper/FieldCell";
 import { SkeletonComponent } from "../ui";
 import { SkeletonComponentType } from "../ui/SkeletonComponent";
 import {
@@ -29,6 +37,9 @@ const STRUCTURAL_FIELD_TYPES: string[] = [
   "content",
 ];
 
+// Whether a group or container around the field is disabled.
+const ParentDisabledContext = createContext(false);
+
 type ExtendedFormField = FormFieldType & {
   showSkeletonLoading?: boolean;
   skeleton?: ReactNode;
@@ -44,23 +55,26 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
     // The form-level option is the default; a field's own value wins.
     const formDisableDefaultStyling =
       useFormStore().formOptions?.disableDefaultStyling;
-    const fieldComponentProps = useMemo(
-      () =>
+    const parentDisabled = useContext(ParentDisabledContext);
+    const disabled = parentDisabled || (processedProps.disabled as boolean);
+    const fieldComponentProps = useMemo(() => {
+      const added: Partial<FormFieldType> = {};
+      if (
         formDisableDefaultStyling !== undefined &&
         processedProps.disableDefaultStyling === undefined &&
         !STRUCTURAL_FIELD_TYPES.includes(processedProps.type)
-          ? {
-              ...processedProps,
-              disableDefaultStyling: formDisableDefaultStyling,
-            }
-          : processedProps,
-      [processedProps, formDisableDefaultStyling]
-    );
+      )
+        added.disableDefaultStyling = formDisableDefaultStyling;
+      if (disabled !== processedProps.disabled) added.disabled = disabled;
+      return Object.keys(added).length
+        ? { ...processedProps, ...added }
+        : processedProps;
+    }, [processedProps, formDisableDefaultStyling, disabled]);
     const componentLoaded = useFieldComponents([props.type]);
 
     // Built only when shown: while the type loads, or as the Suspense
     // fallback of a registered type.
-    const renderSkeleton = () => {
+    const renderSkeletonContent = () => {
       if (!showSkeletonLoading) return null;
 
       if (skeleton) return skeleton;
@@ -81,6 +95,11 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
       return <SkeletonComponent type={props.type as SkeletonComponentType} />;
     };
 
+    const renderSkeleton = () => {
+      const content = renderSkeletonContent();
+      return content && <FieldCell field={processedProps}>{content}</FieldCell>;
+    };
+
     const FieldComponent =
       isVisible && componentLoaded ? getFieldComponent(props.type) : undefined;
     // The same element while its props are unchanged, so FieldWrapper's memo
@@ -93,6 +112,11 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
     if (!isVisible) return null;
     if (!componentLoaded) return renderSkeleton();
     if (!FieldComponent) return null;
+
+    // Either spelling, "ariaLive" or "aria-live"; the field's own value wins.
+    const aria = (name: string) =>
+      (processedProps as Record<string, any>)[`aria${name}`] ??
+      (processedProps as Record<string, any>)[`aria-${name.toLowerCase()}`];
 
     const field = (
       <FieldWrapper
@@ -108,20 +132,20 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         description={
           // A single checkbox shows it next to the box.
           processedProps.type === "checkbox" &&
-          !("options" in processedProps) &&
+          !(processedProps as CheckboxFieldType).options &&
           !processedProps.descriptionComponent
             ? undefined
             : processedProps.description
         }
         classNames={processedProps.classNames}
-        ariaDescribedby={processedProps.ariaDescribedby}
-        ariaDisabled={
-          processedProps.ariaDisabled ||
-          (processedProps.disabled as TFieldDisabled)
-        }
-        ariaLabel={
-          processedProps.ariaLabel || (processedProps.label as TFieldLabel)
-        }
+        ariaDescribedby={aria("Describedby")}
+        ariaDisabled={aria("Disabled") || (disabled as TFieldDisabled)}
+        ariaLabel={aria("Label") || (processedProps.label as TFieldLabel)}
+        ariaLabelledby={aria("Labelledby")}
+        ariaInvalid={aria("Invalid")}
+        ariaRequired={aria("Required")}
+        ariaHidden={aria("Hidden")}
+        ariaLive={aria("Live")}
         errorClassName={processedProps.errorClassName}
         errorStyles={processedProps.errorStyles}
         descriptionClassName={processedProps.descriptionClassName}
@@ -141,10 +165,17 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
       </FieldWrapper>
     );
 
-    return isRegisteredField(props.type) ? (
+    const element = isRegisteredField(props.type) ? (
       <Suspense fallback={renderSkeleton()}>{field}</Suspense>
     ) : (
       field
+    );
+    return processedProps.fields ? (
+      <ParentDisabledContext.Provider value={!!disabled}>
+        {element}
+      </ParentDisabledContext.Provider>
+    ) : (
+      element
     );
   }
   // Every prop is compared: nested fields arrive with their computed props

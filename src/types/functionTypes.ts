@@ -26,7 +26,7 @@ export type FetchDynamicOptionsType = (
   fieldId: FieldIdType,
   allValues?: Record<string, any>,
   pagination?: { page?: number; limit?: number }
-) => Promise<void>;
+) => Promise<any[] | void>;
 export type GetFieldSchemaType = (fieldId: FieldIdType) => FormFieldType | null;
 export type OnSubmitType = (values: any, isValid: boolean) => void;
 export type IsLoadingType = boolean;

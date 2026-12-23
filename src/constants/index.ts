@@ -23,22 +23,9 @@ export const JSX_ATTRIBUTES = [
   "suppressContentEditableWarning",
   "suppressHydrationWarning",
 
-  // Accessibility / ARIA
+  // Accessibility (getValidJSXProps also accepts every aria-* and data-*)
   "role",
   "tabIndex",
-  "aria-hidden",
-  "aria-label",
-  "aria-labelledby",
-  "aria-describedby",
-  "aria-live",
-  "aria-expanded",
-  "aria-checked",
-  "aria-disabled",
-  "aria-required",
-
-  // Data attributes
-  "data-testid",
-  "data-*",
 
   // Form/input related
   "name",

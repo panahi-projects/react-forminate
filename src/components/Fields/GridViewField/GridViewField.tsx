@@ -1,12 +1,11 @@
-import { useForm } from "@/hooks";
+import { focusWithin } from "../focusWithin";
+import { useField, useForm } from "@/hooks";
 import { useClassNames } from "@/hooks/useClassNames";
+import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
+import { GridViewFieldType } from "@/types";
 import { findFieldById } from "@/utils";
-import { dynamicOptionsType, GridViewFieldType } from "@/types";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "./GridViewStyle.css";
-interface DynamicField {
-  dynamicOptions?: dynamicOptionsType;
-}
 
 interface GridItem {
   label: string;
@@ -21,33 +20,95 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   const cn = useClassNames({ type: props.type, classNames: props.classNames });
   const { values, setValue, dynamicOptions, fetchDynamicOptions, formSchema } =
     useForm();
-
-  const [page, setPage] = useState(1);
-  const [items, setItems] = useState<GridItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { htmlHandlers, customHandlers } = useField(props).eventHandlers;
+  const disabled = props.disabled === true;
 
   // Recursive: a gridview can sit inside a group or container.
-  const field = findFieldById(fieldId, formSchema.fields) as DynamicField;
-  const pagination = field?.dynamicOptions?.pagination;
+  const field = findFieldById(fieldId, formSchema.fields);
+  const { pagination, dependsOn, fetchOnInit } =
+    (field as GridViewFieldType | null)?.dynamicOptions ?? {};
   const limit = pagination?.limit || 10;
+  const startPage = pagination?.startPage ?? 1;
+
+  // The values that the shown items belong to.
+  const dependencies = JSON.stringify(
+    [dependsOn ?? []].flat().map((id) => values[id])
+  );
+  const [query, setQuery] = useState({ page: 1, dependencies });
+  const { page } = query;
+  // The page as the API counts it.
+  const apiPage = page - 1 + startPage;
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const firstQuery = useRef(query);
+  const shownDependencies = useRef(dependencies);
+  const lastRequest = useRef({});
+  const latestValue = useRef(values[fieldId]);
+  latestValue.current = values[fieldId];
+  const previousValue = useRef(values[fieldId]);
+  // The choice made among the items of the previous dependencies. A value set
+  // along with them or later, as resetForm does, can be on another page.
+  const oldChoice = useRef<unknown>(undefined);
+
+  const items: GridItem[] = (failed ? [] : (dynamicOptions[fieldId] ?? [])).map(
+    (item) =>
+      item && typeof item === "object" ? item : { label: item, value: item }
+  );
 
   const fetchData = async () => {
+    const request = (lastRequest.current = {});
     setLoading(true);
-    await fetchDynamicOptions(fieldId, values, { page, limit });
-    setItems(dynamicOptions[fieldId] || []);
+    const options: unknown = await fetchDynamicOptions(fieldId, values, {
+      page: apiPage,
+      limit,
+    });
+    // Another page was asked for in the meantime.
+    if (request !== lastRequest.current) return;
     setLoading(false);
+    setFailed(!Array.isArray(options));
+
+    if (shownDependencies.current === query.dependencies) return;
+    shownDependencies.current = query.dependencies;
+    const { current } = latestValue;
+    const isOffered =
+      Array.isArray(options) &&
+      options.some((item) => (item?.value ?? item) === current);
+    if (
+      current !== undefined &&
+      current !== "" &&
+      current === oldChoice.current &&
+      !isOffered
+    )
+      setValue(fieldId, "");
   };
 
   useEffect(() => {
-    if (field?.dynamicOptions?.fetchOnInit !== false) fetchData();
-  }, [page]);
+    if (query !== firstQuery.current || fetchOnInit !== false) fetchData();
+  }, [query]);
 
+  // Typing in the field it depends on must not send a request per key.
+  const startOver = useDebouncedCallback(
+    (next: string) =>
+      setQuery((q) =>
+        q.dependencies === next ? q : { page: 1, dependencies: next }
+      ),
+    500
+  );
   useEffect(() => {
-    setItems(dynamicOptions[fieldId] || []);
-  }, [dynamicOptions[fieldId]]);
+    oldChoice.current =
+      values[fieldId] === previousValue.current ? values[fieldId] : undefined;
+    startOver(dependencies);
+  }, [dependencies]);
+  useEffect(() => {
+    previousValue.current = values[fieldId];
+  });
 
   const handleSelect = (item: GridItem) => {
+    if (disabled) return;
+    if (dependencies !== shownDependencies.current)
+      oldChoice.current = item.value;
     setValue(fieldId, item.value);
+    customHandlers.onValueChange(item.value);
   };
 
   const handleItemKeyDown = (
@@ -60,8 +121,11 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
     }
   };
 
-  const handleNext = () => setPage((p) => p + 1);
-  const handlePrev = () => setPage((p) => Math.max(p - 1, 1));
+  const goTo = (next: number) => setQuery((q) => ({ ...q, page: next }));
+
+  const ariaProps = Object.fromEntries(
+    Object.entries(props).filter(([key]) => key.startsWith("aria-"))
+  );
 
   return (
     <>
@@ -71,7 +135,10 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
         style={styles}
         role="radiogroup"
         aria-label={label as string}
+        {...ariaProps}
+        aria-disabled={disabled || undefined}
         aria-busy={loading || undefined}
+        {...focusWithin(htmlHandlers)}
       >
         {loading ? (
           <div className="grid-view-loading">Loading...</div>
@@ -87,7 +154,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
               style={itemsStyles}
               role="radio"
               aria-checked={values[fieldId] === item.value}
-              tabIndex={0}
+              tabIndex={disabled ? -1 : 0}
               onClick={() => handleSelect(item)}
               onKeyDown={(e) => handleItemKeyDown(e, item)}
             >
@@ -115,7 +182,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
         <button
           type="button"
           className={cn("pageButton", "grid-view-button")}
-          onClick={handlePrev}
+          onClick={() => goTo(page - 1)}
           disabled={page <= 1 || loading}
         >
           Previous
@@ -124,9 +191,9 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
         <button
           type="button"
           className={cn("pageButton", "grid-view-button")}
-          onClick={handleNext}
+          onClick={() => goTo(page + 1)}
           disabled={Boolean(
-            loading || (pagination?.maxPage && page >= pagination.maxPage)
+            loading || (pagination?.maxPage && apiPage >= pagination.maxPage)
           )}
         >
           Next
