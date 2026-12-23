@@ -3,6 +3,69 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] - 2026-12-23
+
+A hotfix for the bugs of 1.1.0. Your schemas keep working. Some fixes change what a form stores or sends: read "Changed" before you upgrade.
+
+### Changed
+
+- **`radio` and `checkbox` store an option's value as you wrote it.** `{ value: 1 }` gives `1`; it used to give `"1"`. `select` still stores text.
+- **A cleared `number` field stores `""`** instead of `0`, so `required` notices it.
+- **A `file` field with `multiple` always stores a list**, also for one file.
+- **`onCustomUpload` no longer changes what a `file` field stores.** Its result used to replace the value.
+- **A `file` field with one file shows a preview.** Turn it off with `preview: false`, which now works.
+- **`contains` on a list needs a whole item.** `java` no longer matches a list with `javascript`. On text it still finds a part.
+- **Conditions compare numbers in text as numbers**: `"9"` is less than `18`, and `"1"` equals `1`.
+- **Values in an `endpoint` are URL-encoded**, except a `{{placeholder}}` at the very start, which can hold a whole URL. Remove your own `encodeURIComponent` if you added one.
+- **`baseUrl` is put before relative endpoints**, as documented. If your schema has a `baseUrl` that was ignored until now, check it.
+- **`pagination.startPage` is respected**, so `startPage: 0` begins with page 0.
+- **The `formId` prop of `DynamicForm` works** and wins over the `formId` of the schema.
+- **Disabled groups and containers disable the fields inside them**, whatever `as` is.
+
+### Fixed
+
+Options from an API:
+
+- A response that is not a list crashed the whole form. It is now logged as an error and the field stays empty.
+- The body of a 4xx or 5xx response was taken for options.
+- When the request failed after a dependency changed, the old options and the old choice stayed in the form.
+- `resetForm` didn't reload the options that depend on a restored value.
+
+Fields:
+
+- `number`: typing `-` turned into `0`.
+- `radio` and `checkbox` with numeric values never looked checked. `select` and `radio` didn't show a default of `0`.
+- `checkbox`: a single checkbox didn't call `onCustomChange`, and showed its description twice with `options: undefined`.
+- `multiSelect`:
+  - `disabled`, `validateOnChange` and `debounceSearch` did nothing;
+  - `onCustomChange`, `onCustomFocus`, `onCustomBlur`, `onCustomAddItems` and `onCustomRemoveItems` didn't fire, and it never validated on blur;
+  - `resetForm` left its tags;
+  - a space couldn't be typed in the search.
+- `file`: `onUpload`, `onRemove` and `onError` didn't fire, a removed file couldn't be chosen again, and removing one preview broke the others.
+- `gridview`: `dependsOn`, `disabled` and events did nothing, it stayed empty with `fetchOnInit: false`, and it couldn't show a list of strings.
+- `button`: `iconPosition`, `iconSize`, `iconColor`, `iconBackgroundColor` and `events` were ignored, and a computed `text` crashed the form.
+- `content` ignored `className` and `styles`, and `styles` didn't reach the controls of other fields.
+- `group` and `container` passed schema props to the DOM, with React warnings.
+
+Validation:
+
+- An error stayed on screen after the value was corrected, unless the field had been left before.
+- `{ equalTo: "{{field}}" }` without `type` always failed.
+- `pattern`, `minLength` and `maxLength` always failed on a `number` field.
+- A rule's `message` was ignored for a value of the wrong type.
+- `minDate` and `maxDate` such as `06/06/2025` could be a day off, depending on the time zone.
+- `specialCharsPattern` with the `g` flag failed every second time.
+- Rules ran on an optional `file` field that was emptied.
+
+Everything else:
+
+- `_defaultValue` was ignored for a field added to the schema later.
+- The `defaultValue` of a computed prop was ignored when its function threw an error.
+- `getFieldSchema` and `useFormFieldSchema` returned computed props unresolved.
+- `aria-label`, `ariaRequired`, `ariaInvalid`, `ariaLive`, `ariaLabelledby` and `ariaHidden` were ignored or overwritten.
+- Skeletons ignored `gridColumn` and `gridRow`.
+- TypeScript rejected a computed `placeholder`, and conditions with a boolean or a list.
+
 ## [1.1.0] - 2026-12-22
 
 The first stable 1.1 release. JSON schemas written for 1.1.0-beta.16 keep working.
