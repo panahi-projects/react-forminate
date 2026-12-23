@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DynamicForm,
   FormRegistryProvider,
+  useFormActions,
   useFormFieldSchema,
   useFormValues,
   registerField,
@@ -220,6 +221,41 @@ describe("gridview", () => {
     type("kind", "a");
     await sleep(700);
     expect((await submit()).values.g).toBe("a7");
+  });
+
+  it("keeps a choice that is set right after its dependency", async () => {
+    registerField("set-b7", () => {
+      const { setValue } = useFormActions();
+      return (
+        <button type="button" onClick={() => setValue("g", "b7")}>
+          set b7
+        </button>
+      );
+    });
+    const { submit } = await renderForm([
+      text("kind", { _defaultValue: "a" }),
+      grid({ params: { kind: "kind" }, dependsOn: "kind" }),
+      { fieldId: "x", type: "set-b7" },
+    ]);
+    await screen.findByRole("radio", { name: "a1" });
+    type("kind", "b");
+    await sleep(100);
+    fireEvent.click(screen.getByText("set b7"));
+    await screen.findByRole("radio", { name: "b1" });
+    await sleep(50);
+    expect((await submit()).values.g).toBe("b7");
+  });
+
+  it("clears an old item that is chosen before the new ones arrive", async () => {
+    const { submit } = await renderForm([
+      text("kind", { _defaultValue: "a" }),
+      grid({ params: { kind: "kind" }, dependsOn: "kind" }),
+    ]);
+    await screen.findByRole("radio", { name: "a1" });
+    type("kind", "b");
+    fireEvent.click(screen.getByRole("radio", { name: "a2" }));
+    await screen.findByRole("radio", { name: "b1" });
+    await waitFor(async () => expect((await submit()).values.g).toBe(""));
   });
 
   it("with fetchOnInit: false loads once its dependency changes", async () => {

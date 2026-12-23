@@ -46,9 +46,9 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   const latestValue = useRef(values[fieldId]);
   latestValue.current = values[fieldId];
   const previousValue = useRef(values[fieldId]);
-  // A value set together with the dependencies, as resetForm does, belongs to
-  // the new items. It can be on another page, so it is not cleared.
-  const newValue = useRef<unknown>(undefined);
+  // The choice made among the items of the previous dependencies. A value set
+  // along with them or later, as resetForm does, can be on another page.
+  const oldChoice = useRef<unknown>(undefined);
 
   const items: GridItem[] = (failed ? [] : (dynamicOptions[fieldId] ?? [])).map(
     (item) =>
@@ -76,7 +76,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
     if (
       current !== undefined &&
       current !== "" &&
-      current !== newValue.current &&
+      current === oldChoice.current &&
       !isOffered
     )
       setValue(fieldId, "");
@@ -95,9 +95,8 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
     500
   );
   useEffect(() => {
-    if (values[fieldId] !== previousValue.current)
-      newValue.current = values[fieldId];
-    else if (dependencies !== query.dependencies) newValue.current = undefined;
+    oldChoice.current =
+      values[fieldId] === previousValue.current ? values[fieldId] : undefined;
     startOver(dependencies);
   }, [dependencies]);
   useEffect(() => {
@@ -106,6 +105,8 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
 
   const handleSelect = (item: GridItem) => {
     if (disabled) return;
+    if (dependencies !== shownDependencies.current)
+      oldChoice.current = item.value;
     setValue(fieldId, item.value);
     customHandlers.onValueChange(item.value);
   };

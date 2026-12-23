@@ -220,6 +220,7 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
   const handleSearch = (
     items?: (string | number | boolean)[],
     selectedItems?: (string | number | boolean)[],
+    _fieldId?: FieldIdType,
     searchTerm?: string | null
   ) => {
     events.onCustomSearch?.(

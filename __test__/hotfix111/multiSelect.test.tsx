@@ -85,6 +85,16 @@ describe("multiSelect", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("gives onCustomSearch the search text", async () => {
+    const onCustomSearch = vi.fn();
+    await renderForm([field({ events: { onCustomSearch } })]);
+    open();
+    fireEvent.change(screen.getByLabelText("Search options"), {
+      target: { value: "osl" },
+    });
+    expect(onCustomSearch.mock.lastCall!.slice(1)).toEqual([[], "m", "osl"]);
+  });
+
   it("filters after debounceSearch", async () => {
     await renderForm([field({ debounceSearch: 150 })]);
     open();
