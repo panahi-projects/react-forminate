@@ -121,8 +121,10 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
     }
   };
 
-  const dropDynamicOptions = (fieldId: string) =>
+  const dropDynamicOptions = (fieldId: string) => {
+    abortControllers.current[fieldId]?.abort();
     setDynamicOptions(({ [fieldId]: _dropped, ...rest }) => rest);
+  };
 
   return { dynamicOptions, fetchDynamicOptions, dropDynamicOptions };
 };

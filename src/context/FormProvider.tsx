@@ -18,6 +18,7 @@ import {
   FormFieldType,
   FormProviderType,
   SupportedTypes,
+  SelectFieldType,
 } from "@/types";
 import {
   collectEqualToDependents,
@@ -194,10 +195,12 @@ const createFormController = (
     FieldIdType,
     { key: string; request: Promise<unknown> }
   >();
+  // clearMissing: true drops a choice that is no longer offered, false keeps
+  // it, and without it only a changed dependency drops it.
   const fetchIfStale = async (
     fieldId: string,
     values: Record<string, any>,
-    clearMissing = false
+    clearMissing?: boolean
   ) => {
     const field = findFieldById(fieldId, schema().fields, values);
     if (!field || !isSelectField(field) || !field.dynamicOptions) return;
@@ -223,7 +226,7 @@ const createFormController = (
         caches.set(fieldId, { lastFetchTime: Date.now(), lastValues });
       }
       if (Array.isArray(options)) {
-        if (clearMissing || changed)
+        if (clearMissing ?? changed)
           clearValueMissingFromOptions(fieldId, options);
       } else if (
         isLatest &&
@@ -231,10 +234,11 @@ const createFormController = (
       ) {
         // The request failed. What is there belongs to the previous values.
         latest.current.dropDynamicOptions(fieldId);
-        clearValueMissingFromOptions(
-          fieldId,
-          Array.isArray(field.options) ? field.options : []
-        );
+        if (clearMissing !== false)
+          clearValueMissingFromOptions(
+            fieldId,
+            Array.isArray(field.options) ? field.options : []
+          );
       }
     } catch (error) {
       loading.delete(fieldId);
@@ -387,9 +391,24 @@ const createFormController = (
       });
       // Options loaded for the values from before the reset.
       const { values } = store.getState();
-      new Set([...caches.keys(), ...loading.keys()]).forEach((fieldId) =>
-        fetchIfStale(fieldId, values)
-      );
+      new Set([...caches.keys(), ...loading.keys()]).forEach((fieldId) => {
+        const field = findFieldById(fieldId, schema().fields) as
+          | SelectFieldType
+          | undefined;
+        const parents = field
+          ? Object.values(dependencyValues(field, values))
+          : [];
+        if (
+          parents.length &&
+          !field?.dynamicOptions?.fetchOnInit &&
+          parents.every((value) => (value ?? "") === "")
+        ) {
+          // As before the first choice: nothing to ask for.
+          caches.delete(fieldId);
+          loading.delete(fieldId);
+          latest.current.dropDynamicOptions(fieldId);
+        } else fetchIfStale(fieldId, values, false);
+      });
     },
   };
 

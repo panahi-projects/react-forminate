@@ -100,10 +100,10 @@ describe("file", () => {
 
   it("empties the input on remove, so the same file can be chosen again", async () => {
     await renderForm([field({ multiple: true })]);
-    await choose(file("a.txt"));
+    await choose(file("a.txt"), file("b.txt"));
     const reset = vi.fn();
     Object.defineProperty(byId("file"), "value", { set: reset, get: () => "" });
-    fireEvent.click(screen.getByText("Remove"));
+    fireEvent.click(screen.getAllByText("Remove")[0]);
     await waitFor(() => expect(reset).toHaveBeenCalledWith(""));
   });
 

@@ -30,7 +30,7 @@ export const type = (id: string, value: string) =>
 /** Renders a form and waits until every on-demand field type has loaded. */
 export const renderForm = async (
   fields: any[],
-  { props = {}, ...rest }: any = {}
+  { props = {}, strict = false, ...rest }: any = {}
 ) => {
   const onSubmit = vi.fn();
   const view = render(
@@ -38,7 +38,8 @@ export const renderForm = async (
       formData={schema(fields, rest)}
       onSubmit={onSubmit}
       {...props}
-    />
+    />,
+    { wrapper: strict ? React.StrictMode : undefined }
   );
   await screen.findByText(rest.options?.submit?.text ?? "Submit");
   const submit = async () => {

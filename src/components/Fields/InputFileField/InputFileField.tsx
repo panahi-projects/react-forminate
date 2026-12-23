@@ -118,12 +118,15 @@ const InputFileField: React.FC<InputFileType> = (props) => {
   const { htmlHandlers, customHandlers } = eventHandlers;
   const files = toList(fieldValue);
 
-  // The browser reports no change when the same file is chosen again, so the
-  // input is emptied along with the value.
+  // The browser reports no change when the same files are chosen again, so the
+  // input is emptied when one is removed or the form is reset.
   const input = useRef<HTMLInputElement | null>(null);
   const isEmpty = !files.length;
+  const emptyInput = () => {
+    if (input.current) input.current.value = "";
+  };
   useEffect(() => {
-    if (isEmpty && input.current) input.current.value = "";
+    if (isEmpty) emptyInput();
   }, [isEmpty]);
 
   const store = (value: any) => {
@@ -177,6 +180,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
       URL.revokeObjectURL(removed);
 
     const rest = files.filter((_, i) => i !== index);
+    emptyInput();
     store(
       Array.isArray(fieldValue)
         ? rest

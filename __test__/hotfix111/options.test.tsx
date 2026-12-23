@@ -181,6 +181,47 @@ describe("gridview", () => {
     await waitFor(async () => expect((await submit()).values.g).toBe(""));
   });
 
+  it.each([false, true])(
+    "keeps a restored choice that is not on the first page (StrictMode: %s)",
+    async (strict) => {
+      const { submit } = await renderForm(
+        [
+          text("kind", { _defaultValue: "a" }),
+          grid(
+            { params: { kind: "kind" }, dependsOn: "kind" },
+            { _defaultValue: "a7" }
+          ),
+          { fieldId: "r", type: "button", text: "reset", buttonType: "reset" },
+        ],
+        { strict }
+      );
+      await screen.findByRole("radio", { name: "a1" });
+      type("kind", "b");
+      await screen.findByRole("radio", { name: "b1" });
+      await waitFor(async () => expect((await submit()).values.g).toBe(""));
+      fireEvent.click(byId("r"));
+      await screen.findByRole("radio", { name: "a1" });
+      await sleep(50);
+      expect((await submit()).values.g).toBe("a7");
+    }
+  );
+
+  it("keeps the choice when its dependency is changed back at once", async () => {
+    const { submit } = await renderForm([
+      text("kind", { _defaultValue: "a" }),
+      grid(
+        { params: { kind: "kind" }, dependsOn: "kind" },
+        { _defaultValue: "a7" }
+      ),
+    ]);
+    await screen.findByRole("radio", { name: "a1" });
+    type("kind", "b");
+    await sleep(100);
+    type("kind", "a");
+    await sleep(700);
+    expect((await submit()).values.g).toBe("a7");
+  });
+
   it("with fetchOnInit: false loads once its dependency changes", async () => {
     await renderForm([
       text("kind"),
@@ -272,6 +313,39 @@ describe("the form", () => {
     await waitFor(() => expect(optionsOf("s")).toEqual(["Tokyo"]));
     fireEvent.click(byId("r"));
     await waitFor(() => expect(optionsOf("s")).toEqual(["Berlin"]));
+  });
+
+  it("keeps a restored value that the reloaded options don't contain", async () => {
+    respond = (url) => json([url.includes("de") ? "Berlin" : "Tokyo"]);
+    const { submit } = await renderForm([
+      text("country", { _defaultValue: "de" }),
+      select(
+        { endpoint: "/{{country}}", dependsOn: ["country"] },
+        { _defaultValue: "Bonn" }
+      ),
+      { fieldId: "r", type: "button", text: "reset", buttonType: "reset" },
+    ]);
+    type("country", "jp");
+    await waitFor(() => expect(optionsOf("s")).toEqual(["Tokyo"]));
+    fireEvent.click(byId("r"));
+    await waitFor(() => expect(optionsOf("s")).toEqual(["Berlin"]));
+    await sleep(20);
+    expect((await submit()).values.s).toBe("Bonn");
+  });
+
+  it("requests nothing for a parent that resetForm emptied", async () => {
+    respond = () => json(["Tokyo"]);
+    await renderForm([
+      text("country"),
+      select({ endpoint: "/{{country}}", dependsOn: ["country"] }),
+      { fieldId: "r", type: "button", text: "reset", buttonType: "reset" },
+    ]);
+    type("country", "jp");
+    await waitFor(() => expect(optionsOf("s")).toEqual(["Tokyo"]));
+    fetchMock.mockClear();
+    fireEvent.click(byId("r"));
+    await waitFor(() => expect(optionsOf("s")).toEqual([]));
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("registers under the formId prop", async () => {
