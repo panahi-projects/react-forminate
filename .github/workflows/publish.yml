@@ -1,24 +1,39 @@
 name: Publish to NPM
 
+# Only a version tag publishes, such as 1.2.1 or 1.4.0-beta.1. Merging to main does not.
+# Keep this file name: npm trusted publishing is tied to it.
 on:
   push:
-    branches:
-      - main
     tags:
-      - "v*"
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-*"
 
-# Trusted publishing: npm verifies this workflow through GitHub's OIDC token
-# when a trusted publisher is set up for the package; otherwise npm falls back
-# to the NPM_TOKEN secret.
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   publish-to-npm:
+    needs: checks
     runs-on: ubuntu-latest
+    # The "npm" environment waits for the owner's approval before this job starts
+    environment: npm
+    # Trusted publishing: npm verifies this workflow through GitHub's OIDC token
+    # when a trusted publisher is set up for the package; otherwise npm falls back
+    # to the NPM_TOKEN secret.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -28,13 +43,14 @@ jobs:
       # Trusted publishing needs npm 11.5.1 or later
       - run: npm install -g npm@11
 
-      # Install dependencies (faster & more reliable than `npm install`)
+      - name: Check the version and choose the npm tag
+        id: release
+        run: node .github/scripts/release-tag.mjs "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+      # Also builds the package, through the "prepare" script
       - run: npm ci
 
-      # Build the package (if needed)
-      - run: npm run build
-
-      # Publish to NPM. npm 11 requires --tag for prerelease versions; betas are released as latest
-      - run: npm publish --access public --tag latest
+      - run: npm publish --access public --tag "$NPM_TAG"
         env:
+          NPM_TAG: ${{ steps.release.outputs.tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
