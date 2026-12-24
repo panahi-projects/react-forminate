@@ -1,5 +1,7 @@
 // Usage: node release-tag.mjs <git tag>
 // Prints "tag=latest" or "tag=beta" for npm publish, or fails when the release is not safe.
+import console from "node:console";
+import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
