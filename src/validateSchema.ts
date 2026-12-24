@@ -16,7 +16,7 @@ import {
   ValidationRule,
   VisibilityConditionType,
 } from "./types";
-import { asNode, withBaseUrl } from "./utils";
+import { asNode, asStyle, withBaseUrl } from "./utils";
 
 export interface SchemaIssue {
   /** An error does not work as written; a warning may be intended. */
@@ -298,6 +298,16 @@ const NODES = [
   "offsetEndChildren",
 ];
 
+// Typed, but never built.
+const WITHOUT_EFFECT = [
+  "uploadUrl",
+  "uploadHeaders",
+  "uploadMethod",
+  "presignedUrlFn",
+  "renameFile",
+  "storeLocally",
+];
+
 // Attributes that could run something, or send a form elsewhere.
 const isIgnored = (name: string, value: unknown) =>
   /^(on[a-z]+|form(action|method|target|enctype|novalidate))$/i.test(name) &&
@@ -377,6 +387,14 @@ const check = (
         warn(`${path}.${name}`, `"${name}" is ignored in a schema.`);
   };
 
+  const checkStyle = (value: unknown, path: string) => {
+    if (value && !asStyle(value))
+      warn(
+        path,
+        "It is ignored: styles have to be an object of CSS properties."
+      );
+  };
+
   const checkNode = (value: unknown, path: string) => {
     if (!isComputed(value) && asNode(value) !== value)
       error(path, "An object can't be shown; use text.");
@@ -432,6 +450,11 @@ const check = (
     if (!isObject(config)) return;
     checkNames(config, path, known.dynamicOptions);
     checkNames(config.pagination, `${path}.pagination`, known.pagination);
+    if (config.pagination?.metadataPath)
+      warn(
+        `${path}.pagination.metadataPath`,
+        '"metadataPath" has no effect. Set maxPage to limit the pages.'
+      );
 
     const checkSent = (id: unknown, sentPath: string) => {
       if (typeof id !== "string")
@@ -524,6 +547,7 @@ const check = (
               "An option has to be text or an object with value and label."
             );
           checkAttributes(option, `${path}.options[${i}]`);
+          checkStyle(option?.style, `${path}.options[${i}].style`);
           checkNode(option?.label, `${path}.options[${i}].label`);
         });
       }
@@ -532,18 +556,40 @@ const check = (
         if (name !== "description" || !field.descriptionComponent)
           checkNode(field[name], `${path}.${name}`);
       checkAttributes(field, path);
+      for (const name of Object.keys(field))
+        if (/(^style|[sS]tyles)$/.test(name))
+          checkStyle(field[name], `${path}.${name}`);
+      for (const name of WITHOUT_EFFECT)
+        if (field[name])
+          warn(
+            `${path}.${name}`,
+            `"${name}" has no effect. Upload the file in onSubmit or onUpload.`
+          );
+      if (type === "file" && field.storageFormat === "remoteUrl")
+        warn(
+          `${path}.storageFormat`,
+          'Nothing is uploaded: "remoteUrl" stores the chosen file, like "file".'
+        );
     }
 
     if (isObject(field.itemsParentAttributes))
       for (const [id, attributes] of Object.entries(
         field.itemsParentAttributes
-      ))
-        checkAttributes(attributes, `${path}.itemsParentAttributes.${id}`);
+      )) {
+        const attributesPath = `${path}.itemsParentAttributes.${id}`;
+        checkAttributes(attributes, attributesPath);
+        checkStyle((attributes as Node)?.style, `${attributesPath}.style`);
+      }
 
     for (const [name, value] of Object.entries(field)) {
       if (!isObject(value)) continue;
       if ("fn" in value && typeof value.fn !== "function")
         error(`${path}.${name}.fn`, "A computed value needs a function.");
+      if ("fn" in value && value.isAsync)
+        warn(
+          `${path}.${name}.isAsync`,
+          '"isAsync" has no effect: a promise is ignored, so return the value itself.'
+        );
       if (value.dependsOn)
         [value.dependsOn]
           .flat()
@@ -614,6 +660,10 @@ const check = (
         );
   if (theme?.mergeClassNames && typeof theme.mergeClassNames !== "function")
     error("options.theme.mergeClassNames", "It has to be a function.");
+  const { submit, layout } = schema.options ?? {};
+  checkStyle(submit?.styles, "options.submit.styles");
+  checkStyle(submit?.containerStyles, "options.submit.containerStyles");
+  checkStyle(layout?.layoutConfig, "options.layout.layoutConfig");
   collectIds(schema.fields, "fields");
   checkFields(schema.fields, "fields");
 };

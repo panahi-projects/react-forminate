@@ -1,0 +1,39 @@
+/* Loses to any class of the app, but wins over a reset such as img { ... } */
+.file-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-inline-size: 100%;
+  margin-block-start: 0.5rem;
+  color: var(--rf-text, inherit);
+}
+
+.file-preview :where(img) {
+  flex-shrink: 0;
+  max-inline-size: min(6rem, 100%);
+  max-block-size: 6rem;
+  object-fit: contain;
+  border: 1px solid var(--rf-border, #ddd);
+  border-radius: var(--rf-radius, 4px);
+}
+
+.file-preview :where(span) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.remove-file {
+  flex-shrink: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--rf-border, #ddd);
+  border-radius: var(--rf-radius, 4px);
+  background: var(--rf-background, white);
+  color: var(--rf-error, #d32f2f);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.remove-file:hover {
+  background: var(--rf-background-muted, #f5f5f5);
+}

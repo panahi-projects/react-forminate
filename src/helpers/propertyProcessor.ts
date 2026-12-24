@@ -4,6 +4,7 @@ import {
   FormFieldType,
   ProcessedFieldProps,
 } from "@/types";
+import { warnOnce } from "@/utils/globalUtils";
 
 const COMPUTED_PROPS = [
   "label",
@@ -18,6 +19,16 @@ const COMPUTED_PROPS = [
   "content",
   "text",
 ];
+
+// Computed props are synchronous, so one that returns a promise counts as not
+// set. Two are safer with a value: the form must not accept less than it may
+// have to ask for, and without options a checkbox group would turn into a
+// single checkbox. The list is always the same one: a new one would mean new
+// options, which drop the selection.
+const INSTEAD_OF_PROMISE: Record<string, unknown> = {
+  required: true,
+  options: [],
+};
 
 type Reads = Set<string | undefined>;
 
@@ -42,7 +53,8 @@ export class PropertyProcessor {
   static process<T>(
     prop: T | ComputedValue<T>,
     context: FieldPropContext,
-    reads: Reads
+    reads: Reads,
+    name: string
   ): T {
     const isFunction = typeof prop === "function";
     const isComputed =
@@ -52,8 +64,17 @@ export class PropertyProcessor {
     const { fn, dependsOn, defaultValue } = (
       isFunction ? { fn: prop } : prop
     ) as ComputedValue<T>;
-    const run = (values: FieldPropContext["values"]) =>
-      fn({ ...context, values });
+    const run = (values: FieldPropContext["values"]): T => {
+      const result: any = fn({ ...context, values });
+      if (typeof result?.then !== "function") return result;
+      result.then(undefined, () => {}); // nobody else handles a rejection
+      warnOnce(
+        `"${name}" of the field "${context.fieldId}" returns a promise, which is ignored.`
+      );
+      return defaultValue !== undefined
+        ? defaultValue
+        : (INSTEAD_OF_PROMISE[name] as T);
+    };
     // What the schema declares is used as it is; otherwise the reads count.
     const declared = [dependsOn ?? []].flat();
     declared.forEach((key) => reads.add(key));
@@ -81,7 +102,7 @@ export class PropertyProcessor {
     const processed: any = { ...field };
     for (const key of COMPUTED_PROPS) {
       if (key in processed)
-        processed[key] = this.process(processed[key], context, reads);
+        processed[key] = this.process(processed[key], context, reads, key);
     }
     return processed;
   }

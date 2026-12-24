@@ -55,7 +55,7 @@ const matchesType = (info: FileInfo, accepted: string): boolean => {
   return type === pattern;
 };
 
-export const validateFiles = (
+export const validate = (
   value: any,
   rule: ValidationRule
 ): ValidationResponseType => {

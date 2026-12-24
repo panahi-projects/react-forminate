@@ -1,4 +1,4 @@
-import { buildFieldEventHandlers, initFieldSetup } from "@/helpers";
+import { buildFieldEventHandlers, FieldFocus, initFieldSetup } from "@/helpers";
 import { BaseField, FormContextType, SupportedTypes } from "@/types";
 import { fallbackValue } from "@/utils";
 import { useMemo, useRef } from "react";
@@ -18,7 +18,7 @@ export const useOptimizedField = <
   const fieldError: string = watcher.get("errors", fieldId) || "";
   const touched: boolean = watcher.get("touched", fieldId);
   const blurred: boolean = watcher.get("blurred", fieldId);
-  const focused = useRef(false);
+  const focus = useRef<FieldFocus>({}).current;
 
   // 2. Derived value
   const fieldValue = value ?? fallbackValue[fieldProps.type];
@@ -28,7 +28,7 @@ export const useOptimizedField = <
     () =>
       buildFieldEventHandlers<E>(context, fieldProps, {
         nullish: true,
-        focused,
+        focus,
       }),
     [context, fieldProps]
   );

@@ -38,6 +38,19 @@ const isPlainData = (value: any): boolean =>
 export const asNode = <T>(value: T): T | undefined =>
   isPlainData(value) ? undefined : value;
 
+/** CSS properties. React throws for a style written as text. */
+export const asStyle = (value: any): React.CSSProperties | undefined =>
+  typeof value === "object" && !Array.isArray(value) ? value : undefined;
+
+const warned = new Set<string>();
+
+/** For what is found again at every render or keystroke. */
+export const warnOnce = (message: string) => {
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.warn(`react-forminate: ${message}`);
+};
+
 /** The options of a field, each with a value and a label that can be shown. */
 export const asChoices = (options: any): Exclude<OptionsType, string>[] =>
   asList<any>(options).map((option) =>

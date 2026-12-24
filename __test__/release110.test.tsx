@@ -400,6 +400,8 @@ describe("validation", () => {
     );
     type("a", "10.0.0.1");
     await submit();
+    // The rule's code loads at its first validation.
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.lastCall![1]).toBe(false);
     type("a", "10.0.0.1:80");
     await submit();

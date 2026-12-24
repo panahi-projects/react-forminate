@@ -9,6 +9,7 @@ import {
 import { fallbackValue } from "@/utils";
 import { createCustomEvent } from "@/utils/events";
 import React from "react";
+import { followOptionGroup, OptionGroup } from "./optionGroup";
 
 export interface EventHandlersResult<T = HTMLElement> {
   htmlHandlers: React.HTMLAttributes<T>; // For standard HTML events
@@ -66,14 +67,21 @@ interface FieldEvents<T = HTMLInputElement> {
   ) => void;
 }
 
+export type FieldFocus = {
+  // Blur validates only after a focus.
+  hasFocused?: boolean;
+  // The radio or checkbox group that the user is in, and how to leave it.
+  group?: OptionGroup;
+  leave?: () => void;
+};
+
 export interface FieldEventHandlersOptions {
   // useOptimizedField falls back to the type's empty value with ?? and
   // validates that on blur; useField falls back with || and validates the
   // stored value. Where FormContext is overridden, only the former gives its
   // values to onCustomFocus and onCustomBlur.
   nullish: boolean;
-  // Blur validates only after a focus, which these record.
-  focused: { current: boolean };
+  focus: FieldFocus; // kept for the life of the field
   onFocused?: (focused: boolean) => void;
 }
 
@@ -100,7 +108,7 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
     formContext,
   }: FormStoreContextValue,
   fieldProps: BaseField,
-  { nullish, focused, onFocused }: FieldEventHandlersOptions
+  { nullish, focus, onFocused }: FieldEventHandlersOptions
 ): EventHandlersResult<T> => {
   const { fieldId, type } = fieldProps;
   const events = (fieldProps.events || {}) as FieldEvents<T>;
@@ -149,26 +157,44 @@ export const buildFieldEventHandlers = <T = HTMLInputElement>(
     );
   };
 
-  const handleFocus = (e: React.FocusEvent<T>) => {
-    form.setTouched(fieldId, true);
-    focused.current = true;
-    onFocused?.(true);
-    events.onCustomFocus?.(e, fieldId, focusValues(), fieldProps, formSchema);
+  const enterGroup = (e: React.SyntheticEvent<T>) => {
+    if (focus.group) return;
+    const { parentElement } = (e?.currentTarget ?? {}) as Partial<Element>;
+    const group = parentElement?.closest('[role$="group"]');
+    if (group?.id !== fieldId) return; // not one of several options
+    focus.hasFocused = true;
+    // The latest handlers count when the group is left.
+    focus.group = followOptionGroup(group, () => focus.leave!());
   };
 
-  const handleBlur = (e: React.FocusEvent<T>) => {
+  const leave = (focus.leave = () => {
+    focus.group?.stop();
+    focus.group = undefined;
     form.setBlurred(fieldId, true);
     actions.setTouched(fieldId, true);
-    if (focused.current && formOptions?.validateFieldsOnBlur !== false) {
+    if (focus.hasFocused && formOptions?.validateFieldsOnBlur !== false) {
       actions.validateField(
         fieldId,
         (nullish ? shownValue() : storedValue()) as SupportedTypes
       );
     }
+  });
+
+  const handleFocus = (e: React.FocusEvent<T>) => {
+    form.setTouched(fieldId, true);
+    focus.hasFocused = true;
+    enterGroup(e);
+    onFocused?.(true);
+    events.onCustomFocus?.(e, fieldId, focusValues(), fieldProps, formSchema);
+  };
+
+  const handleBlur = (e: React.FocusEvent<T>) => {
+    if (!focus.group?.keeps(e?.relatedTarget)) leave();
     events.onCustomBlur?.(e, fieldId, focusValues(), fieldProps, formSchema);
   };
 
   const handleChange = (e: React.ChangeEvent<T>) => {
+    enterGroup(e); // in Safari a click gives no focus
     const target = e.target as unknown as HTMLInputElement;
     let newFieldValue: SupportedTypes = target.value;
 

@@ -315,11 +315,85 @@ describe("validateSchema: what it finds", () => {
       "warning fields[1].dynamicOptions.endpoint",
     ]);
   });
+
+  // Warnings only: such a form renders and works, without what they name.
+  it("styles written as text", () => {
+    const style = "color: red";
+    const options = {
+      submit: { styles: style, containerStyles: style },
+      layout: { layoutType: "grid", layoutConfig: style },
+    };
+    expect(
+      issuesOf(
+        [
+          field({ style, styles: { color: "red" }, labelStyles: [style] }),
+          field({
+            fieldId: "r",
+            type: "radio",
+            options: [{ value: 1, label: "1", style }],
+            itemsStyles: () => ({}),
+          }),
+          field({
+            fieldId: "c",
+            type: "container",
+            as: "div",
+            itemsParentAttributes: { t: { style } },
+            fields: [field({ fieldId: "t", styles: false })],
+          }),
+        ],
+        { options }
+      )
+    ).toEqual([
+      "warning options.submit.styles",
+      "warning options.submit.containerStyles",
+      "warning options.layout.layoutConfig",
+      "warning fields[0].style",
+      "warning fields[0].labelStyles",
+      "warning fields[1].options[0].style",
+      "warning fields[1].itemsStyles",
+      "warning fields[2].itemsParentAttributes.t.style",
+    ]);
+  });
+
+  it("properties that never did anything", () => {
+    const upload = {
+      uploadUrl: "/up",
+      uploadHeaders: "x",
+      uploadMethod: "PUT",
+      presignedUrlFn: "x",
+      renameFile: true,
+      storeLocally: true,
+    };
+    expect(
+      issuesOf([
+        field({ type: "file", storageFormat: "remoteUrl", ...upload }),
+        field({
+          fieldId: "g",
+          type: "gridview",
+          label: { fn: () => "G", isAsync: true },
+          dynamicOptions: { endpoint: "/x", pagination: { metadataPath: "m" } },
+        }),
+        field({
+          fieldId: "ok",
+          type: "file",
+          storageFormat: "base64",
+          renameFile: false,
+          label: { fn: () => "ok", isAsync: false },
+        }),
+      ])
+    ).toEqual([
+      ...Object.keys(upload).map((name) => `warning fields[0].${name}`),
+      "warning fields[0].storageFormat",
+      "warning fields[1].dynamicOptions.pagination.metadataPath",
+      "warning fields[1].label.isAsync",
+    ]);
+  });
 });
 
 describe("validateSchema: what it accepts", () => {
   it("types and rules named in customTypes, with properties of their own", () => {
     const fields = [
+      field({ fieldId: "u", type: "rating", styles: "big", uploadUrl: "/" }),
       field({ type: "rating", lables: ["bad", "good"], options: { half: 1 } }),
       field({ fieldId: "b", validation: [{ type: "iban", patern: "DE" }] }),
     ];
