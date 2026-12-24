@@ -11,7 +11,7 @@ export default [
     // The benchmark scripts use Node and browser globals, which this config doesn't know
     ignores: [
       "node_modules/",
-      "**/dist/",
+      "**/dist*/",
       "build/",
       "public/",
       "benchmark/scripts/",

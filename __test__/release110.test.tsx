@@ -103,6 +103,7 @@ describe("computed props and handlers", () => {
     };
     render(<App />);
     await screen.findByText("press");
+    await waitFor(() => expect(control("n")).toBeTruthy());
     fireEvent.click(screen.getByText("next"));
     expect(screen.getByText("label new")).toBeTruthy();
     type("a", "x");
