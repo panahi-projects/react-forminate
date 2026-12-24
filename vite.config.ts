@@ -43,7 +43,13 @@ export default defineConfig({
         (name) => new RegExp(`^${name}(/.*)?$`)
       ),
       // Next.js App Router: importable from server components.
-      output: { banner: '"use client";' },
+      output: {
+        banner: '"use client";',
+        // validateSchema shares this with the layout fields. Without a chunk of
+        // its own it would end up in the entry, which every form loads.
+        manualChunks: (id) =>
+          id.endsWith("/safeElement.ts") ? "safeElement" : undefined,
+      },
     },
     sourcemap: false, // Generates source maps for debugging if it is true.
     emptyOutDir: true, // Clears the output directory before building.
@@ -70,6 +76,18 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "jsdom",
+    // The example forms, which the tests check, import the package by name and
+    // have a React of their own.
+    alias: [
+      {
+        find: /^react-forminate$/,
+        replacement: path.resolve(__dirname, "src/index.ts"),
+      },
+      {
+        find: /^(react|react-dom)(\/.*)?$/,
+        replacement: path.resolve(__dirname, "node_modules/$1$2"),
+      },
+    ],
     setupFiles: "./setupTests.ts",
     exclude: ["**/node_modules/**", "playground/**", "**/src/**/*", "**/src/*"],
   },

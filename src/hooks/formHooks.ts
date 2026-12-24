@@ -162,25 +162,8 @@ export const useForm = (formId?: string): FormContextType => {
   if (formId) {
     const ctx = useRegisteredForm(formId);
     if (ctx) {
-      return {
-        values: ctx.values,
-        errors: ctx.errors,
-        dynamicOptions: ctx.meta.dynamicOptions,
-        formSchema: ctx.meta.formSchema,
-        observer: ctx.actions.observer,
-        formOptions: ctx.meta.formOptions,
-        touched: ctx.meta.touched,
-        blurred: ctx.meta.blurred,
-        setTouched: ctx.actions.setTouched,
-        setBlurred: ctx.actions.setBlurred,
-        setValue: ctx.actions.setValue,
-        validateField: ctx.actions.validateField,
-        validateForm: ctx.actions.validateForm,
-        shouldShowField: ctx.actions.shouldShowField,
-        fetchDynamicOptions: ctx.actions.fetchDynamicOptions,
-        getFieldSchema: ctx.actions.getFieldSchema,
-        resetForm: ctx.actions.resetForm,
-      };
+      const { values, errors, actions, meta } = ctx;
+      return { ...actions, ...meta, values, errors };
     }
   }
   const context = useContext(FormContext);

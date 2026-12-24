@@ -10,6 +10,7 @@ import { useField } from "@/hooks";
 import { useFormTheme } from "@/context/FormTheme";
 import { useClassNames } from "@/hooks/useClassNames";
 import { MultiSelectFieldType } from "@/types";
+import { asChoices, asNode } from "@/utils";
 import "../../StyledElements/FieldStyles.css";
 
 const NOTHING: any[] = [];
@@ -49,13 +50,10 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
   }, [fieldValue]);
 
   // Normalize options
-  const normalizedOptions = useMemo(() => {
-    const rawOptions =
-      dynamicOptions?.[fieldId] || processedProps.options || [];
-    return rawOptions.map((opt) =>
-      typeof opt === "string" ? { label: opt, value: opt } : opt
-    );
-  }, [dynamicOptions, fieldId, processedProps.options]);
+  const normalizedOptions = useMemo(
+    () => asChoices(dynamicOptions?.[fieldId] || processedProps.options),
+    [dynamicOptions, fieldId, processedProps.options]
+  );
 
   const debounceSearch = processedProps.debounceSearch;
   useEffect(() => {
@@ -247,7 +245,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
       >
         {selectedValues.length === 0 ? (
           <span className={cn("placeholder", "multiselect-placeholder")}>
-            {processedProps.placeholder || "Select options"}
+            {asNode(processedProps.placeholder) || "Select options"}
           </span>
         ) : (
           selectedValues.map((value) => {

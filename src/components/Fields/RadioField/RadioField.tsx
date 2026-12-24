@@ -3,7 +3,11 @@ import { useField } from "@/hooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { useOptionLayout } from "@/hooks/useOptionLayout";
 import { RadioFieldType } from "@/types";
+import { asChoices, pickProps } from "@/utils";
 import React from "react";
+
+// What an option may add to its radio button.
+const OPTION_ATTRIBUTE = /^(id|title|style|disabled|tabIndex|(data|aria)-.+)$/;
 
 const RadioField: React.FC<RadioFieldType> = (props) => {
   const {
@@ -36,11 +40,8 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
         ...props.containerStyles,
       }}
     >
-      {props.options?.map((option, index) => {
-        const { value, label, ...rest } =
-          typeof option === "string"
-            ? { value: option, label: option }
-            : option;
+      {asChoices(props.options).map((option, index) => {
+        const { value, label, ...rest } = option;
         return (
           <label
             key={`${value}-${index}`}
@@ -59,7 +60,7 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
               {...eventHandlers.htmlHandlers}
               id={`${fieldId}-item-${value}`}
               name={fieldParams.name ?? fieldId}
-              {...rest}
+              {...pickProps(rest, (key) => OPTION_ATTRIBUTE.test(key))}
               type="radio"
               value={value}
               checked={String(fieldValue) === String(value)}

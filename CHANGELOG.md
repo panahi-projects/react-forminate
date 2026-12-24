@@ -3,6 +3,40 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2026-12-23
+
+Safer handling of schemas that your own code did not write, e.g. from a server or a language model. Schemas need no changes, but read "Changed" if you use an unusual `as` tag, extra attributes on layout fields or radio options, or send a password to an options endpoint.
+
+### Added
+
+- **`validateSchema(schema, { customTypes })`** lists what is wrong with a schema: missing or duplicate ids, unknown field and validation types, misspelled properties, invalid patterns, references to missing fields and more. It works without a DOM and adds nothing to your bundle unless you import it.
+- **`allowedOrigins`** on `DynamicForm` and `FormProvider` limits where `dynamicOptions` can send requests: to the page's own origin and the ones you list. It is a prop only; a schema can't set it.
+
+### Changed
+
+- **`as` accepts a fixed list of tags** on `container`, `group`, `content` and `spacer`: `div`, `span`, `p`, `section`, `article`, `main`, `header`, `footer`, `aside`, `nav`, `fieldset`, `h1` to `h6`, `ul`, `ol`, `li`, `blockquote`, `pre`, `code`, `small`, `strong`, `em`, `label`, `figure`, `figcaption`, and `hr` on an empty `content` or `spacer`. Any other tag renders as a `div`, with a warning. For another element, such as a link, pass a React component. Components work as before.
+- **`dynamicOptions` never puts the value of a `password` field into a request**, neither in the `endpoint` nor in `params`. An entry of `params` has to be the id of a field, as text.
+- **The HTML tags of `container` and `group`, and the cells of `itemsParentAttributes`, take only known attributes**: common HTML ones, `data-*`, `aria-*` and handlers that are functions. Others, such as `itemScope`, are dropped. A component in `as` still gets every prop.
+- **An option of a `radio` field adds only `id`, `title`, `style`, `disabled`, `tabIndex`, `data-*` and `aria-*`** to its radio button. Other keys were passed on too, which the types never allowed.
+- **`options.theme.components` of a schema accepts only React components.** Use `FormThemeProvider` for the name of a custom element.
+- `dangerouslySetInnerHTML` in a schema is ignored. `spacer` used to render it; every other field crashed.
+- `formAction`, `formMethod`, `formTarget`, `formEncType` and `formNoValidate` on a field are ignored.
+- An unknown field type logs a warning.
+
+### Fixed
+
+Security:
+
+- `container`, `group`, `content` and `spacer` rendered any element a schema named, with its attributes: an `iframe` with `srcDoc` ran its script in your page.
+- With React 18, `is` together with a handler written as text, such as `onclick`, ran that text as a script.
+- `options.theme.components` could turn a control into any element, and an option's extra keys reached it: a script could run, or another form of your page be sent to any address.
+- A `button` with `form` and `formAction` could send another form of your page to any address.
+
+Malformed schemas:
+
+- `fields` that is missing or no list, and `options` that is no list, crashed the whole form. So did an empty option, an object as label, content or message, `fn` that is no function, and a theme with a wrong `mergeClassNames` or component.
+- An invalid regular expression in a rule threw on submit, and `onSubmit` was never called. The field is now invalid, and the error is logged.
+
 ## [1.1.1] - 2026-12-23
 
 A hotfix for the bugs of 1.1.0. Schemas need no new syntax, but some fixes change what a form stores or sends: read "Changed" before you upgrade.

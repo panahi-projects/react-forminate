@@ -1,12 +1,14 @@
 import { DynamicFormField } from "@/components/DynamicFormField";
-import { withoutSchemaProps } from "../withoutSchemaProps";
+import { safeElement } from "../safeElement";
+import { elementProps, withoutSchemaProps } from "../withoutSchemaProps";
 import { useClassNames } from "@/hooks/useClassNames";
 import { GroupFieldType, TFieldLabel } from "@/types";
+import { asNode } from "@/utils";
 import React from "react";
 
 const GroupField: React.FC<GroupFieldType> = ({
   fieldId: id,
-  as: Component = "fieldset",
+  as,
   label,
   fields,
   className = "",
@@ -16,6 +18,7 @@ const GroupField: React.FC<GroupFieldType> = ({
   classNames,
   ...rest
 }) => {
+  const Component = safeElement(as, true, "fieldset");
   const cn = useClassNames({ type: "group", classNames });
   return (
     <Component
@@ -27,14 +30,16 @@ const GroupField: React.FC<GroupFieldType> = ({
       {...(Component === "fieldset" && typeof rest.disabled === "boolean"
         ? { disabled: rest.disabled }
         : {})}
-      {...withoutSchemaProps(rest)}
+      {...(typeof Component === "string" ? elementProps : withoutSchemaProps)(
+        rest
+      )}
     >
       {Component === "fieldset" && (
         <legend
           className={cn("legend", false, legendClassName)}
           style={legendStyles}
         >
-          {label as TFieldLabel}
+          {asNode(label as TFieldLabel)}
         </legend>
       )}
 

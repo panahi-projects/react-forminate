@@ -1,0 +1,643 @@
+import type { AllHTMLAttributes, InputHTMLAttributes } from "react";
+import { isAllowedControl } from "./components/DynamicForm/schemaTheme";
+import {
+  isRegisteredField,
+  knownFieldTypes,
+} from "./components/DynamicFormField/fieldRegistry";
+import { isAllowedElement } from "./components/Fields/safeElement";
+import { CHOICE_FIELD_TYPES, JSX_ATTRIBUTES } from "./constants";
+import { validationEngine } from "./helpers";
+import {
+  APIPaginationType,
+  dynamicOptionsType,
+  FormDataCollectionType,
+  FormFieldType,
+  FormOptions,
+  ValidationRule,
+  VisibilityConditionType,
+} from "./types";
+import { asNode, withBaseUrl } from "./utils";
+
+export interface SchemaIssue {
+  /** An error does not work as written; a warning may be intended. */
+  severity: "error" | "warning";
+  /** Where it is, e.g. `fields[0].validation[1].pattern`. */
+  path: string;
+  message: string;
+}
+
+export interface ValidateSchemaOptions {
+  /**
+   * Names of the field types and validation rules that the app registers but
+   * that are not registered where the schema is checked, e.g. on a server.
+   */
+  customTypes?: string[];
+}
+
+type Node = Record<string, any>;
+// What the library adds to the attributes that some field types inherit.
+type FieldKeyOf<T> = T extends unknown
+  ? "onCopy" extends keyof T
+    ? Exclude<
+        keyof T,
+        keyof AllHTMLAttributes<unknown> | keyof InputHTMLAttributes<unknown>
+      >
+    : keyof T
+  : never;
+
+// TypeScript's types are gone at run time. `Record` ties each list to its type:
+// a property missing here, or one that no longer exists, does not compile.
+const names = <K extends PropertyKey>(known: Record<K, 1>) =>
+  Object.keys(known);
+
+const knownNames = () => ({
+  schema: names<keyof FormDataCollectionType>({
+    formId: 1,
+    title: 1,
+    fields: 1,
+    baseUrl: 1,
+    description: 1,
+    options: 1,
+  }),
+  options: names<keyof FormOptions>({
+    disableDefaultStyling: 1,
+    layout: 1,
+    loading: 1,
+    scrollOnErrorValidation: 1,
+    skeleton: 1,
+    submit: 1,
+    theme: 1,
+    validateFieldsOnBlur: 1,
+  }),
+  field: [
+    ...JSX_ATTRIBUTES,
+    ...names<FieldKeyOf<FormFieldType>>({
+      _defaultValue: 1,
+      ariaDescribedby: 1,
+      ariaDisabled: 1,
+      ariaHidden: 1,
+      ariaInvalid: 1,
+      ariaLabel: 1,
+      ariaLabelledby: 1,
+      ariaLive: 1,
+      ariaRequired: 1,
+      as: 1,
+      buttonType: 1,
+      children: 1,
+      className: 1,
+      classNames: 1,
+      columns: 1,
+      containerClassName: 1,
+      containerStyles: 1,
+      content: 1,
+      debounceSearch: 1,
+      description: 1,
+      descriptionClassName: 1,
+      descriptionComponent: 1,
+      descriptionStyles: 1,
+      dirName: 1,
+      disableDefaultStyling: 1,
+      disabled: 1,
+      dynamicOptions: 1,
+      errorClassName: 1,
+      errorComponent: 1,
+      errorStyles: 1,
+      events: 1,
+      extraProps: 1,
+      fieldId: 1,
+      fields: 1,
+      fileTypes: 1,
+      footer: 1,
+      gap: 1,
+      gridColumn: 1,
+      gridRow: 1,
+      header: 1,
+      height: 1,
+      icon: 1,
+      iconBackgroundColor: 1,
+      iconColor: 1,
+      iconPosition: 1,
+      iconSize: 1,
+      innerItemsClassName: 1,
+      innerItemsStyles: 1,
+      itemsClassName: 1,
+      itemsParentAttributes: 1,
+      itemsStyles: 1,
+      label: 1,
+      labelClassName: 1,
+      labelStyles: 1,
+      layout: 1,
+      legendClassName: 1,
+      legendStyles: 1,
+      loading: 1,
+      maxSizeMB: 1,
+      meta: 1,
+      minFiles: 1,
+      offsetColumnEnd: 1,
+      offsetColumnEndStyles: 1,
+      offsetColumnStart: 1,
+      offsetColumnStartStyles: 1,
+      offsetEndChildren: 1,
+      offsetStartChildren: 1,
+      onClick: 1,
+      onRemove: 1,
+      onUpload: 1,
+      options: 1,
+      params: 1,
+      presignedUrlFn: 1,
+      preview: 1,
+      renameFile: 1,
+      required: 1,
+      requiredMessage: 1,
+      role: 1,
+      showClearAll: 1,
+      singleNegativeAnswerValue: 1,
+      singlePositiveAnswerValue: 1,
+      size: 1,
+      storageFormat: 1,
+      storeLocally: 1,
+      style: 1,
+      styles: 1,
+      text: 1,
+      type: 1,
+      uploadHeaders: 1,
+      uploadMethod: 1,
+      uploadUrl: 1,
+      validateOnChange: 1,
+      validation: 1,
+      variant: 1,
+      visibility: 1,
+      width: 1,
+    }),
+  ].filter(
+    // The form sets the value, so the attribute has no effect.
+    (name) => name !== "defaultValue"
+  ),
+  rule: names<keyof ValidationRule>({
+    allowRelative: 1,
+    caseSensitive: 1,
+    custom: 1,
+    equalTo: 1,
+    fileTypes: 1,
+    max: 1,
+    maxDate: 1,
+    maxItems: 1,
+    maxLength: 1,
+    maxSizeMB: 1,
+    message: 1,
+    min: 1,
+    minDate: 1,
+    minFiles: 1,
+    minItems: 1,
+    minLength: 1,
+    pattern: 1,
+    requireAbsolute: 1,
+    requireHttps: 1,
+    requireLowerCase: 1,
+    requireNumber: 1,
+    requireSpecialChar: 1,
+    requireUpperCase: 1,
+    specialCharsPattern: 1,
+    type: 1,
+    validateAs: 1,
+  }),
+  dynamicOptions: names<keyof dynamicOptionsType>({
+    _cache: 1,
+    cacheTime: 1,
+    dependsOn: 1,
+    endpoint: 1,
+    fetchOnInit: 1,
+    forceRefresh: 1,
+    headers: 1,
+    method: 1,
+    pagination: 1,
+    params: 1,
+    resultPath: 1,
+    transformResponse: 1,
+  }),
+  pagination: names<keyof APIPaginationType>({
+    limit: 1,
+    limitKey: 1,
+    maxPage: 1,
+    metadataPath: 1,
+    pageKey: 1,
+    pageMode: 1,
+    skipKey: 1,
+    startPage: 1,
+  }),
+  condition: names<VisibilityConditionType>({
+    contains: 1,
+    equals: 1,
+    greater_than: 1,
+    greater_than_or_equal: 1,
+    in: 1,
+    less_than: 1,
+    less_than_or_equal: 1,
+    not_contains: 1,
+    not_equals: 1,
+    not_in: 1,
+  }),
+});
+
+/** Typing mistakes between two words; swapped neighbours count as one. */
+const distance = (a: string, b: string): number => {
+  let beforeLast: number[] = [];
+  let last = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(last[j] + 1, row[j - 1] + 1, last[j - 1] + cost);
+      if (a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        row[j] = Math.min(row[j], beforeLast[j - 2] + 1);
+    }
+    beforeLast = last;
+    last = row;
+  }
+  return last[b.length];
+};
+
+const closest = (word: string, candidates: string[]): string | undefined => {
+  if (word.length < 4 || word.length > 40) return undefined;
+  const lower = word.toLowerCase();
+  const near = candidates
+    .map((name) => ({ name, d: distance(lower, name.toLowerCase()) }))
+    .sort((a, b) => a.d - b.d)[0];
+  return near && near.d <= (word.length > 7 ? 2 : 1) ? near.name : undefined;
+};
+
+const isObject = (value: unknown): value is Node =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+const isComputed = (value: unknown) =>
+  typeof value === "function" || (isObject(value) && "fn" in value);
+
+const listOf = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+
+/** For a message: a schema can hold values that `String` throws for. */
+const show = (value: unknown): string => {
+  try {
+    return typeof value === "object" ? JSON.stringify(value) : String(value);
+  } catch {
+    return "[object]";
+  }
+};
+
+// Properties that are rendered, so that an object in them has no meaning.
+const NODES = [
+  "label",
+  "description",
+  "content",
+  "text",
+  "icon",
+  "placeholder",
+  "header",
+  "footer",
+  "children",
+  "offsetStartChildren",
+  "offsetEndChildren",
+];
+
+// Attributes that could run something, or send a form elsewhere.
+const isIgnored = (name: string, value: unknown) =>
+  /^(on[a-z]+|form(action|method|target|enctype|novalidate))$/i.test(name) &&
+  typeof value !== "function";
+
+const MAX_DEPTH = 100;
+
+const placeholdersOf = (text: string) =>
+  [...text.matchAll(/\{\{(.*?)\}\}/g)].map(([, id]) => id);
+
+/** Whether a request to it can go to another site than the page's own. */
+const leavesSite = (endpoint: string, baseUrl: unknown) => {
+  const page = "http://page.invalid";
+  const url = withBaseUrl(
+    endpoint.replace(/\{\{.*?\}\}/g, "x"),
+    typeof baseUrl === "string" ? baseUrl : undefined
+  );
+  try {
+    return new URL(url, page).origin !== page;
+  } catch {
+    return true;
+  }
+};
+
+const check = (
+  schema: unknown,
+  customTypes: unknown[],
+  issues: SchemaIssue[]
+): void => {
+  const error = (path: string, message: string) =>
+    issues.push({ severity: "error", path, message });
+  const warn = (path: string, message: string) =>
+    issues.push({ severity: "warning", path, message });
+
+  if (!isObject(schema)) {
+    error("", "The schema has to be an object.");
+    return;
+  }
+
+  const known = knownNames();
+  const types = [...knownFieldTypes(), ...customTypes.map(show)];
+  const pathOfField = new Map<string, string>();
+  const passwordIds = new Set<string>();
+
+  const checkNames = (node: unknown, path: string, allowed: string[]) => {
+    if (!isObject(node)) return;
+    for (const name of Object.keys(node)) {
+      if (
+        allowed.includes(name) ||
+        /^(on[A-Z]|data-|aria-)/.test(name) ||
+        isIgnored(name, node[name])
+      )
+        continue;
+      const suggestion = closest(name, allowed);
+      if (suggestion)
+        warn(
+          path ? `${path}.${name}` : name,
+          `"${name}" has no effect. Did you mean "${suggestion}"?`
+        );
+    }
+  };
+
+  const checkReference = (id: unknown, path: string, report = error) => {
+    if (!pathOfField.has(show(id)))
+      report(path, `There is no field "${show(id)}".`);
+  };
+
+  const checkAttributes = (node: unknown, path: string) => {
+    if (!isObject(node)) return;
+    if ("dangerouslySetInnerHTML" in node)
+      error(
+        `${path}.dangerouslySetInnerHTML`,
+        "Raw HTML is not rendered. Use a content field."
+      );
+    for (const name of Object.keys(node))
+      if (isIgnored(name, node[name]))
+        warn(`${path}.${name}`, `"${name}" is ignored in a schema.`);
+  };
+
+  const checkNode = (value: unknown, path: string) => {
+    if (!isComputed(value) && asNode(value) !== value)
+      error(path, "An object can't be shown; use text.");
+  };
+
+  const checkPattern = (pattern: unknown, path: string) => {
+    if (pattern === undefined) return;
+    try {
+      new RegExp(pattern as string);
+    } catch (e) {
+      error(path, `Not a regular expression: ${(e as Error).message}`);
+    }
+  };
+
+  const checkRule = (rule: unknown, path: string) => {
+    if (!isObject(rule)) {
+      error(path, "A validation rule has to be an object.");
+      return;
+    }
+    if (customTypes.includes(rule.type)) return;
+    checkNames(rule, path, known.rule);
+    if (!validationEngine.strategyFor(rule)?.validate)
+      error(
+        path,
+        rule.type
+          ? `Unknown validation type "${show(rule.type)}"; the rule is skipped.`
+          : "The rule checks nothing."
+      );
+    checkPattern(rule.pattern, `${path}.pattern`);
+    checkPattern(rule.specialCharsPattern, `${path}.specialCharsPattern`);
+    if (typeof rule.equalTo === "string" && rule.equalTo.startsWith("{{"))
+      checkReference(rule.equalTo.replace(/[{}]/g, ""), `${path}.equalTo`);
+  };
+
+  const checkVisibility = (visibility: unknown, path: string) => {
+    if (!isObject(visibility) || isComputed(visibility)) return;
+    const missing = ["dependsOn", "condition", "value"].filter(
+      (name) => !(name in visibility)
+    );
+    if (missing.length)
+      error(
+        path,
+        `Without ${missing.join(" and ")} the field is always shown.`
+      );
+    else if (!known.condition.includes(visibility.condition))
+      error(
+        `${path}.condition`,
+        `Unknown condition "${show(visibility.condition)}"; the field is never shown.`
+      );
+  };
+
+  const checkDynamicOptions = (config: unknown, path: string) => {
+    if (!isObject(config)) return;
+    checkNames(config, path, known.dynamicOptions);
+    checkNames(config.pagination, `${path}.pagination`, known.pagination);
+
+    const checkSent = (id: unknown, sentPath: string) => {
+      if (typeof id !== "string")
+        error(sentPath, "A parameter has to be the id of a field, as text.");
+      else if (passwordIds.has(id))
+        warn(
+          sentPath,
+          `The value of the password field "${id}" is never sent.`
+        );
+      else checkReference(id, sentPath, warn);
+    };
+    if (isObject(config.params))
+      for (const [name, id] of Object.entries(config.params))
+        checkSent(id, `${path}.params.${name}`);
+
+    const { endpoint } = config;
+    if (typeof endpoint !== "string" || !endpoint) {
+      error(`${path}.endpoint`, "The endpoint is missing.");
+      return;
+    }
+    placeholdersOf(endpoint).forEach((id) => checkSent(id, `${path}.endpoint`));
+    if (endpoint.startsWith("{{"))
+      warn(
+        `${path}.endpoint`,
+        "The address is taken from what the user types."
+      );
+    else if (leavesSite(endpoint, schema.baseUrl))
+      warn(
+        `${path}.endpoint`,
+        "The request goes to another site. Set allowedOrigins to limit where requests can go."
+      );
+  };
+
+  const checkField = (field: Node, path: string) => {
+    const { fieldId, type } = field;
+    const isCustom = customTypes.includes(type) || isRegisteredField(type);
+    const isParent = !isCustom && (type === "group" || type === "container");
+
+    if (typeof fieldId !== "string" || !fieldId)
+      error(
+        `${path}.fieldId`,
+        fieldId === undefined || fieldId === ""
+          ? "The field has no fieldId."
+          : "The fieldId has to be text."
+      );
+    else if (pathOfField.get(fieldId) !== path)
+      error(
+        `${path}.fieldId`,
+        `"${fieldId}" is already the id of ${pathOfField.get(fieldId)}.`
+      );
+
+    if (typeof type !== "string" || !type)
+      error(`${path}.type`, "The field has no type.");
+    else if (!types.includes(type)) {
+      const suggestion = closest(type, types);
+      error(
+        `${path}.type`,
+        `Unknown field type "${type}"; the field is not rendered.` +
+          (suggestion ? ` Did you mean "${suggestion}"?` : "")
+      );
+    }
+
+    if (!isCustom) {
+      // A component in `as` can take props of its own.
+      if (!field.as || typeof field.as === "string")
+        checkNames(field, path, known.field);
+      if (["group", "container", "spacer", "content"].includes(type)) {
+        const hasChildren =
+          isParent || (field.content ?? field.children) != null;
+        if (field.as && !isAllowedElement(field.as, hasChildren))
+          error(
+            `${path}.as`,
+            `"as" can't be ${show(field.as)}; a div is used instead.`
+          );
+      }
+      if (
+        CHOICE_FIELD_TYPES.includes(type) &&
+        field.options !== undefined &&
+        !isComputed(field.options)
+      ) {
+        if (!Array.isArray(field.options))
+          error(`${path}.options`, "The options have to be a list.");
+        listOf(field.options).forEach((option, i) => {
+          if (
+            typeof option !== "string" &&
+            !(isObject(option) && "value" in option)
+          )
+            error(
+              `${path}.options[${i}]`,
+              "An option has to be text or an object with value and label."
+            );
+          checkAttributes(option, `${path}.options[${i}]`);
+          checkNode(option?.label, `${path}.options[${i}].label`);
+        });
+      }
+      checkDynamicOptions(field.dynamicOptions, `${path}.dynamicOptions`);
+      for (const name of NODES)
+        if (name !== "description" || !field.descriptionComponent)
+          checkNode(field[name], `${path}.${name}`);
+      checkAttributes(field, path);
+    }
+
+    if (isObject(field.itemsParentAttributes))
+      for (const [id, attributes] of Object.entries(
+        field.itemsParentAttributes
+      ))
+        checkAttributes(attributes, `${path}.itemsParentAttributes.${id}`);
+
+    for (const [name, value] of Object.entries(field)) {
+      if (!isObject(value)) continue;
+      if ("fn" in value && typeof value.fn !== "function")
+        error(`${path}.${name}.fn`, "A computed value needs a function.");
+      if (value.dependsOn)
+        [value.dependsOn]
+          .flat()
+          .forEach((id) => checkReference(id, `${path}.${name}.dependsOn`));
+    }
+    checkVisibility(field.visibility, `${path}.visibility`);
+
+    if (field.validation !== undefined && !isComputed(field.validation)) {
+      if (!Array.isArray(field.validation))
+        error(
+          `${path}.validation`,
+          "The validation has to be a list of rules."
+        );
+      listOf(field.validation).forEach((rule, i) =>
+        checkRule(rule, `${path}.validation[${i}]`)
+      );
+    }
+
+    if (isParent || field.fields !== undefined)
+      checkFields(field.fields, `${path}.fields`);
+  };
+
+  // The lists of fields around the current one.
+  const parents: unknown[] = [];
+  const isTooDeep = (fields: unknown) =>
+    parents.length >= MAX_DEPTH || parents.includes(fields);
+
+  const checkFields = (fields: unknown, path: string) => {
+    if (!Array.isArray(fields)) error(path, "The fields have to be a list.");
+    else if (isTooDeep(fields)) {
+      error(path, "The fields are nested too deeply, or contain themselves.");
+      return;
+    }
+    parents.push(fields);
+    listOf(fields).forEach((field, i) => {
+      if (isObject(field)) checkField(field, `${path}[${i}]`);
+      else error(`${path}[${i}]`, "A field has to be an object.");
+    });
+    parents.pop();
+  };
+
+  // First, because a field can refer to one further down.
+  const collectIds = (fields: unknown, path: string) => {
+    if (isTooDeep(fields)) return;
+    parents.push(fields);
+    listOf(fields).forEach((field, i) => {
+      if (!isObject(field)) return;
+      const fieldPath = `${path}[${i}]`;
+      const id = show(field.fieldId);
+      if (!pathOfField.has(id)) pathOfField.set(id, fieldPath);
+      if (field.type === "password") passwordIds.add(id);
+      collectIds(field.fields, `${fieldPath}.fields`);
+    });
+    parents.pop();
+  };
+
+  if (typeof schema.formId !== "string" || !schema.formId)
+    error("formId", "The schema has no formId.");
+  checkNames(schema, "", known.schema);
+  checkNames(schema.options, "options", known.options);
+  const theme = schema.options?.theme;
+  if (isObject(theme?.components))
+    for (const [name, control] of Object.entries(theme.components))
+      if (!isAllowedControl(name, control))
+        error(
+          `options.theme.components.${name}`,
+          `${show(control)} can't replace a control. Use a component, or FormThemeProvider.`
+        );
+  if (theme?.mergeClassNames && typeof theme.mergeClassNames !== "function")
+    error("options.theme.mergeClassNames", "It has to be a function.");
+  collectIds(schema.fields, "fields");
+  checkFields(schema.fields, "fields");
+};
+
+/**
+ * Finds what is wrong with a schema before it is rendered, e.g. one that was
+ * written by a language model or came from a server. Works without a DOM and
+ * never throws. An empty list means that nothing was found, not that the
+ * schema is safe.
+ */
+export const validateSchema = (
+  schema: unknown,
+  options?: ValidateSchemaOptions
+): SchemaIssue[] => {
+  const issues: SchemaIssue[] = [];
+  try {
+    check(schema, listOf(options?.customTypes), issues);
+  } catch (e) {
+    // e.g. a getter of the schema that throws
+    issues.push({
+      severity: "error",
+      path: "",
+      message: `The schema can't be checked: ${show(e)}`,
+    });
+  }
+  return issues;
+};

@@ -26,6 +26,7 @@ import {
   FieldProcessor,
   findFieldById,
   isSelectField,
+  withValidFields,
 } from "@/utils";
 import {
   ReactNode,
@@ -55,6 +56,7 @@ import {
   FormStoreContext,
   ownContextValues,
   ownProvider,
+  warnUnusedOrigins,
 } from "./formStore";
 
 const ActionsProvider = ownProvider(FormActionsContext);
@@ -469,12 +471,10 @@ type FormController = ReturnType<typeof createFormController>;
 const LegacyContexts = ({
   store,
   controller,
-  formSchema,
   children,
 }: {
   store: FormStore;
   controller: FormController;
-  formSchema: FormDataCollectionType;
   children: ReactNode;
 }) => {
   const state = useSyncExternalStore(
@@ -486,27 +486,14 @@ const LegacyContexts = ({
   const meta = controller.currentMeta();
   const legacy = useMemo(() => {
     const value = {
+      ...actions,
+      ...meta,
       values: state.values,
       errors: state.errors,
-      dynamicOptions: state.dynamicOptions,
-      formSchema,
-      observer: actions.observer,
-      formOptions: formSchema.options,
-      touched: state.touched,
-      blurred: state.blurred,
-      setTouched: actions.setTouched,
-      setBlurred: actions.setBlurred,
-      setValue: actions.setValue,
-      validateField: actions.validateField,
-      validateForm: actions.validateForm,
-      shouldShowField: actions.shouldShowField,
-      fetchDynamicOptions: actions.fetchDynamicOptions,
-      getFieldSchema: actions.getFieldSchema,
-      resetForm: actions.resetForm,
     };
     ownContextValues.set(value, [actions, state.values, state.errors, meta]);
     return value;
-  }, [state, formSchema, actions, meta]);
+  }, [state, actions, meta]);
 
   return (
     <ActionsProvider value={actions}>
@@ -525,8 +512,13 @@ const LegacyContexts = ({
 const FormStateProvider: React.FC<FormProviderType> = ({
   children,
   formId: ownFormId,
-  formSchema,
+  formSchema: givenSchema,
+  allowedOrigins,
 }) => {
+  const formSchema = useMemo(
+    () => withValidFields(givenSchema, true),
+    [givenSchema]
+  );
   // An app can provide FormRegistryContext itself, without our registry.
   const registry =
     useContext(FormRegistryStoreContext) ?? useContext(FormRegistryContext);
@@ -541,7 +533,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   );
   const [observer] = useState(() => new Observer());
   const { dynamicOptions, fetchDynamicOptions, dropDynamicOptions } =
-    useDynamicOptions(formSchema);
+    useDynamicOptions(formSchema, allowedOrigins);
   // Published after the commit, as the contexts did before the store: code
   // that awaits fetchDynamicOptions and then sets state from a stale closure
   // relies on an effect correcting it afterwards (GridViewField does).
@@ -619,11 +611,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
 
   return (
     <FormStoreContext.Provider value={storeContext}>
-      <LegacyContexts
-        store={store}
-        controller={controller}
-        formSchema={formSchema}
-      >
+      <LegacyContexts store={store} controller={controller}>
         {children}
       </LegacyContexts>
     </FormStoreContext.Provider>
@@ -634,6 +622,7 @@ export const FormProvider: React.FC<FormProviderType> = (props) => {
   // A provider inside another form's provider shares that form's state.
   const existingContext = useContext(FormContext);
   if (existingContext) {
+    if (props.allowedOrigins) warnUnusedOrigins();
     return <>{props.children}</>;
   }
   return <FormStateProvider {...props} />;

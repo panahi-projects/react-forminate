@@ -1,3 +1,4 @@
+import { OptionsType } from "@/types";
 import React from "react";
 
 export const isConvertableToNumber = (value: number | string) => {
@@ -9,6 +10,44 @@ export const isConvertableToNumber = (value: number | string) => {
   }
   return false;
 };
+/** A malformed schema can hold anything where a list belongs, or in it. */
+export const asList = <T>(value: T[] | null | undefined): T[] =>
+  Array.isArray(value) ? value.filter((item) => item != null) : [];
+
+export const pickProps = (
+  props: Record<string, any>,
+  keep: (key: string, value: any) => boolean
+): Record<string, any> =>
+  Object.fromEntries(
+    Object.entries(props).filter(([key, value]) => keep(key, value))
+  );
+
+/** Whether React can render it as a component; JSON holds no such value. */
+export const isComponent = (value: any): boolean =>
+  // memo, forwardRef and lazy components are objects.
+  typeof value === "function" || typeof value?.$$typeof === "symbol";
+
+const isPlainData = (value: any): boolean =>
+  Array.isArray(value)
+    ? value.some(isPlainData)
+    : !!value &&
+      Object.getPrototypeOf(value) === Object.prototype &&
+      !isComponent(value);
+
+/** Text or a React node. Plain data would take the whole form down. */
+export const asNode = <T>(value: T): T | undefined =>
+  isPlainData(value) ? undefined : value;
+
+/** The options of a field, each with a value and a label that can be shown. */
+export const asChoices = (options: any): Exclude<OptionsType, string>[] =>
+  asList<any>(options).map((option) =>
+    typeof option === "string"
+      ? { value: option, label: option }
+      : isPlainData(option.label)
+        ? { ...option, label: undefined }
+        : option
+  );
+
 export const customStringify = (obj: unknown): string => {
   const seen = new WeakSet();
 

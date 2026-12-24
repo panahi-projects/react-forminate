@@ -1,6 +1,7 @@
 import { validationEngine } from "@/helpers";
 import {
   CheckboxFieldType,
+  ComputedValue,
   FieldIdType,
   FormDataCollectionType,
   FormFieldType,
@@ -82,7 +83,7 @@ const prepareValidationRules = (
       rules.push({ type: "file", maxSizeMB, minFiles, fileTypes });
   }
 
-  if (field.validation?.length) {
+  if (Array.isArray(field.validation)) {
     rules.push(
       ...field.validation.map((rule) =>
         typeof rule.equalTo === "string" && rule.equalTo.startsWith("{{")
@@ -255,17 +256,14 @@ export const shouldShowField = (
   }
 
   // Handle ComputedValue case
-  if (
-    fieldVisibility &&
-    typeof fieldVisibility === "object" &&
-    "fn" in fieldVisibility
-  ) {
-    return fieldVisibility.fn({
+  const computed = fieldVisibility as ComputedValue<boolean> | undefined;
+  if (typeof computed?.fn === "function") {
+    return computed.fn({
       fieldId: field.fieldId,
       values,
       fieldSchema: field,
       formSchema,
-    }) as boolean;
+    });
   }
 
   // Handle object case with proper type guard

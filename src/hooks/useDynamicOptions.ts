@@ -1,25 +1,41 @@
+import { AllowedOriginsContext } from "@/context/formStore";
 import {
   FormDataCollectionType,
   GridViewFieldType,
   SelectFieldType,
 } from "@/types";
-import { findFieldById } from "@/utils";
-import { useRef, useState } from "react";
+import { findFieldById, isPasswordField, withBaseUrl } from "@/utils";
+import { useContext, useRef, useState } from "react";
 
 // A whole address in front is left alone; anywhere else a value is one part of
 // the URL and must not add to it.
-const fillEndpoint = (endpoint: string, values: Record<string, any>) =>
+const fillEndpoint = (endpoint: string, valueOf: (key: string) => unknown) =>
   endpoint.replace(/\{\{(.*?)\}\}/g, (_, key: string, position: number) => {
-    const value = String(values[key] ?? "");
+    const value = String(valueOf(key) ?? "");
     return position ? encodeURIComponent(value) : value;
   });
 
-const withBaseUrl = (url: string, baseUrl?: string) =>
-  !baseUrl || /^([a-z][a-z\d+.-]*:|\/\/)/i.test(url)
-    ? url
-    : `${baseUrl.replace(/\/+$/, "")}/${url.replace(/^\/+/, "")}`;
+// Resolved as fetch does it, so "//host", "/\\host" and a URL typed into a
+// {{placeholder}} are judged by where they really lead.
+const isAllowedUrl = (url: string, allowedOrigins?: string[]) => {
+  if (!allowedOrigins) return true;
+  try {
+    const { origin } = new URL(url, document.baseURI);
+    return (
+      origin === location.origin ||
+      allowedOrigins.some((allowed) => new URL(allowed).origin === origin)
+    );
+  } catch {
+    return false;
+  }
+};
 
-export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
+export const useDynamicOptions = (
+  formSchema: FormDataCollectionType,
+  ownAllowedOrigins?: string[]
+) => {
+  const inheritedOrigins = useContext(AllowedOriginsContext);
+  const allowedOrigins = ownAllowedOrigins ?? inheritedOrigins;
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
   );
@@ -39,8 +55,15 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
     const controller = new AbortController();
     abortControllers.current[fieldId] = controller;
 
+    const valueOf = (key: unknown) => {
+      // A list with one id would be read as that id.
+      if (typeof key !== "string") return;
+      if (!isPasswordField(key, formSchema.fields)) return allValues[key];
+      console.warn(`react-forminate: the password "${key}" is not sent.`);
+    };
+
     const url = withBaseUrl(
-      fillEndpoint(config.endpoint, allValues),
+      fillEndpoint(config.endpoint, valueOf),
       formSchema.baseUrl
     );
 
@@ -48,7 +71,7 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
 
     if (config.params) {
       for (const [key, ref] of Object.entries(config.params)) {
-        const val = allValues[ref as string];
+        const val: any = valueOf(ref);
         if (val !== undefined) searchParams.append(key, val);
       }
     }
@@ -90,6 +113,8 @@ export const useDynamicOptions = (formSchema: FormDataCollectionType) => {
     };
 
     try {
+      if (!isAllowedUrl(finalUrl, allowedOrigins))
+        throw new Error(`"${config.endpoint}" is not in allowedOrigins.`);
       let data = await attemptFetch().catch((error) => {
         // Replaced by a newer request, not failed.
         if (controller.signal.aborted) throw error;

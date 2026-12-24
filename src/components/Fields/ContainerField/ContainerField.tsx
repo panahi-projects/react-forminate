@@ -1,6 +1,8 @@
 import { DynamicFormField } from "@/components/DynamicFormField";
-import { withoutSchemaProps } from "../withoutSchemaProps";
+import { safeElement } from "../safeElement";
+import { componentProps, elementProps } from "../withoutSchemaProps";
 import { ContainerFieldType, FieldAsHTMLContainerTagType } from "@/types";
+import { asList, asNode } from "@/utils";
 import React, { createElement } from "react";
 
 interface ContainerFieldProps extends Omit<ContainerFieldType, "as"> {
@@ -8,7 +10,7 @@ interface ContainerFieldProps extends Omit<ContainerFieldType, "as"> {
 }
 
 const ContainerField: React.FC<ContainerFieldProps> = ({
-  as: Component = "div",
+  as,
   fieldId: id,
   columns = 1,
   gap = 16,
@@ -26,6 +28,7 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
   classNames: _classNames,
   ...rest
 }) => {
+  const Component = safeElement(as, true);
   const getMergedGridItemStyle = (
     colSpan?: number,
     baseStyle?: React.CSSProperties,
@@ -43,11 +46,11 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
 
   return (
     <div style={containerStyles} className={containerClassName}>
-      {header}
+      {asNode(header)}
       {isHtmlTag ? (
         // Render as HTML tag
         createElement(
-          Component as string,
+          Component,
           {
             className,
             style: {
@@ -56,10 +59,10 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
               gap: gap,
               ...styles,
             },
-            ...withoutSchemaProps(rest),
+            ...elementProps(rest),
           },
           <>
-            {fields.map((field) => {
+            {asList(fields).map((field) => {
               const {
                 colSpan,
                 style: customStyle,
@@ -75,13 +78,13 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
                     itemsStyles,
                     customStyle
                   )}
-                  {...restAttrs}
+                  {...elementProps(restAttrs)}
                 >
                   <DynamicFormField {...field} />
                 </div>
               );
             })}
-            {children}
+            {asNode(children)}
           </>
         )
       ) : (
@@ -94,9 +97,9 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
             gap: gap,
             ...styles,
           }}
-          {...rest}
+          {...componentProps(rest)}
         >
-          {fields.map((field) => {
+          {asList(fields).map((field) => {
             const {
               colSpan,
               style: customStyle,
@@ -112,16 +115,16 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
                   itemsStyles,
                   customStyle
                 )}
-                {...restAttrs}
+                {...elementProps(restAttrs)}
               >
                 <DynamicFormField {...field} />
               </div>
             );
           })}
-          {children}
+          {asNode(children)}
         </Component>
       )}
-      {footer}
+      {asNode(footer)}
     </div>
   );
 };

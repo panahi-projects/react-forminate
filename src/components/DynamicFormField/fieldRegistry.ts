@@ -83,6 +83,9 @@ export const unregisterField = (type: string) => {
   registeredTypes.delete(type);
 };
 
+/** Every type that is built in or was registered. */
+export const knownFieldTypes = () => [...components.keys(), ...loaders.keys()];
+
 export const isRegisteredField = (type: string) => registeredTypes.has(type);
 
 /**
