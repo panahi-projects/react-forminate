@@ -8,7 +8,14 @@ import storybook from "eslint-plugin-storybook";
 
 export default [
   {
-    ignores: ["node_modules/", "dist/", "build/", "public/"],
+    // The benchmark scripts use Node and browser globals, which this config doesn't know
+    ignores: [
+      "node_modules/",
+      "**/dist/",
+      "build/",
+      "public/",
+      "benchmark/scripts/",
+    ],
   },
   eslint.configs.recommended,
   {
