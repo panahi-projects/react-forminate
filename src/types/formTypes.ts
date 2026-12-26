@@ -15,7 +15,10 @@ import { FormTheme } from "./themeTypes";
 import {
   BaseUrlType,
   ChildrenType,
+  Condition,
+  DebounceType,
   DescriptionType,
+  DynamicOptionsStateType,
   FieldClassNameType,
   FieldDisableDefaultStyling,
   FieldDynamicOptionsType,
@@ -24,6 +27,8 @@ import {
   FormErrorsType,
   FormIdType,
   FormValuesType,
+  FunctionOrValue,
+  OptionsStatusType,
   ShowSkeletonLoadingType,
   SupportedTypes,
   TitleType,
@@ -37,6 +42,13 @@ export type SubmitDetailsType = {
   containerClassName?: FieldClassNameType;
   containerStyles?: FieldStyleType;
   component?: React.ReactNode;
+  /** While true, the form can't be submitted in any way. */
+  disabled?: FunctionOrValue<boolean | Condition, FormPropContext>;
+  /**
+   * Shown while the form's `isLoading` is set, instead of "Submitting...".
+   * With it, the button is also busy while the promise of onSubmit is pending.
+   */
+  loadingText?: string;
 };
 export type CustomProviderType = React.FC<FormProviderType>;
 
@@ -45,6 +57,8 @@ export interface FormOptions {
   disableDefaultStyling?: FieldDisableDefaultStyling;
   theme?: FormTheme;
   scrollOnErrorValidation?: boolean;
+  debounce?: DebounceType; // Default: 500
+  dynamicOptionsStatus?: OptionsStatusType;
   skeleton?: {
     visible?: ShowSkeletonLoadingType;
     component?: ChildrenType;
@@ -96,6 +110,8 @@ export interface FormContextType {
   values: FormValuesType;
   errors: FormErrorsType;
   dynamicOptions: FieldDynamicOptionsType;
+  /** Of the fields whose options are being loaded or failed to load. */
+  dynamicOptionsState?: DynamicOptionsStateType;
   formSchema: FormDataCollectionType;
   observer: Observer;
   formOptions?: FormOptions;
@@ -140,6 +156,7 @@ export interface FieldPropContext {
   fieldSchema: FormFieldType;
   formSchema: FormDataCollectionType;
 }
+export type FormPropContext = Pick<FieldPropContext, "values" | "formSchema">;
 
 export interface CustomChangeEvent<T = any> {
   target: {

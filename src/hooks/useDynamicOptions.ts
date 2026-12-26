@@ -1,5 +1,6 @@
 import { AllowedOriginsContext } from "@/context/formStore";
 import {
+  DynamicOptionsStateType,
   FormDataCollectionType,
   GridViewFieldType,
   SelectFieldType,
@@ -39,6 +40,14 @@ export const useDynamicOptions = (
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
   );
+  const [dynamicOptionsState, setStates] = useState<DynamicOptionsStateType>(
+    {}
+  );
+  const setState = (fieldId: string, state?: "loading" | "failed") =>
+    setStates((prev) => ({ ...prev, [fieldId]: state }));
+  // Where the current options came from. To request them again, once they are
+  // old, is nothing to tell the user: they stay, even if it fails.
+  const loadedFrom = useRef<Record<string, string>>({});
   const abortControllers = useRef<Record<string, AbortController>>({});
 
   const fetchDynamicOptions = async (
@@ -98,6 +107,9 @@ export const useDynamicOptions = (
       ? `${url}${url.includes("?") ? "&" : "?"}${searchParams.toString()}`
       : url;
 
+    const isRefresh = loadedFrom.current[fieldId] === finalUrl;
+    if (!isRefresh) setState(fieldId, "loading");
+
     const attemptFetch = async (): Promise<any> => {
       if (paginationCfg?.maxPage && page > paginationCfg.maxPage) {
         throw new Error("Max page limit reached");
@@ -139,17 +151,27 @@ export const useDynamicOptions = (
         ...prev,
         [fieldId]: transformed,
       }));
+      loadedFrom.current[fieldId] = finalUrl;
+      setState(fieldId);
       return transformed;
     } catch (err) {
-      if (!controller.signal.aborted)
-        console.error(`Failed to fetch dynamicOptions for ${fieldId}`, err);
+      if (controller.signal.aborted) return;
+      console.error(`Failed to fetch dynamicOptions for ${fieldId}`, err);
+      if (!isRefresh) setState(fieldId, "failed");
     }
   };
 
-  const dropDynamicOptions = (fieldId: string) => {
+  const dropDynamicOptions = (fieldId: string, state?: "failed") => {
+    delete loadedFrom.current[fieldId];
+    setState(fieldId, state);
     abortControllers.current[fieldId]?.abort();
     setDynamicOptions(({ [fieldId]: _dropped, ...rest }) => rest);
   };
 
-  return { dynamicOptions, fetchDynamicOptions, dropDynamicOptions };
+  return {
+    dynamicOptions,
+    dynamicOptionsState,
+    fetchDynamicOptions,
+    dropDynamicOptions,
+  };
 };

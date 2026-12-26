@@ -64,4 +64,6 @@ it("a gridview has the skeleton of a grid", async () => {
     { fieldId: "x", type: "gridview", label: "x" },
   ]);
   expect(first).toBeTruthy();
+  // The form says that its fields are loading; the shapes say nothing.
+  expect(first!.closest('[aria-hidden="true"]')).toBeTruthy();
 });

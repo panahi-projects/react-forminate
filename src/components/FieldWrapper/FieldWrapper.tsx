@@ -55,6 +55,9 @@ interface FieldWrapperProps {
   offsetColumnEndStyles?: FieldStyleType;
   offsetStartChildren?: ChildrenType;
   offsetEndChildren?: ChildrenType;
+
+  /** Below the field, e.g. that its options are loading. Its id: `<id>-status` */
+  status?: ReactNode;
 }
 
 // Shared default, so the memos below do not see a new object on every render.
@@ -107,6 +110,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
     offsetColumnEndStyles = NO_STYLES,
     offsetStartChildren,
     offsetEndChildren,
+    status,
   }) => {
     const shouldAddHtmlFor = type !== "radio" && type !== "checkbox";
     const descriptionId = `${id}-description`;
@@ -117,7 +121,12 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
       gridRow: ownGridRow,
     });
     const describedBy =
-      [ariaDescribedby, description && descriptionId, error && errorId]
+      [
+        ariaDescribedby,
+        status && `${id}-status`,
+        description && descriptionId,
+        error && errorId,
+      ]
         .filter(Boolean)
         .join(" ") || undefined;
 
@@ -279,6 +288,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
         >
           {renderedLabel}
           {enhancedChild}
+          {status}
           {renderedDescription}
           {renderedError}
         </div>

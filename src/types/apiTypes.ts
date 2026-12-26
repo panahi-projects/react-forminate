@@ -8,6 +8,7 @@ import {
   APIfetchOnInitType,
   APIEndpointType,
   APIForceRefreshType,
+  OptionsStatusType,
 } from "./primitiveTypes";
 
 // API Pagination
@@ -41,4 +42,5 @@ export interface dynamicOptionsType {
   forceRefresh?: APIForceRefreshType;
   _cache?: DynamicOptionsCache;
   cacheTime?: number; // milliseconds (default: 30000)
+  status?: OptionsStatusType; // over the form's options.dynamicOptionsStatus
 }

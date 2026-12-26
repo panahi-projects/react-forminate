@@ -1,4 +1,4 @@
-import { JSX_ATTRIBUTES } from "@/constants";
+import { CHOICE_FIELD_TYPES, JSX_ATTRIBUTES } from "@/constants";
 import {
   FieldPropFunction,
   FieldPropFunctionReturnParams,
@@ -33,8 +33,8 @@ export const fallbackValue: { [key: string]: unknown } = {
   // Add other field types as needed
 };
 
-export function isSelectField(field: FormFieldType): field is SelectFieldType {
-  return field.type === "select" || field.type === "multiSelect";
+export function isChoiceField(field: FormFieldType): field is SelectFieldType {
+  return CHOICE_FIELD_TYPES.includes(field.type);
 }
 
 // A fixed list, so the server and the browser render the same attributes.
@@ -107,6 +107,18 @@ export const findFieldById = (
   return null;
 };
 
+/**
+ * How long to wait after a change of the field, in milliseconds, if the schema
+ * says so.
+ */
+export const debounceOf = (
+  field: FormFieldType | null,
+  { options }: FormDataCollectionType
+): number | undefined =>
+  [field?.debounce, options?.debounce].find(
+    (ms) => typeof ms === "number" && ms >= 0
+  );
+
 export const findProcessedFieldById = (
   fieldId: string,
   fields: FormFieldType[] = [],
@@ -163,6 +175,17 @@ export const extractFieldTypes = (
   return Array.from(types);
 };
 
+export const DEFAULT_DEBOUNCE = 500;
+
+/** The element itself, or the first one in it, that can take the focus. */
+export const focusableIn = (element: HTMLElement): HTMLElement | null => {
+  const focusable =
+    'input, select, textarea, button, [tabindex]:not([tabindex="-1"])';
+  return element.matches(focusable)
+    ? element
+    : element.querySelector(focusable);
+};
+
 /**
  * Scrolls to the first field with a validation error
  * @param errors - Object containing field errors
@@ -186,13 +209,6 @@ export const scrollToFirstError = (errors: Record<string, string>): void => {
 
     // Focus the field itself, or the first focusable control inside it.
     // preventScroll keeps the smooth scroll above from being cut short.
-    const focusable =
-      'input, select, textarea, button, [tabindex]:not([tabindex="-1"])';
-    const focusableElement = fieldElement.matches(focusable)
-      ? fieldElement
-      : fieldElement.querySelector(focusable);
-    if (focusableElement && focusableElement instanceof HTMLElement) {
-      focusableElement.focus({ preventScroll: true });
-    }
+    focusableIn(fieldElement)?.focus({ preventScroll: true });
   }
 };

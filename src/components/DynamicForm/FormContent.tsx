@@ -1,4 +1,3 @@
-import { Control } from "@/components/StyledElements";
 import { useFormTheme } from "@/context/FormTheme";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
@@ -12,8 +11,9 @@ import React, {
 } from "react";
 import { DynamicFormField } from "../DynamicFormField";
 import { useFieldComponents } from "../DynamicFormField/fieldRegistry";
+import SubmitButton, { isSubmitDisabled } from "./SubmitButton";
 import { extractFieldTypes, scrollToFirstError } from "@/utils/fieldUtils";
-import { asStyle } from "@/utils/globalUtils";
+import { asNode, asStyle } from "@/utils/globalUtils";
 import "./FormStyle.css";
 import "./SubmitStyle.css";
 
@@ -64,15 +64,8 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     formDataRef.current = formData;
 
     // Memoize form options to prevent unnecessary recalculations
-    const {
-      submit,
-      loading,
-      skeleton,
-      scrollOnErrorValidation,
-      layout,
-      disableDefaultStyling,
-    } = formData.options || {};
-    const SubmitCustomComponent = submit?.component;
+    const { submit, loading, skeleton, scrollOnErrorValidation, layout } =
+      formData.options || {};
     const CustomLoadingComponent = loading?.component;
 
     // Auto-scroll to first error when errors appear and scrollOnErrorValidation is enabled
@@ -102,6 +95,10 @@ const FormContent: React.FC<FormContentProps> = React.memo(
 
     // The submit that is still being validated or handled by the app.
     const pendingSubmit = useRef("");
+    // The one whose promise the submit button shows as pending.
+    const [shownSubmit, setShownSubmit] = useState("");
+    const submitKey = () =>
+      `${watcher.store.resets}/${formId ?? formDataRef.current.formId}`;
 
     // Memoized submit handler with stable dependencies
     const handleSubmit = useCallback(
@@ -109,8 +106,12 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         e.preventDefault();
         // A second submit is ignored, unless the form was reset or replaced by
         // another one (the next step, say) since the first.
-        const submit = `${watcher.store.resets}/${formId ?? formDataRef.current.formId}`;
-        if (pendingSubmit.current === submit) return;
+        const submit = submitKey();
+        if (
+          pendingSubmit.current === submit ||
+          isSubmitDisabled(formDataRef.current, watcher.store.getState().values)
+        )
+          return;
         pendingSubmit.current = submit;
 
         const run = async () => {
@@ -118,7 +119,13 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           setIsValidating(true);
           try {
             const isValid = await validateForm(formDataRef.current);
-            return onSubmit?.(values, isValid);
+            const result: any = onSubmit?.(values, isValid);
+            if (
+              formDataRef.current.options?.submit?.loadingText &&
+              typeof result?.then === "function"
+            )
+              setShownSubmit(submit);
+            return result;
           } finally {
             setIsValidating(false);
           }
@@ -128,6 +135,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           await run();
         } finally {
           if (pendingSubmit.current === submit) pendingSubmit.current = "";
+          setShownSubmit((shown) => (shown === submit ? "" : shown));
         }
       },
       [formId, onSubmit, validateForm, watcher]
@@ -156,48 +164,6 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         </div>
       );
     }, [loading?.visible, allFieldsLoaded, CustomLoadingComponent, unstyled]);
-
-    // Memoized submit button
-    const submitButton = useMemo(() => {
-      if (submit?.visible === false || !allFieldsLoaded) return null;
-
-      return (
-        <div className={unstyled ? undefined : "form-submit-container"}>
-          {SubmitCustomComponent ?? (
-            <div
-              className={cn(
-                "submitContainer",
-                "submit-button-container",
-                submit?.containerClassName
-              )}
-              style={asStyle(submit?.containerStyles)}
-            >
-              <Control
-                control="button"
-                styleSlot="submit"
-                field={{ disableDefaultStyling }}
-                defaultClass="submit-button"
-                type="submit"
-                className={submit?.className}
-                style={asStyle(submit?.styles)}
-                disabled={isLoading}
-                aria-disabled={isLoading}
-              >
-                {isLoading ? "Submitting..." : submit?.text || "Submit"}
-              </Control>
-            </div>
-          )}
-        </div>
-      );
-    }, [
-      submit,
-      allFieldsLoaded,
-      isLoading,
-      SubmitCustomComponent,
-      disableDefaultStyling,
-      unstyled,
-      cn,
-    ]);
 
     // Memoize fields rendering to prevent unnecessary re-renders
     const renderedFields = useMemo(() => {
@@ -231,7 +197,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         )}
         {isLoading && (
           <div role="status" aria-live="assertive" style={SR_ONLY}>
-            Form is submitting...
+            {asNode(submit?.loadingText) || "Form is submitting..."}
           </div>
         )}
 
@@ -257,7 +223,13 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           {renderedFields}
         </div>
 
-        {submitButton}
+        {submit?.visible !== false && allFieldsLoaded && (
+          <SubmitButton
+            formData={formData}
+            isLoading={isLoading}
+            isPending={shownSubmit === submitKey()}
+          />
+        )}
       </form>
     );
   }

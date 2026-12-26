@@ -1,4 +1,5 @@
 import type {
+  DynamicOptionsStateType,
   FieldDynamicOptionsType,
   FieldIdType,
   FormContextType,
@@ -18,6 +19,7 @@ export type FormState = {
   touched: Record<FieldIdType, boolean>;
   blurred: Record<FieldIdType, boolean>;
   dynamicOptions: FieldDynamicOptionsType;
+  dynamicOptionsState: DynamicOptionsStateType;
 };
 export type FormSlice = keyof FormState;
 

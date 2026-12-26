@@ -1,5 +1,4 @@
 import {
-  BaseField,
   FieldIdType,
   FieldPropValue,
   FormDataCollectionType,
@@ -54,8 +53,8 @@ export function flattenSchema(fields: FormFieldType[]): {
   return { fieldIds, fields: flatFields };
 }
 
-export const processFieldProps = <T extends BaseField>(
-  fieldProps: FormFieldType & T,
+export const processFieldProps = <T extends FormFieldType>(
+  fieldProps: T,
   fieldId: FieldIdType,
   values: Record<string, SupportedTypes> = {},
   formSchema: FormDataCollectionType

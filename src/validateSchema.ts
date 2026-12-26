@@ -13,10 +13,12 @@ import {
   FormDataCollectionType,
   FormFieldType,
   FormOptions,
+  OptionsStatusType,
+  SubmitDetailsType,
   ValidationRule,
   VisibilityConditionType,
 } from "./types";
-import { asNode, asStyle, withBaseUrl } from "./utils";
+import { asNode, asStyle, MAX_CONDITIONS, withBaseUrl } from "./utils";
 
 export interface SchemaIssue {
   /** An error does not work as written; a warning may be intended. */
@@ -60,7 +62,9 @@ const knownNames = () => ({
     options: 1,
   }),
   options: names<keyof FormOptions>({
+    debounce: 1,
     disableDefaultStyling: 1,
+    dynamicOptionsStatus: 1,
     layout: 1,
     loading: 1,
     scrollOnErrorValidation: 1,
@@ -90,6 +94,7 @@ const knownNames = () => ({
       containerClassName: 1,
       containerStyles: 1,
       content: 1,
+      debounce: 1,
       debounceSearch: 1,
       description: 1,
       descriptionClassName: 1,
@@ -213,6 +218,7 @@ const knownNames = () => ({
     pagination: 1,
     params: 1,
     resultPath: 1,
+    status: 1,
     transformResponse: 1,
   }),
   pagination: names<keyof APIPaginationType>({
@@ -224,6 +230,24 @@ const knownNames = () => ({
     pageMode: 1,
     skipKey: 1,
     startPage: 1,
+  }),
+  submit: names<keyof SubmitDetailsType>({
+    className: 1,
+    component: 1,
+    containerClassName: 1,
+    containerStyles: 1,
+    disabled: 1,
+    loadingText: 1,
+    styles: 1,
+    text: 1,
+    visible: 1,
+  }),
+  status: names<keyof OptionsStatusType>({
+    emptyText: 1,
+    errorText: 1,
+    loadingText: 1,
+    retryText: 1,
+    visible: 1,
   }),
   condition: names<VisibilityConditionType>({
     contains: 1,
@@ -370,6 +394,11 @@ const check = (
     }
   };
 
+  const checkDependsOn = (node: Node, path: string) =>
+    [node.dependsOn]
+      .flat()
+      .forEach((id) => checkReference(id, `${path}.dependsOn`));
+
   const checkReference = (id: unknown, path: string, report = error) => {
     if (!pathOfField.has(show(id)))
       report(path, `There is no field "${show(id)}".`);
@@ -429,27 +458,115 @@ const check = (
       checkReference(rule.equalTo.replace(/[{}]/g, ""), `${path}.equalTo`);
   };
 
-  const checkVisibility = (visibility: unknown, path: string) => {
-    if (!isObject(visibility) || isComputed(visibility)) return;
+  // What happens if it can't be told whether a condition holds.
+  const IF_UNCLEAR: Record<string, string> = {
+    visibility: "the field is always shown",
+    required: "the field is always required",
+    disabled: "the field is never disabled",
+    "options.submit.disabled": "the form can never be submitted",
+  };
+
+  const checkCondition = (
+    condition: unknown,
+    path: string,
+    name: string,
+    isWhole = true,
+    count = { left: MAX_CONDITIONS }
+  ) => {
+    const consequence = `if the result depends on it, ${IF_UNCLEAR[name]}`;
+    if (--count.left < 0) {
+      if (count.left === -1)
+        error(
+          path,
+          `The condition is too large, or contains itself; ${consequence}.`
+        );
+      return;
+    }
+    if (!isObject(condition)) {
+      error(path, `A condition has to be an object; ${consequence}.`);
+      return;
+    }
+
+    const operators = ["and", "or", "not"].filter((key) => key in condition);
     const missing = ["dependsOn", "condition", "value"].filter(
-      (name) => !(name in visibility)
+      (key) => !(key in condition)
     );
+    if (operators.length) {
+      const isSingle = !missing.length;
+      const ignored = isSingle
+        ? operators
+        : ["dependsOn", "condition", "value"].filter((key) => key in condition);
+      if (!isSingle && operators.length > 1)
+        error(
+          path,
+          `One object can't hold ${operators.join(" and ")}: nest them; ${consequence}.`
+        );
+      else if (ignored.length)
+        warn(
+          path,
+          `${ignored.join(" and ")} ${ignored.length > 1 ? "have" : "has"} no effect next to ${isSingle ? "a single condition" : operators[0]}.`
+        );
+      if (!isSingle) {
+        for (const key of operators) {
+          const parts = condition[key];
+          if (key === "not")
+            checkCondition(parts, `${path}.not`, name, false, count);
+          else if (!Array.isArray(parts) || !parts.length)
+            error(
+              `${path}.${key}`,
+              `"${key}" needs a list of conditions; ${consequence}.`
+            );
+          else
+            parts.forEach((part, i) =>
+              checkCondition(part, `${path}.${key}[${i}]`, name, false, count)
+            );
+        }
+        return;
+      }
+    }
+
     if (missing.length)
       error(
         path,
-        `Without ${missing.join(" and ")} the field is always shown.`
+        `Without ${missing.join(" and ")} ${isWhole ? IF_UNCLEAR[name] : `it is no condition; ${consequence}`}.`
       );
-    else if (!known.condition.includes(visibility.condition))
+    else if (!known.condition.includes(condition.condition))
       error(
         `${path}.condition`,
-        `Unknown condition "${show(visibility.condition)}"; the field is never shown.`
+        `Unknown condition "${show(condition.condition)}"; ${
+          !isWhole
+            ? consequence
+            : name === "visibility"
+              ? "the field is never shown"
+              : IF_UNCLEAR[name]
+        }.`
       );
+    // checkField looks at the ones directly in a prop, computed ones included.
+    if ((!isWhole || name.includes(".")) && condition.dependsOn)
+      checkDependsOn(condition, path);
+  };
+
+  const checkFlag = (value: unknown, path: string, name: string) => {
+    if (value && typeof value === "object" && !isComputed(value))
+      checkCondition(value, path, name);
+  };
+
+  const checkDebounce = (value: unknown, path: string) => {
+    if (value !== undefined && !(typeof value === "number" && value >= 0))
+      warn(path, "It is ignored: it has to be a number of milliseconds.");
+  };
+
+  const checkStatus = (status: unknown, path: string) => {
+    if (!isObject(status)) return;
+    checkNames(status, path, known.status);
+    for (const name of known.status) checkNode(status[name], `${path}.${name}`);
   };
 
   const checkDynamicOptions = (config: unknown, path: string) => {
     if (!isObject(config)) return;
     checkNames(config, path, known.dynamicOptions);
     checkNames(config.pagination, `${path}.pagination`, known.pagination);
+    checkStatus(config.status, `${path}.status`);
     if (config.pagination?.metadataPath)
       warn(
         `${path}.pagination.metadataPath`,
@@ -590,12 +707,11 @@ const check = (
           `${path}.${name}.isAsync`,
           '"isAsync" has no effect: a promise is ignored, so return the value itself.'
         );
-      if (value.dependsOn)
-        [value.dependsOn]
-          .flat()
-          .forEach((id) => checkReference(id, `${path}.${name}.dependsOn`));
+      if (value.dependsOn) checkDependsOn(value, `${path}.${name}`);
     }
-    checkVisibility(field.visibility, `${path}.visibility`);
+    for (const name of ["visibility", "required", "disabled"])
+      checkFlag(field[name], `${path}.${name}`, name);
+    checkDebounce(field.debounce, `${path}.debounce`);
 
     if (field.validation !== undefined && !isComputed(field.validation)) {
       if (!Array.isArray(field.validation))
@@ -661,11 +777,26 @@ const check = (
   if (theme?.mergeClassNames && typeof theme.mergeClassNames !== "function")
     error("options.theme.mergeClassNames", "It has to be a function.");
   const { submit, layout } = schema.options ?? {};
+  checkNames(submit, "options.submit", known.submit);
   checkStyle(submit?.styles, "options.submit.styles");
   checkStyle(submit?.containerStyles, "options.submit.containerStyles");
   checkStyle(layout?.layoutConfig, "options.layout.layoutConfig");
+  checkDebounce(schema.options?.debounce, "options.debounce");
+  checkStatus(
+    schema.options?.dynamicOptionsStatus,
+    "options.dynamicOptionsStatus"
+  );
   collectIds(schema.fields, "fields");
   checkFields(schema.fields, "fields");
+
+  const submitDisabled = "options.submit.disabled";
+  if (isObject(submit?.disabled) && "fn" in submit.disabled) {
+    if (typeof submit.disabled.fn !== "function")
+      error(`${submitDisabled}.fn`, "A computed value needs a function.");
+    if (submit.disabled.dependsOn)
+      checkDependsOn(submit.disabled, submitDisabled);
+  }
+  checkFlag(submit?.disabled, submitDisabled, submitDisabled);
 };
 
 /**

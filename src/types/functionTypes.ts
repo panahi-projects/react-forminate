@@ -1,4 +1,4 @@
-import { BaseField, FormFieldType } from "./fieldTypes";
+import { FormFieldType } from "./fieldTypes";
 import { FormDataCollectionType } from "./formTypes";
 import { FieldIdType, FormErrorsType, SupportedTypes } from "./primitiveTypes";
 
@@ -87,7 +87,7 @@ export type FieldPropValue<T> =
       isAsync?: boolean;
     };
 
-export type ProcessedFieldProps<T extends BaseField> = {
+export type ProcessedFieldProps<T> = {
   [K in keyof T]: T[K] extends FieldPropFunction<infer U>
     ? U
     : T[K] extends FieldPropValue<infer V>

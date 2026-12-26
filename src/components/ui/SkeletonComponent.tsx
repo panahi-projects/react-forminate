@@ -1,7 +1,5 @@
 import { FieldLayout } from "@/types";
 import React from "react";
-import Skeleton from "react-loading-skeleton";
-import "react-loading-skeleton/dist/skeleton.css";
 import "./SkeletonComponentStyle.css";
 
 export type SkeletonComponentType =
@@ -13,106 +11,70 @@ export type SkeletonComponentType =
   | "grid";
 
 interface SkeletonComponentProps {
-  type?: SkeletonComponentType;
-  itemsCount?: number;
-  layout?: FieldLayout;
-  height?: number;
-  width?: string | number;
-  baseOpacity?: number;
-  containerClassName?: string;
+  type: SkeletonComponentType;
+  itemsCount: number;
+  layout: FieldLayout;
 }
 
+const bar = (
+  part: string,
+  height: number,
+  width: string | number,
+  opacity = 0.2
+) => (
+  // Each bar sits on a line of text, which spaces them.
+  <div>
+    <span
+      className={`rf-skeleton skeleton-${part}`}
+      style={{ height, width, opacity }}
+    />
+  </div>
+);
+
 const SkeletonComponent: React.FC<SkeletonComponentProps> = ({
-  type = "text",
-  itemsCount = 1,
-  layout = "column",
-  height,
-  width,
-  baseOpacity = 0.2,
-  containerClassName = "",
+  type,
+  itemsCount,
+  layout,
 }) => {
-  // Render skeleton items based on type
-  const renderSkeletonItems = () => {
-    if (type === "checkbox" || type === "radio") {
-      return (
-        <div className={`skeleton-options-container ${layout}`}>
-          {Array.from({ length: itemsCount }).map((_, index) => (
-            <div key={index} className="skeleton-option-item">
-              <Skeleton
-                className={`skeleton-option-control ${type === "radio" ? "radio" : ""}`}
-                height={height || 16}
-                width={width || 16}
-                style={{ opacity: baseOpacity + 0.3 }}
-              />
-              <Skeleton
-                className="skeleton-option-label"
-                height={10}
-                width={80}
-                style={{ opacity: baseOpacity }}
-              />
-            </div>
-          ))}
+  const items = (list: string, item: string, content: React.ReactNode) => (
+    <div className={`skeleton-${list}-container ${layout}`}>
+      {Array.from({ length: itemsCount }, (_, index) => (
+        <div key={index} className={`skeleton-${item}-item`}>
+          {content}
         </div>
-      );
-    }
+      ))}
+    </div>
+  );
 
-    if (type === "grid") {
-      return (
-        <div className="skeleton-grid-container">
-          {Array.from({ length: itemsCount }).map((_, index) => (
-            <div key={index} className="skeleton-grid-item">
-              <Skeleton
-                className="skeleton-grid-image"
-                height={height || 120}
-                width={width || "100%"}
-                style={{ opacity: baseOpacity + 0.3 }}
-              />
-              <Skeleton
-                className="skeleton-grid-title"
-                height={16}
-                width="80%"
-                style={{ opacity: baseOpacity }}
-              />
-              <Skeleton
-                className="skeleton-grid-subtitle"
-                height={12}
-                width="60%"
-                style={{ opacity: baseOpacity }}
-              />
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    // Default skeleton for text, textarea, select
-    return (
-      <>
-        <Skeleton
-          className="skeleton-label"
-          height={10}
-          width="25%"
-          style={{ opacity: baseOpacity }}
-        />
-        <Skeleton
-          className={`skeleton-field ${type === "textarea" ? "skeleton-textarea" : ""}`}
-          height={height || (type === "textarea" ? 100 : 40)}
-          width={width || "100%"}
-          style={{ opacity: baseOpacity + 0.3 }}
-        />
-        <Skeleton
-          className="skeleton-description"
-          height={6}
-          width="40%"
-          style={{ opacity: baseOpacity - 0.1 }}
-        />
-      </>
-    );
-  };
-
+  // The form itself announces that its fields are loading.
   return (
-    <div className={`skeleton-container ${containerClassName}`}>
-      {renderSkeletonItems()}
+    <div className="skeleton-container" aria-hidden="true">
+      {type === "checkbox" || type === "radio" ? (
+        items(
+          "options",
+          "option",
+          <>
+            {bar(`option-control ${type}`, 16, 16, 0.5)}
+            {bar("option-label", 10, 80)}
+          </>
+        )
+      ) : type === "grid" ? (
+        items(
+          "grid",
+          "grid",
+          <>
+            {bar("grid-image", 120, "100%", 0.5)}
+            {bar("grid-title", 16, "80%")}
+            {bar("grid-subtitle", 12, "60%")}
+          </>
+        )
+      ) : (
+        <>
+          {bar("label", 10, "25%")}
+          {bar("field", type === "textarea" ? 100 : 40, "100%", 0.5)}
+          {bar("description", 6, "40%", 0.1)}
+        </>
+      )}
     </div>
   );
 };

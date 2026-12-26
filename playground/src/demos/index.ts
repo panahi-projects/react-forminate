@@ -1,4 +1,5 @@
 import { conditionalDemo } from "./conditional";
+import { conditionsDemo } from "./conditions";
 import { controlDemo } from "./control";
 import { dynamicDemo } from "./dynamic";
 import { extensibilityDemo } from "./extensibility";
@@ -6,6 +7,7 @@ import { filesDemo } from "./files";
 import { inputsDemo } from "./inputs";
 import { layoutDemo } from "./layout";
 import { multiFormDemo } from "./multi-form";
+import { optionStatesDemo } from "./option-states";
 import { overviewDemo } from "./overview";
 import { selectionDemo } from "./selection";
 import { stylingDemos } from "./styling";
@@ -20,7 +22,9 @@ export const demos: Demo[] = [
   layoutDemo,
   validationDemo,
   conditionalDemo,
+  conditionsDemo,
   dynamicDemo,
+  optionStatesDemo,
   controlDemo,
   extensibilityDemo,
   multiFormDemo,

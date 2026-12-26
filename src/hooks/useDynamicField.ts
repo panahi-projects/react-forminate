@@ -1,7 +1,7 @@
-import { BaseField, ProcessedFieldProps } from "@/types";
+import { FormFieldType, ProcessedFieldProps } from "@/types";
 import { useFormWatch, useProcessedField } from "./formStoreHooks";
 
-export const useDynamicField = <T extends BaseField>(fieldProps: T) => {
+export const useDynamicField = <T extends FormFieldType>(fieldProps: T) => {
   const watcher = useFormWatch();
   const fieldErrors: string = watcher.get("errors", fieldProps.fieldId) || "";
 
