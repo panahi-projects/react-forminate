@@ -1,4 +1,5 @@
 import { useFormWatch, useProcessedField } from "@/hooks/formStoreHooks";
+import { useOptionsStatus } from "@/hooks/useOptionsStatus";
 import {
   BaseField,
   CheckboxFieldType,
@@ -16,9 +17,7 @@ import React, {
   ReactNode,
   Suspense,
   useContext,
-  useEffect,
   useMemo,
-  useState,
 } from "react";
 import { FieldWrapper } from "../FieldWrapper";
 import { FieldCell } from "../FieldWrapper/FieldCell";
@@ -72,20 +71,6 @@ type FieldWithOptions = BaseField & {
   dynamicOptions?: dynamicOptionsType;
 };
 
-// Imported right away, not once it is needed: a request that fails may mean
-// that nothing else can be loaded either. Without it the field works as well.
-const useOptionsStatus = (isNeeded: boolean) => {
-  const [Status, setStatus] = useState<FC<{ field: FieldWithOptions }>>();
-  useEffect(() => {
-    if (isNeeded)
-      import("../OptionsStatus/OptionsStatus").then(
-        (module) => setStatus(() => module.default),
-        () => {}
-      );
-  }, [isNeeded]);
-  return isNeeded ? Status : undefined;
-};
-
 type ExtendedFormField = FormFieldType & {
   showSkeletonLoading?: boolean;
   skeleton?: ReactNode;
@@ -115,7 +100,9 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         ? { ...field, options: loadedOptions ?? [] }
         : field;
     }, [processed, hasOptions, loadedOptions]);
-    const Status = useOptionsStatus(hasOptions && !!allProps.dynamicOptions);
+    const Status = useOptionsStatus(
+      hasOptions && !!allProps.dynamicOptions
+    )?.default;
     const processedProps = useMemo(() => withValidStyles(allProps), [allProps]);
     // Form-level options are the default; a field's own value wins.
     const { disableDefaultStyling: formDisableDefaultStyling, skeleton: form } =

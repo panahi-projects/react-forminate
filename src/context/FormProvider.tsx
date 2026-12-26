@@ -125,6 +125,7 @@ const createFormController = (
     update: (prev: Record<string, string>) => Record<string, string>
   ) => store.set("errors", update);
   const timers = new Map<FieldIdType, ReturnType<typeof setTimeout>>();
+  const pending = store.pending!;
 
   let mapsFor: FormDataCollectionType | undefined;
   let dependencyMap: Record<string, string[]> = {};
@@ -217,9 +218,7 @@ const createFormController = (
     // to wait: afterChange calls this again then.
     if (
       clearMissing === undefined &&
-      Object.keys(lastValues).some(
-        (id) => timers.has(id) && delays[id] !== undefined
-      )
+      Object.keys(lastValues).some((id) => pending.has(id))
     )
       return;
     const key = JSON.stringify(lastValues);
@@ -305,9 +304,11 @@ const createFormController = (
     });
 
     // Only fetch for dependent fields
-    dependents?.forEach((dependentId) => {
-      fetchIfStale(dependentId, values, true);
-    });
+    return Promise.all(
+      dependents?.map((dependentId) =>
+        fetchIfStale(dependentId, values, true)
+      ) ?? []
+    );
   };
 
   const setValue = (fieldId: FieldIdType, value: SupportedTypes) => {
@@ -329,14 +330,16 @@ const createFormController = (
 
     // One timer per field: typing in another field must not cancel the
     // checks still pending for this one.
-    clearTimeout(timers.get(fieldId));
-    timers.set(
-      fieldId,
-      setTimeout(() => {
-        timers.delete(fieldId);
-        afterChange(fieldId, value);
-      }, delays[fieldId] ?? DEFAULT_DEBOUNCE)
-    );
+    const stop = () => clearTimeout(timers.get(fieldId));
+    const run = async () => {
+      stop();
+      await afterChange(fieldId, value);
+      // Unless the value has changed again.
+      if (pending.get(fieldId) === run) pending.delete(fieldId);
+    };
+    stop();
+    timers.set(fieldId, setTimeout(run, delays[fieldId] ?? DEFAULT_DEBOUNCE));
+    if (delays[fieldId] !== undefined) pending.set(fieldId, run);
 
     const optionsBefore = computedOptions.map(optionsOf);
     store.setKey("values", fieldId, value);
@@ -353,6 +356,7 @@ const createFormController = (
   const cancelPending = () => {
     timers.forEach(clearTimeout);
     timers.clear();
+    pending.clear();
     runs.clear();
     formRun = {};
   };

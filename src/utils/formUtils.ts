@@ -122,48 +122,29 @@ export const getFieldDependencies = (field: FormFieldType): FieldIdType[] => {
   return Array.from(dependencies);
 };
 
+/** Maps a field id to the ids of the fields that declare it in a `dependsOn`. */
 export const collectFieldDependencies = (
   formFields: FormFieldType[],
-  parentMap: Record<string, Set<string>> = {}
+  // Without a prototype, so that an id like "constructor" is not in it.
+  map: Record<string, string[]> = Object.create(null)
 ): Record<string, string[]> => {
-  function extractDependsOn(field: any): string[] {
-    const deps: string[] = [];
+  for (const field of formFields) {
+    if (!field.fieldId) continue;
     for (const key in field) {
-      const dependsOn = field[key]?.dependsOn;
+      const dependsOn = (field as any)[key]?.dependsOn;
       // dynamicOptions also takes a single id; the others take a list.
-      if (Array.isArray(dependsOn)) deps.push(...dependsOn);
-      else if (key === "dynamicOptions" && dependsOn) deps.push(dependsOn);
-    }
-    return deps;
-  }
-
-  function traverse(fields: FormFieldType[]) {
-    for (const field of fields) {
-      if (!field.fieldId) continue;
-
-      const dependencies = extractDependsOn(field);
-      for (const dep of dependencies) {
-        if (!parentMap[dep]) {
-          parentMap[dep] = new Set();
-        }
-        parentMap[dep].add(field.fieldId);
-      }
-
-      if (Array.isArray(field.fields)) {
-        traverse(field.fields);
+      if (!Array.isArray(dependsOn) && key !== "dynamicOptions") continue;
+      for (const id of [dependsOn].flat()) {
+        // An object is no id, and maybe nothing that can be a key.
+        if (!id || typeof id === "object") continue;
+        const dependents = (map[id] ??= []);
+        if (!dependents.includes(field.fieldId)) dependents.push(field.fieldId);
       }
     }
+    if (Array.isArray(field.fields))
+      collectFieldDependencies(field.fields, map);
   }
-
-  traverse(formFields);
-
-  // Convert sets to arrays
-  const result: Record<string, string[]> = {};
-  for (const key in parentMap) {
-    result[key] = Array.from(parentMap[key]);
-  }
-
-  return result;
+  return map;
 };
 
 /**

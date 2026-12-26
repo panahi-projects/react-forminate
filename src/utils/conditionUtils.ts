@@ -97,18 +97,26 @@ export const evaluateCondition = (
     if (isSingleCondition(node)) {
       const { dependsOn } = node;
       const hasSeveral = Array.isArray(dependsOn);
-      if (reads) [dependsOn].flat().forEach((key) => reads.add(key));
-      const parentValue = hasSeveral
-        ? dependsOn.map((dep) => values[dep])
-        : values[dependsOn];
-      const result = compareValues(
-        parentValue,
-        node.condition,
-        node.value,
-        hasSeveral
-      );
-      // Nothing was entered yet, so no condition on it holds.
-      return result && parentValue !== null && parentValue !== undefined;
+      if (!hasSeveral && typeof dependsOn === "object") return;
+      try {
+        const parentValue = hasSeveral
+          ? dependsOn.map((dep) => values[dep])
+          : values[dependsOn];
+        // Only now: a key that can't be looked up must not get into `reads`.
+        if (reads) [dependsOn].flat().forEach((key) => reads.add(key));
+        const result = compareValues(
+          parentValue,
+          node.condition,
+          node.value,
+          hasSeveral
+        );
+        // Nothing was entered yet, so no condition on it holds.
+        return result && parentValue !== null && parentValue !== undefined;
+      } catch {
+        // JSON can hold objects that can't be turned into a text or a key, such
+        // as {"toString": 1, "valueOf": 1}.
+        return;
+      }
     }
 
     const [name, another] = ["and", "or", "not"].filter((key) => key in node);

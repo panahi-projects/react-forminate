@@ -107,15 +107,20 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         // A second submit is ignored, unless the form was reset or replaced by
         // another one (the next step, say) since the first.
         const submit = submitKey();
-        if (
-          pendingSubmit.current === submit ||
-          isSubmitDisabled(formDataRef.current, watcher.store.getState().values)
-        )
-          return;
+        const { getState, pending } = watcher.store;
+        const isDisabled = () =>
+          isSubmitDisabled(formDataRef.current, getState().values);
+        if (pendingSubmit.current === submit || isDisabled()) return;
         pendingSubmit.current = submit;
 
         const run = async () => {
-          const { values } = watcher.store.getState();
+          if (pending?.size) {
+            // One update can cause another: a dropped choice is a change too.
+            while (pending.size) await pending.values().next().value!();
+            // The form may have been reset or disabled by now.
+            if (submitKey() !== submit || isDisabled()) return;
+          }
+          const { values } = getState();
           setIsValidating(true);
           try {
             const isValid = await validateForm(formDataRef.current);

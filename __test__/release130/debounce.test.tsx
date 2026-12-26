@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DynamicForm } from "@/index";
@@ -130,5 +130,170 @@ describe("debounce of dependent requests", () => {
     type("x", "1");
     await sleep(5);
     expect(queries().slice(1)).toEqual(["1"]);
+  });
+});
+
+describe("a submit before the dependent options have followed", () => {
+  // The options of a parent are its value with 1 and 2 behind it.
+  const optionsOf = (parent: string, extra: string[] = []) =>
+    json([`${parent}1`, `${parent}2`, ...extra]);
+  const parentIn = (url: string) => /q=(\w*)/.exec(url)?.[1] ?? "";
+  const on = (fieldId: string, dependsOn: string, rest: any = {}) => ({
+    fieldId,
+    type: "select",
+    label: fieldId,
+    dynamicOptions: {
+      endpoint: `/${fieldId}`,
+      params: { q: dependsOn },
+      dependsOn: [dependsOn],
+      fetchOnInit: true,
+      ...rest,
+    },
+  });
+  const start = (type: string, rest: any = {}, options: any = {}) =>
+    renderForm(
+      [
+        text("x", { _defaultValue: "A" }),
+        { ...on("s", "x", rest), type, _defaultValue: "A1" },
+      ],
+      { options: { debounce: 300, ...options } }
+    );
+  beforeEach(() => {
+    fetchMock.mockImplementation(async (url) => optionsOf(parentIn(url)));
+  });
+
+  it.each([
+    ["select", {}],
+    ["select", { fetchOnInit: false }],
+    ["radio", {}],
+    ["gridview", {}],
+  ])("waits for them and drops the choice: %s, %o", async (fieldType, rest) => {
+    const { submit } = await start(fieldType, rest);
+    await sleep(30);
+    type("x", "B");
+    expect((await submit()).values).toEqual({ x: "B", s: "" });
+    // Nothing is left to do later.
+    const count = fetchMock.mock.calls.length;
+    await sleep(350);
+    expect(fetchMock).toHaveBeenCalledTimes(count);
+  });
+
+  it.each(["select", "gridview"])(
+    "keeps a choice that is still offered: %s",
+    async (fieldType) => {
+      fetchMock.mockImplementation(async (url) =>
+        optionsOf(parentIn(url), ["A1"])
+      );
+      const { submit } = await start(fieldType);
+      await sleep(30);
+      type("x", "B");
+      expect((await submit()).values).toEqual({ x: "B", s: "A1" });
+    }
+  );
+
+  it("waits for a request that is already on its way", async () => {
+    for (const fieldType of ["select", "gridview"]) {
+      const { submit, unmount } = await start(fieldType, {}, { debounce: 20 });
+      await sleep(30);
+      fetchMock.mockImplementation(async (url) => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return optionsOf(parentIn(url));
+      });
+      type("x", "B");
+      await sleep(50);
+      expect((await submit()).values).toEqual({ x: "B", s: "" });
+      unmount();
+    }
+  });
+
+  it("follows a chain of fields to its end", async () => {
+    const { submit } = await renderForm(
+      [
+        text("x", { _defaultValue: "A" }),
+        { ...on("s", "x"), _defaultValue: "A1" },
+        { ...on("t", "s"), _defaultValue: "A11" },
+      ],
+      { options: { debounce: 300 } }
+    );
+    await sleep(30);
+    type("x", "B");
+    expect((await submit()).values).toEqual({ x: "B", s: "", t: "" });
+  });
+
+  it("drops the choice as well when the request fails", async () => {
+    const { submit } = await start("select");
+    await sleep(30);
+    fetchMock.mockRejectedValue(new Error("offline"));
+    type("x", "B");
+    expect((await submit()).values).toEqual({ x: "B", s: "" });
+  });
+
+  it.each(["select", "gridview"])(
+    "a parent changed back sends nothing and keeps the choice: %s",
+    async (fieldType) => {
+      const { submit } = await start(fieldType);
+      await sleep(30);
+      type("x", "B");
+      type("x", "A");
+      expect((await submit()).values).toEqual({ x: "A", s: "A1" });
+    }
+  );
+
+  it("a submit that the dropped choice disables does not go through", async () => {
+    const { container, onSubmit } = await start(
+      "select",
+      {},
+      {
+        submit: {
+          disabled: { dependsOn: "s", condition: "equals", value: "" },
+        },
+      }
+    );
+    await sleep(30);
+    type("x", "B");
+    fireEvent.submit(container.querySelector("form")!);
+    await sleep(50);
+    expect(byId("s").value).toBe("");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("a reset in the meantime cancels the submit", async () => {
+    const reset = {
+      fieldId: "r",
+      type: "button",
+      label: "r",
+      text: "reset",
+      buttonType: "reset",
+    };
+    const { container, onSubmit, submit, getByText } = await renderForm(
+      [
+        text("x", { _defaultValue: "A" }),
+        { ...on("s", "x"), _defaultValue: "A1" },
+        reset,
+      ],
+      { options: { debounce: 300 } }
+    );
+    await sleep(30);
+    type("x", "B");
+    await act(async () => {
+      fireEvent.submit(container.querySelector("form")!);
+      fireEvent.click(getByText("reset"));
+    });
+    await sleep(30);
+    expect(byId("x").value).toBe("A");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect((await submit()).values).toMatchObject({ x: "A" });
+  });
+
+  it("without the option, a submit waits for nothing, as before", async () => {
+    const { submit } = await start(
+      "select",
+      { fetchOnInit: false },
+      { debounce: undefined }
+    );
+    fetchMock.mockClear();
+    type("x", "B");
+    expect((await submit()).values).toEqual({ x: "B", s: "A1" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
