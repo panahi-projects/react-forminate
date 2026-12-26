@@ -1,12 +1,20 @@
 import { Control } from "@/components/StyledElements";
 import { useFormTheme } from "@/context/FormTheme";
-import { PropertyProcessor } from "@/helpers/propertyProcessor";
+import { processProp } from "@/helpers/propertyProcessor";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { FormDataCollectionType } from "@/types";
 import { asNode, asStyle } from "@/utils/globalUtils";
 import { resolveCondition } from "@/utils/conditionUtils";
-import React from "react";
+import React, { createContext } from "react";
+
+/**
+ * The schema of the DynamicForm around a field. It can differ from the one of
+ * the provider, which several of them can share.
+ */
+export const FormDataContext = createContext<FormDataCollectionType | null>(
+  null
+);
 
 /** Whether `options.submit.disabled` keeps the form from being submitted. */
 export const isSubmitDisabled = (
@@ -14,7 +22,7 @@ export const isSubmitDisabled = (
   values: Record<string, any>,
   reads: Set<string | undefined> = new Set()
 ): boolean => {
-  const value = PropertyProcessor.process(
+  const value = processProp(
     formSchema.options?.submit?.disabled,
     { fieldId: "options", values, formSchema },
     reads,

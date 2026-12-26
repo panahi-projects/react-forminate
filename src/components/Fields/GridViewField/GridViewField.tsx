@@ -37,6 +37,8 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   const dependencies = JSON.stringify(
     [dependsOn ?? []].flat().map((id) => values[id])
   );
+  const latestDependencies = useRef(dependencies);
+  latestDependencies.current = dependencies;
   const [query, setQuery] = useState({ page: 1, dependencies });
   const { page } = query;
   // The page as the API counts it.
@@ -46,6 +48,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   const firstQuery = useRef(query);
   const shownDependencies = useRef(dependencies);
   const lastRequest = useRef({});
+  const isIgnored = useRef(false);
   const latestValue = useRef(values[fieldId]);
   latestValue.current = values[fieldId];
   const previousValue = useRef(values[fieldId]);
@@ -62,6 +65,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
 
   const fetchData = async () => {
     const request = (lastRequest.current = {});
+    isIgnored.current = false;
     setLoading(true);
     const options: unknown = await fetchDynamicOptions(fieldId, values, {
       page: apiPage,
@@ -69,6 +73,10 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
     });
     // Another page was asked for in the meantime.
     if (request !== lastRequest.current) return;
+    // These items belong to other dependencies than the current ones, which
+    // startOver requests in a moment. Until then it goes on loading.
+    isIgnored.current = query.dependencies !== latestDependencies.current;
+    if (isIgnored.current) return;
     setLoading(false);
     setFailed(!Array.isArray(options));
 
@@ -103,10 +111,12 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
         ),
     [formSchema, dependsOn]
   );
-  const goToStart = (next: string) =>
+  const goToStart = (next: string) => {
+    const isForced = isIgnored.current;
     setQuery((q) =>
-      q.dependencies === next ? q : { page: 1, dependencies: next }
+      q.dependencies === next && !isForced ? q : { page: 1, dependencies: next }
     );
+  };
   const startOver = useDebouncedCallback(
     goToStart,
     Math.max(...delays.map((delay) => delay ?? DEFAULT_DEBOUNCE), 0)

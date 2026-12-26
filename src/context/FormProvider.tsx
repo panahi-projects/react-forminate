@@ -21,11 +21,12 @@ import {
   SelectFieldType,
 } from "@/types";
 import {
+  allFields,
   collectEqualToDependents,
   collectFieldDependencies,
   debounceOf,
   DEFAULT_DEBOUNCE,
-  FieldProcessor,
+  fieldProcessor,
   findFieldById,
   isChoiceField,
   withValidFields,
@@ -75,31 +76,8 @@ type Latest = {
     formSchema: FormDataCollectionType;
   } & Pick<
     ReturnType<typeof useDynamicOptions>,
-    "fetchDynamicOptions" | "dropDynamicOptions"
+    "fetchDynamicOptions" | "cancelDynamicOptions" | "dropDynamicOptions"
   >;
-};
-
-const collectFetchOnInit = (fields: FormFieldType[], ids: string[] = []) => {
-  for (const field of fields) {
-    if (isChoiceField(field) && field.dynamicOptions?.fetchOnInit) {
-      ids.push(field.fieldId);
-    }
-    if (field.fields?.length) collectFetchOnInit(field.fields, ids);
-  }
-  return ids;
-};
-
-// Fields whose `options` are computed from other values.
-const collectComputedOptions = (
-  fields: FormFieldType[],
-  found: FormFieldType[] = []
-) => {
-  for (const field of fields) {
-    const { options } = field as { options?: unknown };
-    if (options && !Array.isArray(options)) found.push(field);
-    if (field.fields?.length) collectComputedOptions(field.fields, found);
-  }
-  return found;
 };
 
 // Rebuilds a value only when one of the things it is built from changes.
@@ -130,6 +108,7 @@ const createFormController = (
   let mapsFor: FormDataCollectionType | undefined;
   let dependencyMap: Record<string, string[]> = {};
   let equalToDependents: Record<string, string[]> = {};
+  // Fields whose `options` are computed from other values.
   let computedOptions: FormFieldType[] = [];
   let delays: Record<string, number | undefined> = {};
   const dependencyMaps = () => {
@@ -140,7 +119,10 @@ const createFormController = (
       delays = {};
       dependencyMap = collectFieldDependencies(fields);
       equalToDependents = collectEqualToDependents(fields);
-      computedOptions = collectComputedOptions(fields);
+      computedOptions = allFields(fields).filter((field) => {
+        const { options } = field as { options?: unknown };
+        return options && !Array.isArray(options);
+      });
     }
     return { dependencyMap, equalToDependents, computedOptions };
   };
@@ -203,6 +185,23 @@ const createFormController = (
     FieldIdType,
     { key: string; request: Promise<unknown> }
   >();
+  // An answer for other values than the current ones would replace the options
+  // and drop a choice that is offered. The first listener, so that the ones
+  // that request options for the new values find it done.
+  store.subscribe(() =>
+    loading.forEach(({ key }, fieldId) => {
+      const field = findFieldById(fieldId, schema().fields) as SelectFieldType;
+      if (
+        field &&
+        JSON.stringify(dependencyValues(field, store.getState().values)) !== key
+      ) {
+        loading.delete(fieldId);
+        // Without options of the previous values, those are requested again.
+        if (!latest.current.cancelDynamicOptions(fieldId))
+          caches.delete(fieldId);
+      }
+    })
+  );
   // clearMissing: true drops a choice that is no longer offered, false keeps
   // it, and without it only a changed dependency drops it.
   const fetchIfStale = async (
@@ -210,7 +209,7 @@ const createFormController = (
     values: Record<string, any>,
     clearMissing?: boolean
   ) => {
-    const field = findFieldById(fieldId, schema().fields, values);
+    const field = findFieldById(fieldId, schema().fields);
     if (!field || !isChoiceField(field) || !field.dynamicOptions) return;
 
     const lastValues = dependencyValues(field, values);
@@ -285,12 +284,7 @@ const createFormController = (
       const field = findFieldById(id, formSchema.fields);
       if (
         field &&
-        FieldProcessor.getInstance().readsValue(
-          field,
-          fieldId,
-          values,
-          formSchema
-        )
+        fieldProcessor.readsValue(field, fieldId, values, formSchema)
       )
         checkField(id, values[id], true);
     });
@@ -315,11 +309,9 @@ const createFormController = (
     // Only selections can be dropped, so forms without computed options skip it.
     const optionsOf = (field: FormFieldType): unknown =>
       (
-        FieldProcessor.getInstance().process(
-          field,
-          store.getState().values,
-          schema()
-        ) as { options?: unknown }
+        fieldProcessor.process(field, store.getState().values, schema()) as {
+          options?: unknown;
+        }
       ).options;
     const { computedOptions } = dependencyMaps();
     if (!(fieldId in delays))
@@ -395,7 +387,7 @@ const createFormController = (
       const field = findFieldById(fieldId, schema().fields);
       return (
         field &&
-        (FieldProcessor.getInstance().process(
+        (fieldProcessor.process(
           field,
           store.getState().values,
           schema()
@@ -406,6 +398,7 @@ const createFormController = (
       shouldShowField(field, store.getState().values, schema()),
     observer,
     resetForm: () => {
+      const requested = new Set([...caches.keys(), ...loading.keys()]);
       cancelPending();
       store.reset({
         ...store.getState(),
@@ -416,7 +409,7 @@ const createFormController = (
       });
       // Options loaded for the values from before the reset.
       const { values } = store.getState();
-      new Set([...caches.keys(), ...loading.keys()]).forEach((fieldId) => {
+      requested.forEach((fieldId) => {
         const field = findFieldById(fieldId, schema().fields) as
           | SelectFieldType
           | undefined;
@@ -565,12 +558,8 @@ const FormStateProvider: React.FC<FormProviderType> = ({
     })
   );
   const [observer] = useState(() => new Observer());
-  const {
-    dynamicOptions,
-    dynamicOptionsState,
-    fetchDynamicOptions,
-    dropDynamicOptions,
-  } = useDynamicOptions(formSchema, allowedOrigins);
+  const { dynamicOptions, dynamicOptionsState, ...requests } =
+    useDynamicOptions(formSchema, allowedOrigins);
   // Published after the commit, as the contexts did before the store: code
   // that awaits fetchDynamicOptions and then sets state from a stale closure
   // relies on an effect correcting it afterwards (GridViewField does).
@@ -583,8 +572,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   latest.current = {
     registry,
     formSchema,
-    fetchDynamicOptions,
-    dropDynamicOptions,
+    ...requests,
   };
 
   const controller = useMemo(
@@ -607,7 +595,11 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   // Options with fetchOnInit load on mount, and again on later changes once
   // a value they depend on changed or their cache expired.
   useEffect(() => {
-    const ids = collectFetchOnInit(formSchema.fields);
+    const ids = allFields(formSchema.fields)
+      .filter(
+        (field) => isChoiceField(field) && field.dynamicOptions?.fetchOnInit
+      )
+      .map((field) => field.fieldId);
     if (!ids.length) return;
     let lastState: unknown;
     const fetchAll = () => {

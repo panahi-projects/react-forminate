@@ -45,10 +45,10 @@ export const asStyle = (value: any): React.CSSProperties | undefined =>
 const warned = new Set<string>();
 
 /** For what is found again at every render or keystroke. */
-export const warnOnce = (message: string) => {
+export const warnOnce = (message: string, ...details: unknown[]) => {
   if (warned.has(message)) return;
   warned.add(message);
-  console.warn(`react-forminate: ${message}`);
+  console.warn(`react-forminate: ${message}`, ...details);
 };
 
 /** The options of a field, each with a value and a label that can be shown. */

@@ -3,6 +3,19 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.1] - 2026-12-26
+
+Three bug fixes. Schemas need no changes, and the size is about the same.
+
+### Fixed
+
+- **A computed prop whose `fn` throws took the whole form down**, or, written as a bare function, was used as the value itself. It now counts as not set, as one that returns a promise does, and is computed again when a value changes:
+  - `defaultValue` is used if there is one. Without it, `required` stays on, `options` is an empty list, a field with a failing `visibility` is shown and one with a failing `disabled` is enabled, so that it is validated. A choice that was made before `options` failed is dropped, as when it is no longer offered.
+  - While `options.submit.disabled` throws, the form can't be submitted.
+  - The console names the field and the prop once, with the error. That is new where `defaultValue` already caught it.
+- **`dynamicOptions` could show the options of a previous parent value.** If the parent went from A to B and back to A while the request for B was running, B's options stayed under A, or a choice that A offers was dropped. The answer for a value that is no longer current is now ignored, and its request is cancelled, on `select`, `multiSelect`, `radio` and `checkbox`. A `gridview` goes on showing that it loads until the items of the current value are there.
+- **A `button` field with `buttonType: "submit"` ignored `options.submit.disabled`**: it validated the form and called its `onClick`. It is now disabled for as long as the form can't be submitted, like the form's own submit button. Buttons with `reset` or `button` are not affected.
+
 ## [1.3.0] - 2026-12-26
 
 Conditions for more than visibility, a submit button you can control, and `dynamicOptions` that tell the user what is going on. Schemas need no changes, but read "Changed" if you use `dynamicOptions` or have your own styles for the skeletons.

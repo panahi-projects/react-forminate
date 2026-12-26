@@ -16,7 +16,7 @@ import {
   ownContextValues,
 } from "@/context/formStore";
 import { FormFieldType } from "@/types";
-import { FieldProcessor, ProcessedField } from "@/utils";
+import { fieldProcessor, ProcessedField } from "@/utils";
 import { useContext, useMemo, useRef, useSyncExternalStore } from "react";
 
 const noopSubscribe = () => () => {};
@@ -156,7 +156,7 @@ export const useProcessedField = <T extends FormFieldType>(
 ) => {
   const { formSchema, actions } = watcher.context;
   const ref = useRef<ProcessedField<T> | null>(null);
-  const entry = FieldProcessor.getInstance().refresh(
+  const entry = fieldProcessor.refresh(
     ref.current,
     field,
     watcher.store.getState().values,

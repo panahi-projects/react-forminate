@@ -1,9 +1,14 @@
+import {
+  FormDataContext,
+  isSubmitDisabled,
+} from "@/components/DynamicForm/SubmitButton";
 import { Control } from "@/components/StyledElements";
 import { useFormActions, useFormValues, useOptimizedField } from "@/hooks";
 import { useFormTheme } from "@/context/FormTheme";
+import { useFormStore } from "@/hooks/formStoreHooks";
 import { ButtonFieldType } from "@/types";
 import { asNode } from "@/utils";
-import React, { useCallback } from "react";
+import React, { useCallback, useContext } from "react";
 
 const ButtonField: React.FC<ButtonFieldType> = (props) => {
   const {
@@ -16,6 +21,12 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
   const { unstyled } = useFormTheme();
   const formValues = useFormValues();
   const { validateForm } = useFormActions();
+  const { formSchema } = useFormStore();
+  const formData = useContext(FormDataContext) ?? formSchema;
+  const isBlocked = () =>
+    fieldProps.buttonType === "submit" &&
+    isSubmitDisabled(formData, formValues);
+  const blocked = isBlocked();
 
   // Handle submit button functionality
   const handleClick = useCallback(
@@ -93,10 +104,14 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
       data-variant={variant}
       data-size={size}
       type={fieldProps.buttonType || "button"}
-      disabled={fieldParams.disabled || loading || undefined}
+      disabled={fieldParams.disabled || loading || blocked || undefined}
+      aria-disabled={blocked || fieldParams["aria-disabled"]}
       aria-busy={loading || undefined}
       {...htmlHandlers}
       onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+        // Asked again: a function can answer differently without a new value,
+        // and a button from the theme may ignore `disabled`.
+        if (isBlocked()) return;
         onCustomClick?.(event as React.MouseEvent<any>);
         handleClick(event);
       }}

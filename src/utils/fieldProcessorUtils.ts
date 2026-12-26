@@ -1,4 +1,4 @@
-import { PropertyProcessor } from "@/helpers/propertyProcessor";
+import { processFieldProps } from "@/helpers/propertyProcessor";
 import {
   FormDataCollectionType,
   FormFieldType,
@@ -51,19 +51,10 @@ const forwardHandlers = (
   return forwarded;
 };
 
-export class FieldProcessor {
-  private static instance: FieldProcessor;
+class FieldProcessor {
   // Per field object: two forms never share an entry, whatever their ids, and
   // an entry goes away with its schema.
   private cache = new WeakMap<object, ProcessedField<any>>();
-  private constructor() {}
-
-  public static getInstance(): FieldProcessor {
-    if (!FieldProcessor.instance) {
-      FieldProcessor.instance = new FieldProcessor();
-    }
-    return FieldProcessor.instance;
-  }
 
   public process<T extends FormFieldType>(
     field: T,
@@ -144,7 +135,7 @@ export class FieldProcessor {
     reads: Set<string | undefined> = new Set(),
     holders?: Holder[]
   ): ProcessedFieldProps<T> {
-    let processed: any = PropertyProcessor.processFieldProps(
+    let processed: any = processFieldProps(
       field,
       { fieldId: field.fieldId, values, fieldSchema: field, formSchema },
       reads
@@ -176,3 +167,5 @@ export class FieldProcessor {
     return processed;
   }
 }
+
+export const fieldProcessor = new FieldProcessor();
