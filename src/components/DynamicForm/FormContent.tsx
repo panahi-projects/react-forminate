@@ -13,6 +13,7 @@ import React, {
 import { DynamicFormField } from "../DynamicFormField";
 import { useFieldComponents } from "../DynamicFormField/fieldRegistry";
 import { extractFieldTypes, scrollToFirstError } from "@/utils/fieldUtils";
+import { asStyle } from "@/utils/globalUtils";
 import "./FormStyle.css";
 import "./SubmitStyle.css";
 
@@ -43,7 +44,7 @@ interface FormContentProps extends DynamicFormType {
  * Optimized for performance with memoization and reduced re-renders
  */
 const FormContent: React.FC<FormContentProps> = React.memo(
-  ({ formData, onSubmit, isLoading }) => {
+  ({ formId, formData, onSubmit, isLoading }) => {
     // Re-render for errors only; values are read when the form submits.
     const watcher = useFormWatch();
     const { unstyled } = useFormTheme();
@@ -99,21 +100,37 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     );
     const allFieldsLoaded = useFieldComponents(fieldTypes);
 
+    // The submit that is still being validated or handled by the app.
+    const pendingSubmit = useRef("");
+
     // Memoized submit handler with stable dependencies
     const handleSubmit = useCallback(
       async (e: React.FormEvent) => {
         e.preventDefault();
-        const { values } = watcher.store.getState();
-        setIsValidating(true);
+        // A second submit is ignored, unless the form was reset or replaced by
+        // another one (the next step, say) since the first.
+        const submit = `${watcher.store.resets}/${formId ?? formDataRef.current.formId}`;
+        if (pendingSubmit.current === submit) return;
+        pendingSubmit.current = submit;
 
+        const run = async () => {
+          const { values } = watcher.store.getState();
+          setIsValidating(true);
+          try {
+            const isValid = await validateForm(formDataRef.current);
+            return onSubmit?.(values, isValid);
+          } finally {
+            setIsValidating(false);
+          }
+        };
         try {
-          const isValid = await validateForm(formDataRef.current);
-          onSubmit?.(values, isValid);
+          // A rejection of onSubmit goes on to the app's error reporting.
+          await run();
         } finally {
-          setIsValidating(false);
+          if (pendingSubmit.current === submit) pendingSubmit.current = "";
         }
       },
-      [onSubmit, validateForm, watcher]
+      [formId, onSubmit, validateForm, watcher]
     );
 
     // Memoized loading overlay
@@ -153,7 +170,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
                 "submit-button-container",
                 submit?.containerClassName
               )}
-              style={submit?.containerStyles}
+              style={asStyle(submit?.containerStyles)}
             >
               <Control
                 control="button"
@@ -162,7 +179,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
                 defaultClass="submit-button"
                 type="submit"
                 className={submit?.className}
-                style={submit?.styles}
+                style={asStyle(submit?.styles)}
                 disabled={isLoading}
                 aria-disabled={isLoading}
               >
@@ -187,9 +204,9 @@ const FormContent: React.FC<FormContentProps> = React.memo(
       return formData.fields.map((field) => (
         <DynamicFormField
           key={field.fieldId}
-          {...field}
           skeleton={skeleton?.component}
           showSkeletonLoading={skeleton?.visible}
+          {...field}
         />
       ));
     }, [formData.fields, skeleton]);
@@ -233,7 +250,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
                   gridTemplateColumns:
                     layout?.layoutConfig?.gridTemplateColumns ||
                     "repeat(12, 1fr)",
-                  ...layout?.layoutConfig,
+                  ...asStyle(layout?.layoutConfig),
                 }
           }
         >

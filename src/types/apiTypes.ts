@@ -19,7 +19,8 @@ export type APIPaginationType = {
   skipKey?: string; // optional, if using skip
   pageMode?: "page" | "skip"; // determines if using page or skip
   startPage?: number; // e.g., 0 or 1
-  metadataPath?: string; // path to access metadata like total pages
+  /** @deprecated Has no effect. Set `maxPage` to disable "Next" on the last page. */
+  metadataPath?: string;
 };
 
 export interface DynamicOptionsCache {

@@ -24,6 +24,8 @@ export type FormSlice = keyof FormState;
 export type FormStoreReader = {
   getState: () => FormState;
   subscribe: (listener: () => void) => () => void;
+  /** How often the form was reset; unknown for an overridden form. */
+  resets?: number;
 };
 
 export type FormStore = FormStoreReader & {
@@ -47,7 +49,8 @@ export const createFormStore = (initial: FormState): FormStore => {
     listeners.forEach((listener) => listener());
   };
 
-  return {
+  const store: FormStore = {
+    resets: 0,
     getState: () => state,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -69,8 +72,12 @@ export const createFormStore = (initial: FormState): FormStore => {
       if (key in prev && Object.is(prev[key], value)) return;
       commit({ ...state, [slice]: { ...prev, [key]: value } });
     },
-    reset: commit,
+    reset: (next) => {
+      store.resets!++;
+      commit(next);
+    },
   };
+  return store;
 };
 
 type FormActions = FormContextMap[string]["actions"];

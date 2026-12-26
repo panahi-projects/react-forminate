@@ -18,6 +18,7 @@ export type ComputedValue<T> = {
   fn: (context: FieldPropContext) => T;
   dependsOn?: string[];
   defaultValue?: T;
+  /** @deprecated Has no effect: `fn` has to return its value directly. */
   isAsync?: boolean;
 };
 
@@ -172,7 +173,7 @@ export type FileStorageFormatType =
   | "base64" // Base64 string
   | "blobUrl" // Blob URL
   | "arrayBuffer" // ArrayBuffer
-  | "remoteUrl" // Remote URL string
+  | "remoteUrl" // Stores the File, like "file": the library uploads nothing
   | "metadata"; // Custom metadata object;
 
 export type FieldDescriptionType = string;

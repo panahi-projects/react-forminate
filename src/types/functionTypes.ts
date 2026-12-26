@@ -1,6 +1,6 @@
 import { BaseField, FormFieldType } from "./fieldTypes";
 import { FormDataCollectionType } from "./formTypes";
-import { FieldIdType, SupportedTypes } from "./primitiveTypes";
+import { FieldIdType, FormErrorsType, SupportedTypes } from "./primitiveTypes";
 
 export type SetValueType = (field: string, value: any) => void;
 export type ValidateFieldType = (
@@ -28,6 +28,9 @@ export type FetchDynamicOptionsType = (
   pagination?: { page?: number; limit?: number }
 ) => Promise<any[] | void>;
 export type GetFieldSchemaType = (fieldId: FieldIdType) => FormFieldType | null;
+/**
+ * Can return a promise: until it settles, the form ignores another submit.
+ */
 export type OnSubmitType = (values: any, isValid: boolean) => void;
 export type IsLoadingType = boolean;
 
@@ -36,7 +39,9 @@ export type FormEventHandler<E> = (
   fieldId: FieldIdType,
   values: Record<string, any>,
   fieldSchema?: FormFieldType,
-  formSchema?: FormDataCollectionType
+  formSchema?: FormDataCollectionType,
+  // Not passed to onCustomFocus and onCustomBlur
+  errors?: FormErrorsType
 ) => void;
 
 export type CustomEventHandlers = {
@@ -78,6 +83,7 @@ export type FieldPropValue<T> =
       fn: FieldPropFunction<T>;
       dependsOn?: string[];
       defaultValue?: T;
+      /** @deprecated Has no effect: `fn` has to return its value directly. */
       isAsync?: boolean;
     };
 

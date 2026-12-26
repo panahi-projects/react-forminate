@@ -5,10 +5,11 @@ import {
 } from "@/types";
 import { isConvertableToNumber } from "@/utils";
 
-const isEmpty = (value: any): boolean =>
+export const isEmpty = (value: any): boolean =>
   value === undefined || value === null || value === "";
 
-const isString = (value: any): value is string => typeof value === "string";
+export const isString = (value: any): value is string =>
+  typeof value === "string";
 
 const isNumber = (value: any): boolean =>
   typeof value === "number" || isConvertableToNumber(value);
@@ -32,7 +33,7 @@ export const respond = (
 ): ValidationResponseType =>
   isValid ? VALID : { isValid, message: rule?.message || message };
 
-const wrongKind = (rule: ValidationRule, kind: string) =>
+export const wrongKind = (rule: ValidationRule, kind: string) =>
   respond(false, rule, `Value must be ${kind}.`);
 
 /** Whether a value lies between two limits, either of which can be missing. */
@@ -53,52 +54,6 @@ const checkRange = <T extends number | Date>(
     `${prefix} ${problems.join(" and ")}.`
   );
 };
-
-class PasswordValidationStrategy implements ValidationStrategy {
-  private readonly defaultSpecialChars = /[!@#$%^&*(),.?":{}|<>]/;
-
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (isEmpty(value)) return VALID;
-    if (!isString(value)) return wrongKind(rule, "a string");
-
-    const requirements = {
-      minLength: rule.minLength ?? 8,
-      requireUpperCase: rule.requireUpperCase ?? true,
-      requireLowerCase: rule.requireLowerCase ?? true,
-      requireNumber: rule.requireNumber ?? true,
-      requireSpecialChar: rule.requireSpecialChar ?? true,
-      specialChars: rule.specialCharsPattern ?? this.defaultSpecialChars,
-    };
-
-    // A copy also starts from the beginning when it has the "g" flag.
-    const specialCharsRegex = new RegExp(requirements.specialChars);
-
-    const checks = {
-      length: value.length >= requirements.minLength,
-      upperCase: !requirements.requireUpperCase || /[A-Z]/.test(value),
-      lowerCase: !requirements.requireLowerCase || /[a-z]/.test(value),
-      number: !requirements.requireNumber || /\d/.test(value),
-      specialChar:
-        !requirements.requireSpecialChar || specialCharsRegex.test(value),
-    };
-
-    if (Object.values(checks).every(Boolean)) return VALID;
-
-    const messages = [
-      !checks.length && `at least ${requirements.minLength} characters`,
-      !checks.upperCase && "one uppercase letter",
-      !checks.lowerCase && "one lowercase letter",
-      !checks.number && "one number",
-      !checks.specialChar && "one special character",
-    ].filter(Boolean);
-
-    return respond(
-      false,
-      rule,
-      `Password must contain ${messages.join(", ")}.`
-    );
-  }
-}
 
 class EqualToValidationStrategy implements ValidationStrategy {
   validate(
@@ -130,103 +85,6 @@ class EmailValidationStrategy implements ValidationStrategy {
     if (!isString(value)) return wrongKind(rule, "a string");
 
     return respond(this.emailRegex.test(value), rule, "Invalid email format.");
-  }
-}
-
-class UrlValidationStrategy implements ValidationStrategy {
-  private readonly patterns = {
-    ip: /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/,
-    ipPort:
-      /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?):(\d{1,5})$/,
-    // Scheme + host (localhost, IPv4, [IPv6], a dotted name with a TLD, or a
-    // single-label name such as a LAN/docker service that isn't all digits),
-    // then optional port and path/query/fragment.
-    absolute:
-      /^https?:\/\/(?:[^\s/?#@]+@)?(?:localhost|\[[\da-f:.]+\]|(?:\d{1,3}\.){3}\d{1,3}|(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z\d-]+)|(?!\d+(?![\p{L}\p{N}-]))[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)(?::\d{1,5})?(?:[/?#]\S*)?$/iu,
-    relative: /^[\/\w.-]+(\/)?(\?[\w.%-=&]*)?(#[\w-]*)?$/,
-    protocolRelative: /^\/\/[\w.-]+\.[a-z]{2,}(\/.*)?$/,
-    localhost: /^(https?:\/\/)?localhost(:\d+)?[\/\w.-]*\/?$/,
-    ipUrl: /^(https?:\/\/)?(\d{1,3}\.){3}\d{1,3}(:\d+)?[\/\w.-]*\/?$/,
-  };
-
-  private isAbsoluteUrl(value: string): boolean {
-    if (!this.patterns.absolute.test(value)) return false;
-    try {
-      new URL(value); // rejects out-of-range IPv4 octets and ports
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (isEmpty(value)) return VALID;
-    if (!isString(value)) return wrongKind(rule, "a string");
-
-    const trimmedValue = value.trim();
-
-    // Handle IP validation
-    if (
-      rule.validateAs === "ip" ||
-      (!rule.validateAs && this.patterns.ip.test(trimmedValue))
-    ) {
-      return respond(
-        this.patterns.ip.test(trimmedValue),
-        rule,
-        "Invalid IP address format (e.g., 192.168.1.1)"
-      );
-    }
-
-    // Handle IP:Port validation
-    if (
-      rule.validateAs === "ipPort" ||
-      this.patterns.ipPort.test(trimmedValue)
-    ) {
-      if (!this.patterns.ipPort.test(trimmedValue)) {
-        return respond(
-          false,
-          rule,
-          "Invalid IP:Port format (e.g., 192.168.1.1:8080)"
-        );
-      }
-
-      const port = parseInt(trimmedValue.split(":")[1]);
-      if (port < 1 || port > 65535) {
-        return respond(false, rule, "Port must be between 1 and 65535");
-      }
-      return VALID;
-    }
-
-    // Handle URL validation
-    const isAbsolute = this.isAbsoluteUrl(trimmedValue);
-    const isRelative = this.patterns.relative.test(trimmedValue);
-    const isHttps = trimmedValue.startsWith("https://");
-    const hasProtocol = /^https?:\/\//i.test(trimmedValue);
-
-    if (rule.requireAbsolute && !isAbsolute) {
-      return respond(
-        false,
-        rule,
-        "Absolute URL with http:// or https:// is required."
-      );
-    }
-
-    if (rule.requireHttps && (!isHttps || !hasProtocol)) {
-      return respond(false, rule, "HTTPS URL is required.");
-    }
-
-    if (rule.allowRelative === false && isRelative) {
-      return respond(false, rule, "Relative paths are not allowed.");
-    }
-
-    const isValid =
-      isAbsolute ||
-      isRelative ||
-      this.patterns.protocolRelative.test(trimmedValue) ||
-      this.patterns.localhost.test(trimmedValue) ||
-      this.patterns.ipUrl.test(trimmedValue);
-
-    return respond(isValid, rule, "Invalid URL format");
   }
 }
 
@@ -346,11 +204,18 @@ class RequiredValidationStrategy implements ValidationStrategy {
   }
 }
 
-// Few forms check files, and rules can be asynchronous.
-class FileValidationStrategy implements ValidationStrategy {
+/**
+ * A rule that few forms use, so its code is loaded when it first checks a
+ * value. If that fails, the engine reports the field as invalid; the next
+ * validation tries again.
+ */
+class OnDemandStrategy implements ValidationStrategy {
+  constructor(
+    private load: () => Promise<{ validate: ValidationStrategy["validate"] }>
+  ) {}
+
   async validate(value: any, rule: ValidationRule) {
-    const { validateFiles } = await import("./fileValidation");
-    return validateFiles(value, rule);
+    return (await this.load()).validate(value, rule);
   }
 }
 
@@ -363,10 +228,16 @@ export class ValidationEngine {
   }
 
   private registerDefaultStrategies() {
-    this.registerStrategy("password", new PasswordValidationStrategy());
+    this.registerStrategy(
+      "password",
+      new OnDemandStrategy(() => import("./passwordValidation"))
+    );
     this.registerStrategy("equalTo", new EqualToValidationStrategy());
     this.registerStrategy("email", new EmailValidationStrategy());
-    this.registerStrategy("url", new UrlValidationStrategy());
+    this.registerStrategy(
+      "url",
+      new OnDemandStrategy(() => import("./urlValidation"))
+    );
     this.registerStrategy("pattern", new PatternValidationStrategy());
     this.registerStrategy("length", new LengthValidationStrategy());
     this.registerStrategy("number", new NumberValidationStrategy());
@@ -374,7 +245,10 @@ export class ValidationEngine {
     this.registerStrategy("array", new ArrayValidationStrategy());
     this.registerStrategy("custom", new CustomValidationStrategy());
     this.registerStrategy("required", new RequiredValidationStrategy());
-    this.registerStrategy("file", new FileValidationStrategy());
+    this.registerStrategy(
+      "file",
+      new OnDemandStrategy(() => import("./fileValidation"))
+    );
   }
 
   private determineRuleType(rule: ValidationRule): string {

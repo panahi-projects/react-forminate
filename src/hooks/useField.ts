@@ -1,5 +1,5 @@
 //Global internal imports
-import { buildFieldEventHandlers, initFieldSetup } from "@/helpers";
+import { buildFieldEventHandlers, FieldFocus, initFieldSetup } from "@/helpers";
 import {
   BaseField,
   FieldDynamicOptionsType,
@@ -25,7 +25,7 @@ export const useField = <
   const { actions, formSchema } = context;
 
   const [hasBeenFocused, setHasBeenFocused] = useState(false);
-  const focused = useRef(false);
+  const focus = useRef<FieldFocus>({}).current;
 
   const fieldId: FieldIdType = fieldProps?.fieldId;
   // Get the current value of the field from form values
@@ -42,7 +42,7 @@ export const useField = <
     () =>
       buildFieldEventHandlers<E>(context, fieldProps, {
         nullish: false,
-        focused,
+        focus,
         onFocused: setHasBeenFocused,
       }),
     [context, fieldProps]

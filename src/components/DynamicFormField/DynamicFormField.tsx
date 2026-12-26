@@ -3,12 +3,11 @@ import { useFormStore } from "@/hooks/formStoreHooks";
 import {
   CheckboxFieldType,
   FormFieldType,
-  RadioFieldType,
   TFieldDisabled,
   TFieldLabel,
   TFieldRequired,
 } from "@/types";
-import { asNode } from "@/utils";
+import { asNode, asStyle, pickProps, warnOnce } from "@/utils";
 import React, {
   createContext,
   FC,
@@ -41,6 +40,28 @@ const STRUCTURAL_FIELD_TYPES: string[] = [
 // Whether a group or container around the field is disabled.
 const ParentDisabledContext = createContext(false);
 
+// A style that is no object would take the whole form down.
+const withValidStyles = <T extends object>(field: T): T => {
+  const invalid = Object.entries(field).filter(
+    ([name, value]) =>
+      /(^style|[sS]tyles)$/.test(name) &&
+      value !== undefined &&
+      asStyle(value) === undefined
+  );
+  if (!invalid.length) return field;
+  invalid.forEach(([name, value]) => {
+    // e.g. `condition && { ... }` is meant to be nothing.
+    if (value)
+      warnOnce(
+        `"${name}" of the field "${(field as FormFieldType).fieldId}" is no object of CSS properties and is ignored.`
+      );
+  });
+  return pickProps(
+    field,
+    (name) => !invalid.some(([other]) => other === name)
+  ) as T;
+};
+
 type ExtendedFormField = FormFieldType & {
   showSkeletonLoading?: boolean;
   skeleton?: ReactNode;
@@ -51,14 +72,21 @@ type ExtendedFormField = FormFieldType & {
  * with optimized rendering and lazy loading capabilities
  */
 const DynamicFormField: FC<ExtendedFormField> = React.memo(
-  ({ showSkeletonLoading = true, skeleton, ...props }) => {
-    const { processedProps, fieldErrors, isVisible } = useDynamicField(props);
-    // The form-level option is the default; a field's own value wins.
-    const formDisableDefaultStyling =
-      useFormStore().formOptions?.disableDefaultStyling;
+  ({ showSkeletonLoading, skeleton, ...props }) => {
+    const {
+      processedProps: allProps,
+      fieldErrors,
+      isVisible,
+    } = useDynamicField(props);
+    const processedProps = useMemo(() => withValidStyles(allProps), [allProps]);
+    // Form-level options are the default; a field's own value wins.
+    const { disableDefaultStyling: formDisableDefaultStyling, skeleton: form } =
+      useFormStore().formOptions ?? {};
     const parentDisabled = useContext(ParentDisabledContext);
     const disabled = parentDisabled || (processedProps.disabled as boolean);
     const fieldComponentProps = useMemo(() => {
+      // A registered type may use such a property its own way.
+      const own = isRegisteredField(props.type) ? allProps : processedProps;
       const added: Partial<FormFieldType> = {};
       if (
         formDisableDefaultStyling !== undefined &&
@@ -67,33 +95,28 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
       )
         added.disableDefaultStyling = formDisableDefaultStyling;
       if (disabled !== processedProps.disabled) added.disabled = disabled;
-      return Object.keys(added).length
-        ? { ...processedProps, ...added }
-        : processedProps;
-    }, [processedProps, formDisableDefaultStyling, disabled]);
+      return Object.keys(added).length ? { ...own, ...added } : own;
+    }, [allProps, processedProps, formDisableDefaultStyling, disabled]);
     const componentLoaded = useFieldComponents([props.type]);
 
     // Built only when shown: while the type loads, or as the Suspense
     // fallback of a registered type.
     const renderSkeletonContent = () => {
-      if (!showSkeletonLoading) return null;
+      if (!(showSkeletonLoading ?? form?.visible ?? true)) return null;
 
-      if (skeleton) return skeleton;
+      const custom = skeleton ?? form?.component;
+      if (custom) return custom;
 
-      // Handle special cases for checkbox and radio fields
-      if (props.type === "checkbox" || props.type === "radio") {
-        const fieldProps = props as RadioFieldType | CheckboxFieldType;
-        return (
-          <SkeletonComponent
-            type={props.type as SkeletonComponentType}
-            itemsCount={fieldProps?.options?.length || 1}
-            layout={fieldProps?.layout || "column"}
-          />
-        );
-      }
-
-      // Default skeleton for other field types
-      return <SkeletonComponent type={props.type as SkeletonComponentType} />;
+      const { options, layout } = props as CheckboxFieldType;
+      const isGrid = props.type === "gridview";
+      return (
+        <SkeletonComponent
+          type={(isGrid ? "grid" : props.type) as SkeletonComponentType}
+          // How many options, or about a row of a grid.
+          itemsCount={options?.length || (isGrid ? 4 : 1)}
+          layout={layout || "column"}
+        />
+      );
     };
 
     const renderSkeleton = () => {

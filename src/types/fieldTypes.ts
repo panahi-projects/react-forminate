@@ -311,7 +311,7 @@ export interface FileMetadata {
 export type FileValue =
   | File // Native File object
   | FileList // Native FileList
-  | string // Base64, blob URL, or remote URL
+  | string // Base64 or blob URL
   | ArrayBuffer // Binary data
   | FileMetadata // Custom metadata object
   | File[] // Array of File objects
@@ -337,12 +337,18 @@ export interface InputFileType
   maxSizeMB?: FileMaxSizeMBType;
   minFiles?: FileMinFilesType;
   preview?: FilePreviewType;
+  /** @deprecated Has no effect. Upload the file in `onSubmit` or `onUpload`. */
   uploadUrl?: FileUploadUrlType;
+  /** @deprecated Has no effect. Upload the file in `onSubmit` or `onUpload`. */
   uploadHeaders?: FileUploadHeadersType;
+  /** @deprecated Has no effect. Upload the file in `onSubmit` or `onUpload`. */
   uploadMethod?: FileUploadMethodType;
+  /** @deprecated Has no effect. Upload the file in `onSubmit` or `onUpload`. */
   presignedUrlFn?: FilePresignedUrlFnType;
   fileTypes?: FileFileTypesType;
+  /** @deprecated Has no effect. */
   renameFile?: FileRenameFileType;
+  /** @deprecated Has no effect. */
   storeLocally?: FileStoreLocallyType;
   storageFormat?: FileStorageFormatType;
   value?: FileValueType;
@@ -363,7 +369,7 @@ export type ProcessedFileValue<T extends FileStorageFormatType> =
           : T extends "arrayBuffer"
             ? ArrayBuffer
             : T extends "remoteUrl"
-              ? string
+              ? File
               : T extends "metadata"
                 ? FileMetadata
                 : never;

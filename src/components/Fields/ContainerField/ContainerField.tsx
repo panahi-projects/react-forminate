@@ -2,7 +2,7 @@ import { DynamicFormField } from "@/components/DynamicFormField";
 import { safeElement } from "../safeElement";
 import { componentProps, elementProps } from "../withoutSchemaProps";
 import { ContainerFieldType, FieldAsHTMLContainerTagType } from "@/types";
-import { asList, asNode } from "@/utils";
+import { asList, asNode, asStyle } from "@/utils";
 import React, { createElement } from "react";
 
 interface ContainerFieldProps extends Omit<ContainerFieldType, "as"> {
@@ -35,7 +35,7 @@ const ContainerField: React.FC<ContainerFieldProps> = ({
     extraStyle?: React.CSSProperties
   ): React.CSSProperties => ({
     ...baseStyle,
-    ...extraStyle,
+    ...asStyle(extraStyle),
     ...(colSpan && {
       gridColumn: `span ${colSpan} / span ${colSpan}`,
     }),

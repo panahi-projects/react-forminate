@@ -8,7 +8,9 @@ import {
   FileValue,
   InputFileType,
 } from "@/types";
+import { warnOnce } from "@/utils";
 import React, { useEffect, useMemo, useRef } from "react";
+import "./InputFileStyle.css";
 
 const isFile = (value: unknown): value is File => value instanceof File;
 const isFileMetadata = (value: unknown): value is FileMetadata =>
@@ -53,8 +55,6 @@ const convert = async (
       return read(file, "readAsArrayBuffer");
     case "blobUrl":
       return URL.createObjectURL(file);
-    case "remoteUrl":
-      return `https://example.com/uploads/${file.name}`;
     case "metadata":
       return {
         name: file.name,
@@ -62,21 +62,23 @@ const convert = async (
         size: file.size,
         lastModified: file.lastModified,
       };
-    default:
+    default: // also remoteUrl: the library uploads nothing
       return file;
   }
 };
 
 const FilePreviewRenderer: React.FC<{
   file: FileValue;
+  position: number;
   storageFormat: FileStorageFormatType;
   onRemove?: () => void;
   field: InputFileType;
-}> = ({ file, storageFormat, onRemove, field }) => {
+}> = ({ file, position, storageFormat, onRemove, field }) => {
   const cn = useClassNames(field);
+  const name = isFile(file) || isFileMetadata(file) ? file.name : undefined;
 
   const renderContent = () => {
-    if (isFile(file) || isFileMetadata(file)) return <span>{file.name}</span>;
+    if (name !== undefined) return <span>{name}</span>;
     if (typeof file !== "string") return null;
     return storageFormat === "blobUrl" || storageFormat === "base64" ? (
       <img src={file} alt="File preview" />
@@ -93,6 +95,7 @@ const FilePreviewRenderer: React.FC<{
           type="button"
           onClick={onRemove}
           className={cn("fileRemove", "remove-file")}
+          aria-label={`Remove ${name || `file ${position}`}`}
         >
           Remove
         </button>
@@ -117,6 +120,13 @@ const InputFileField: React.FC<InputFileType> = (props) => {
   const storageFormat: FileStorageFormatType = props.storageFormat || "file";
   const { htmlHandlers, customHandlers } = eventHandlers;
   const files = toList(fieldValue);
+
+  useEffect(() => {
+    if (storageFormat === "remoteUrl")
+      warnOnce(
+        `the file field "${fieldId}" uploads nothing, so "remoteUrl" stores the chosen file. Upload it in onSubmit or onUpload.`
+      );
+  }, [storageFormat, fieldId]);
 
   // The browser reports no change when the same files are chosen again, so the
   // input is emptied when one is removed or the form is reset.
@@ -218,6 +228,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
               key={index}
               field={props}
               file={file}
+              position={index + 1}
               storageFormat={storageFormat}
               onRemove={
                 props.disabled === true

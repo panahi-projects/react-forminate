@@ -3,7 +3,7 @@ import { useField } from "@/hooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { useOptionLayout } from "@/hooks/useOptionLayout";
 import { RadioFieldType } from "@/types";
-import { asChoices, pickProps } from "@/utils";
+import { asChoices, asStyle, pickProps } from "@/utils";
 import React from "react";
 
 // What an option may add to its radio button.
@@ -60,7 +60,12 @@ const RadioField: React.FC<RadioFieldType> = (props) => {
               {...eventHandlers.htmlHandlers}
               id={`${fieldId}-item-${value}`}
               name={fieldParams.name ?? fieldId}
-              {...pickProps(rest, (key) => OPTION_ATTRIBUTE.test(key))}
+              {...pickProps(
+                rest,
+                (key, value) =>
+                  OPTION_ATTRIBUTE.test(key) &&
+                  (key !== "style" || !!asStyle(value))
+              )}
               type="radio"
               value={value}
               checked={String(fieldValue) === String(value)}

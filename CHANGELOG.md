@@ -3,6 +3,39 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1] - 2026-12-26
+
+Schemas need no new syntax. Read "Changed" if you use the `url` or `password` rule, `storageFormat: "remoteUrl"`, or your own styles for the file preview.
+
+### Changed
+
+- **The code of the `url` and `password` rules is downloaded when such a rule first runs** (about 0.9 KB and 0.5 KB gzipped), as for the `file` rule. If the download fails, the field is invalid, never silently valid, and the next validation tries again. In your tests, wait for the first error of these rules, e.g. with `findByText`. `validationEngine.strategyFor(...)` gives a strategy whose `validate` returns a promise for them; `validationEngine.validate` always did.
+- **Size:** moving these rules out saves 1.1 KB in every form, and the fixes below use nearly all of it, so forms load about 0.06 KB less than with 1.2.0.
+- **A second submit is ignored while the first is being validated, or while the promise returned by `onSubmit` is pending** (#3), whether by click, Enter or `requestSubmit()`. The form accepts the next one when the promise settles, also when it rejects, or after `resetForm`. A promise that never settles blocks further submits, so give your requests a timeout. An `onSubmit` that returns no promise works as before.
+- **`storageFormat: "remoteUrl"` stores the chosen `File`**, with a warning in the console. It stored an invented `https://example.com/...` address, although nothing was uploaded. The type `ProcessedFileValue<"remoteUrl">` is now `File`.
+- **The preview of a `file` field has default styles** (#42): a thumbnail of at most 6rem, and a styled remove button. `unstyled` and `disableDefaultStyling` turn them off, and your own classes win.
+- **The remove button of a file is announced with the file's name**, e.g. "Remove cv.pdf". If your tests look for a button named exactly "Remove", change them.
+- `validateSchema` has new warnings (no new errors): styles that are no object, and the options listed under "Deprecated". If you reject a schema for any issue, not only for `severity: "error"`, such schemas are now rejected.
+
+### Deprecated
+
+These options never had an effect. They still don't, but editors now strike them through and `validateSchema` warns about them:
+
+- `uploadUrl`, `uploadMethod`, `uploadHeaders`, `presignedUrlFn`, `renameFile` and `storeLocally` of a `file` field. Upload the file in `onSubmit` or `onUpload`.
+- `isAsync` of a computed prop.
+- `metadataPath` of `pagination`. Use `maxPage`.
+
+### Fixed
+
+- A `style`, `labelStyles` or other style written as text crashed the whole form. It is now ignored. For a field's own styles the console names the field; `validateSchema` reports every such style.
+- A computed prop whose `fn` returns a promise could crash the whole form (#43). The promise is now ignored, with a warning that names the field and the prop. `defaultValue` is used if there is one. Without it, the prop counts as not set, except that `required` stays on and `options` is an empty list. A `disabled` that returns a promise no longer disables the field.
+- `checkbox` and `radio` groups validated each time the focus moved from one option to another, so an error could show while the user was still choosing (#35). They now validate when the user leaves the group, also where a click gives an option no focus.
+- Skeletons (#34):
+  - a field's own `skeleton` and `showSkeletonLoading` win over `options.skeleton`;
+  - fields in groups and containers follow `options.skeleton`, including `visible: false`;
+  - `gridview` shows a skeleton in the shape of a grid.
+- The type `FormEventHandler` lacked its sixth argument, `errors`, which handlers already received (#41). It is optional, because `onCustomFocus` and `onCustomBlur` don't get it.
+
 ## [1.2.0] - 2026-12-23
 
 Safer handling of schemas that your own code did not write, e.g. from a server or a language model. Schemas need no changes, but read "Changed" if you use an unusual `as` tag, extra attributes on layout fields or radio options, or send a password to an options endpoint.
