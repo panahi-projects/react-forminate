@@ -447,7 +447,7 @@ For complete documentation and advanced examples, visit our [documentation site]
 
 ## Contributing 🤝
 
-Bug reports and ideas are welcome in [GitHub issues](https://github.com/panahi-projects/react-forminate/issues).
+Bug reports and ideas are welcome in [GitHub issues](https://github.com/panahi-projects/react-forminate/issues). To send a change, read the [contributing guide](https://github.com/panahi-projects/react-forminate/blob/main/CONTRIBUTING.md) and the [code of conduct](https://github.com/panahi-projects/react-forminate/blob/main/CODE_OF_CONDUCT.md).
 
 ## License 📄
 
