@@ -3,7 +3,7 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.2.1] - 2026-12-24
+## [1.2.1] - 2026-12-26
 
 Schemas need no new syntax. Read "Changed" if you use the `url` or `password` rule, `storageFormat: "remoteUrl"`, or your own styles for the file preview.
 
@@ -27,7 +27,7 @@ These options never had an effect. They still don't, but editors now strike them
 
 ### Fixed
 
-- A `style`, `labelStyles` or other style written as text crashed the whole form. It is now ignored, with a warning.
+- A `style`, `labelStyles` or other style written as text crashed the whole form. It is now ignored. For a field's own styles the console names the field; `validateSchema` reports every such style.
 - A computed prop whose `fn` returns a promise could crash the whole form (#43). The promise is now ignored, with a warning that names the field and the prop. `defaultValue` is used if there is one. Without it, the prop counts as not set, except that `required` stays on and `options` is an empty list. A `disabled` that returns a promise no longer disables the field.
 - `checkbox` and `radio` groups validated each time the focus moved from one option to another, so an error could show while the user was still choosing (#35). They now validate when the user leaves the group, also where a click gives an option no focus.
 - Skeletons (#34):
