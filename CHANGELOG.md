@@ -3,6 +3,30 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] - 2026-12-26
+
+Conditions for more than visibility, a submit button you can control, and `dynamicOptions` that tell the user what is going on. Schemas need no changes, but read "Changed" if you use `dynamicOptions` or have your own styles for the skeletons.
+
+### Added
+
+- **One condition format for `visibility`, `disabled`, `required` and `options.submit.disabled`** (#38, #39). A condition is `{ dependsOn, condition, value }`, as before for `visibility`, or a combination: `{ and: [...] }`, `{ or: [...] }`, `{ not: ... }`, nested as you like. `validateSchema` checks each part. A condition of more than 1000 parts, or one that contains itself, counts as malformed.
+- **`options.submit.disabled`** (#3) takes a boolean, a condition or a computed value. While it holds, Enter and `requestSubmit()` don't submit either: nothing is validated and `onSubmit` is not called.
+- **`options.submit.loadingText`** (#3) replaces "Submitting...". With it, the button also shows this text and is `aria-disabled` while the promise returned by `onSubmit` is pending.
+- **`dynamicOptions` on `radio` and `checkbox`** (#17), as on `select`: they load, load again when a field they depend on changes, and drop choices that are no longer offered.
+- **Loading, empty and failed states for `dynamicOptions`** (#37) on `select`, `multiSelect`, `radio`, `checkbox` and `gridview`, announced to screen readers, with a "Try again" button after a failed request. Replace the texts, or turn it off with `visible: false`, in `options.dynamicOptionsStatus` for the form or `dynamicOptions.status` for a field. The theme has the new slots `optionsStatus` and `optionsRetry`, and `useFormMeta().dynamicOptionsState` tells the state per field.
+- **`debounce`** (#25), in milliseconds, on a field or in `options`, for the validation while typing and for dependent requests. The default is still 500. Submitting always validates the latest values. If you set a `debounce`, a submit also waits until the options that depend on a changed value have loaded, so that it never sends a choice that is no longer offered.
+- **`description` and `labelClassName` can be computed** (#18, #40), and TypeScript accepts a computed `className` and `validation` without a cast.
+
+### Changed
+
+- **Size:** `react-loading-skeleton` is replaced by our own CSS, which saves 0.9 KB per form. The additions above use slightly more than that, so forms load about 0.06 KB more than with 1.2.1. The status of `dynamicOptions` is a file of its own (1.2 KB gzipped), downloaded only by forms that use them. The package has no runtime dependencies any more.
+- **Fields with `dynamicOptions` show a line of text below them** while they load, when nothing was returned and when the request failed. The loading text appears after 0.3 seconds. A `gridview` shows it at once, as before, but below the grid instead of in it.
+- **The skeletons have no `.react-loading-skeleton` class any more**; use `.rf-skeleton`. Sizes and shapes are the same. They pulse softly, stand still under `prefers-reduced-motion`, and are hidden from screen readers.
+- A condition object in `disabled` or `required` was always on, whatever it said. It now does what it says. If it is malformed, `required` stays on, and `disabled` is off, because a disabled field is not validated.
+- `dynamicOptions` on `radio` and `checkbox` had no effect. They now send their request.
+- `validateSchema` has new errors and warnings for the options above, and for unknown names in `options.submit`.
+- TypeScript: the type of `visibility` is a union, so check for `"dependsOn" in visibility` before you read it. `FormFieldType` can hold computed props, so it is no longer assignable to `BaseField`.
+
 ## [1.2.1] - 2026-12-26
 
 Schemas need no new syntax. Read "Changed" if you use the `url` or `password` rule, `storageFormat: "remoteUrl"`, or your own styles for the file preview.

@@ -22,7 +22,6 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
     eventHandlers,
     fieldValue,
     fieldId,
-    dynamicOptions,
     fieldErrors,
     setValue,
     validateField,
@@ -51,8 +50,8 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
 
   // Normalize options
   const normalizedOptions = useMemo(
-    () => asChoices(dynamicOptions?.[fieldId] || processedProps.options),
-    [dynamicOptions, fieldId, processedProps.options]
+    () => asChoices(processedProps.options),
+    [processedProps.options]
   );
 
   const debounceSearch = processedProps.debounceSearch;

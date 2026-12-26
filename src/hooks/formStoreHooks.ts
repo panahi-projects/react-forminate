@@ -38,8 +38,8 @@ const usePublicFormStore = (): FormStoreContextValue => {
   if (!actions || !meta)
     throw new Error("Form fields must be used within a FormProvider");
   return useMemo(() => {
-    const { touched, blurred, dynamicOptions, formSchema, formOptions } = meta;
-    const state = { values, errors, touched, blurred, dynamicOptions };
+    const { formSchema, formOptions } = meta;
+    const state = { dynamicOptionsState: {}, ...meta, values, errors };
     return {
       store: { getState: () => state, subscribe: noopSubscribe },
       actions,

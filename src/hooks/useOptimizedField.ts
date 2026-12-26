@@ -1,11 +1,16 @@
 import { buildFieldEventHandlers, FieldFocus, initFieldSetup } from "@/helpers";
-import { BaseField, FormContextType, SupportedTypes } from "@/types";
+import {
+  BaseField,
+  FormContextType,
+  FormFieldType,
+  SupportedTypes,
+} from "@/types";
 import { fallbackValue } from "@/utils";
 import { useMemo, useRef } from "react";
 import { useFormWatch } from "./formStoreHooks";
 
 export const useOptimizedField = <
-  T extends BaseField,
+  T extends FormFieldType,
   E extends HTMLElement = HTMLInputElement,
 >(
   fieldProps: T
@@ -26,7 +31,7 @@ export const useOptimizedField = <
   // 3. Event handlers read the form when they run, so they stay stable
   const eventHandlers = useMemo(
     () =>
-      buildFieldEventHandlers<E>(context, fieldProps, {
+      buildFieldEventHandlers<E>(context, fieldProps as BaseField, {
         nullish: true,
         focus,
       }),

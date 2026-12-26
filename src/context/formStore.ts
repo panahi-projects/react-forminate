@@ -1,4 +1,5 @@
 import type {
+  DynamicOptionsStateType,
   FieldDynamicOptionsType,
   FieldIdType,
   FormContextType,
@@ -18,6 +19,7 @@ export type FormState = {
   touched: Record<FieldIdType, boolean>;
   blurred: Record<FieldIdType, boolean>;
   dynamicOptions: FieldDynamicOptionsType;
+  dynamicOptionsState: DynamicOptionsStateType;
 };
 export type FormSlice = keyof FormState;
 
@@ -26,6 +28,12 @@ export type FormStoreReader = {
   subscribe: (listener: () => void) => () => void;
   /** How often the form was reset; unknown for an overridden form. */
   resets?: number;
+  /**
+   * What still has to follow a change of a value with a `debounce`, as `run`
+   * per source. A submit runs it first, or it could send a choice that is no
+   * longer offered.
+   */
+  pending?: Map<unknown, () => Promise<unknown>>;
 };
 
 export type FormStore = FormStoreReader & {
@@ -51,6 +59,7 @@ export const createFormStore = (initial: FormState): FormStore => {
 
   const store: FormStore = {
     resets: 0,
+    pending: new Map(),
     getState: () => state,
     subscribe: (listener) => {
       listeners.add(listener);

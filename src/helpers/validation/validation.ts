@@ -12,7 +12,12 @@ import {
   ValidationContext,
   ValidationRule,
 } from "@/types";
-import { FieldProcessor, findFieldById, isConvertableToNumber } from "@/utils";
+import {
+  evaluateCondition,
+  FieldProcessor,
+  findFieldById,
+  isSingleCondition,
+} from "@/utils";
 
 // Helper functions
 const isInactive = (
@@ -219,18 +224,6 @@ export const validateForm = async (
   return Object.keys(errors).length === 0;
 };
 
-const isNumeric = (value: unknown): value is string | number =>
-  isConvertableToNumber(value as string | number);
-
-// Text and number count as the same when both hold the same number: a select
-// stores the text of a numeric option.
-const isSame = (a: unknown, b: unknown) =>
-  a === b ||
-  (typeof a !== typeof b && isNumeric(a) && isNumeric(b) && +a === +b);
-
-const includes = (list: unknown[], value: unknown) =>
-  list.some((item) => isSame(item, value));
-
 // Field visibility and state utilities
 export const shouldShowField = (
   field: FormFieldType,
@@ -266,74 +259,13 @@ export const shouldShowField = (
     });
   }
 
-  // Handle object case with proper type guard
-  if (
-    fieldVisibility &&
-    typeof fieldVisibility === "object" &&
-    "dependsOn" in fieldVisibility &&
-    "condition" in fieldVisibility &&
-    "value" in fieldVisibility
-  ) {
-    const { dependsOn, condition, value } = fieldVisibility;
-    const parentValue = Array.isArray(dependsOn)
-      ? dependsOn.map((dep) => values[dep])
-      : values[dependsOn];
-
-    // If parentValue is null/undefined, don't show the field
-    if (parentValue === null || parentValue === undefined) return false;
-
-    // Below, at or above zero, or NaN when the two can't be compared.
-    const compare = (current: any) => {
-      if (current === null || current === undefined) return NaN;
-      if (isNumeric(current) && isNumeric(value)) return +current - +value;
-      // Nothing was entered, so there is nothing to compare with a number.
-      if (current === "" && isNumeric(value)) return NaN;
-      return String(current).localeCompare(String(value));
-    };
-    // A list holds whole items, a text contains parts of itself.
-    const contains = (current: unknown) =>
-      Array.isArray(current)
-        ? includes(current, value)
-        : String(current).includes(String(value));
-    const isEmptyText = parentValue === "" || value === "";
-    // With several values, one that matches is enough.
-    const any = (test: (current: any) => boolean) =>
-      Array.isArray(parentValue) ? parentValue.some(test) : test(parentValue);
-
-    switch (condition) {
-      case "equals":
-        return any((current) => isSame(current, value));
-      case "not_equals":
-        return !any((current) => isSame(current, value));
-      case "greater_than":
-        return any((current) => compare(current) > 0);
-      case "greater_than_or_equal":
-        return any((current) => compare(current) >= 0);
-      case "less_than":
-        return any((current) => compare(current) < 0);
-      case "less_than_or_equal":
-        return any((current) => compare(current) <= 0);
-      case "contains":
-      case "not_contains": {
-        const found =
-          !isEmptyText &&
-          (Array.isArray(dependsOn)
-            ? (parentValue as unknown[]).some(contains)
-            : contains(parentValue));
-        return found === (condition === "contains");
-      }
-      case "in":
-        return (
-          Array.isArray(value) && any((current) => includes(value, current))
-        );
-      case "not_in":
-        return !(
-          Array.isArray(value) && any((current) => includes(value, current))
-        );
-      default:
-        return false; // Changed from true to false for safety
-    }
-  }
+  if (fieldVisibility && typeof fieldVisibility === "object")
+    return (
+      evaluateCondition(fieldVisibility, values) ??
+      // An unknown operator hides the field, a condition of no known shape
+      // does not.
+      !isSingleCondition(fieldVisibility)
+    );
 
   return true;
 };

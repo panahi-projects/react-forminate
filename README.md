@@ -220,6 +220,22 @@ Options can depend on other fields. When the country changes, a city that is no 
 }
 ```
 
+`disabled`, `required` and `options.submit.disabled` take conditions too, and conditions can be combined with `and`, `or` and `not`:
+
+```tsx
+{
+  fieldId: "vatId",
+  type: "text",
+  label: "VAT ID",
+  required: {
+    and: [
+      { dependsOn: "customerType", condition: "equals", value: "business" },
+      { not: { dependsOn: "country", condition: "in", value: ["US", "CA"] } },
+    ],
+  },
+}
+```
+
 ### File Uploads
 
 ```tsx
@@ -234,7 +250,9 @@ Options can depend on other fields. When the country changes, a city that is no 
 }
 ```
 
-### API-Driven Select
+### API-Driven Options
+
+For `select`, `multiSelect`, `radio`, `checkbox` and `gridview`. The user sees when options are loading, when there are none, and can try again after a failed request. Set the texts in `options.dynamicOptionsStatus`.
 
 ```tsx
 {

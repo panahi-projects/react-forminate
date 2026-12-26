@@ -5,7 +5,7 @@ import { StatePanel, type Submission } from "./StatePanel";
 interface DemoFormProps {
   schema: FormDataCollectionType;
   isLoading?: boolean;
-  onSubmit?: (values: Record<string, unknown>, isValid: boolean) => void;
+  onSubmit?: (values: Record<string, unknown>, isValid: boolean) => unknown;
   /** Rendered above the form, inside the same card. */
   toolbar?: ReactNode;
 }
@@ -32,7 +32,7 @@ export const DemoForm = ({
               values,
               at: new Date().toLocaleTimeString(),
             });
-            onSubmit?.(values, isValid);
+            return onSubmit?.(values, isValid);
           }}
         />
       </div>

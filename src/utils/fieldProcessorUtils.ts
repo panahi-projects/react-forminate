@@ -5,6 +5,7 @@ import {
   ProcessedFieldProps,
   SupportedTypes,
 } from "@/types";
+import { evaluateCondition } from "./conditionUtils";
 import { sameShape, shallowEqual } from "./globalUtils";
 
 type Values = Record<string, SupportedTypes>;
@@ -132,9 +133,7 @@ export class FieldProcessor {
       forward ? entry.holders : undefined
     );
     // A visibility condition is evaluated on every render of the field.
-    const { visibility } = processed as FormFieldType;
-    if (visibility && typeof visibility === "object" && "value" in visibility)
-      [visibility.dependsOn].flat().forEach((key) => entry.reads.add(key));
+    evaluateCondition(processed.visibility, values, entry.reads);
     return { ...entry, processed };
   }
 

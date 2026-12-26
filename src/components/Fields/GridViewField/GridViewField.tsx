@@ -2,9 +2,11 @@ import { focusWithin } from "../focusWithin";
 import { useField, useForm } from "@/hooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
+import { useFormStore } from "@/hooks/formStoreHooks";
+import { useOptionsStatus } from "@/hooks/useOptionsStatus";
 import { GridViewFieldType } from "@/types";
-import { findFieldById } from "@/utils";
-import React, { useEffect, useRef, useState } from "react";
+import { debounceOf, DEFAULT_DEBOUNCE, findFieldById } from "@/utils";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./GridViewStyle.css";
 
 interface GridItem {
@@ -25,8 +27,9 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
 
   // Recursive: a gridview can sit inside a group or container.
   const field = findFieldById(fieldId, formSchema.fields);
-  const { pagination, dependsOn, fetchOnInit } =
+  const { endpoint, pagination, dependsOn, fetchOnInit } =
     (field as GridViewFieldType | null)?.dynamicOptions ?? {};
+  const StatusView = useOptionsStatus(true)?.OptionsStatusView;
   const limit = pagination?.limit || 10;
   const startPage = pagination?.startPage ?? 1;
 
@@ -49,6 +52,8 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   // The choice made among the items of the previous dependencies. A value set
   // along with them or later, as resetForm does, can be on another page.
   const oldChoice = useRef<unknown>(undefined);
+  const { pending } = useFormStore().store;
+  const finishUpdate = useRef(() => {});
 
   const items: GridItem[] = (failed ? [] : (dynamicOptions[fieldId] ?? [])).map(
     (item) =>
@@ -69,6 +74,8 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
 
     if (shownDependencies.current === query.dependencies) return;
     shownDependencies.current = query.dependencies;
+    pending?.delete(shownDependencies);
+    finishUpdate.current();
     const { current } = latestValue;
     const isOffered =
       Array.isArray(options) &&
@@ -87,12 +94,22 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   }, [query]);
 
   // Typing in the field it depends on must not send a request per key.
+  const delays = useMemo(
+    () =>
+      [dependsOn ?? []]
+        .flat()
+        .map((id) =>
+          debounceOf(findFieldById(id, formSchema.fields), formSchema)
+        ),
+    [formSchema, dependsOn]
+  );
+  const goToStart = (next: string) =>
+    setQuery((q) =>
+      q.dependencies === next ? q : { page: 1, dependencies: next }
+    );
   const startOver = useDebouncedCallback(
-    (next: string) =>
-      setQuery((q) =>
-        q.dependencies === next ? q : { page: 1, dependencies: next }
-      ),
-    500
+    goToStart,
+    Math.max(...delays.map((delay) => delay ?? DEFAULT_DEBOUNCE), 0)
   );
   useEffect(() => {
     oldChoice.current =
@@ -102,6 +119,23 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   useEffect(() => {
     previousValue.current = values[fieldId];
   });
+  // With a debounce of its own, a submit waits for the items of the latest
+  // dependencies, as for the options of the other fields.
+  const isDebounced = delays.some((delay) => delay !== undefined);
+  useEffect(() => {
+    if (!isDebounced || !pending || dependencies === shownDependencies.current)
+      return;
+    const update = () =>
+      new Promise<void>((resolve) => {
+        finishUpdate.current = resolve;
+        goToStart(dependencies);
+      });
+    pending.set(shownDependencies, update);
+    return () => {
+      pending.delete(shownDependencies);
+      finishUpdate.current();
+    };
+  }, [dependencies, isDebounced, pending]);
 
   const handleSelect = (item: GridItem) => {
     if (disabled) return;
@@ -140,9 +174,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
         aria-busy={loading || undefined}
         {...focusWithin(htmlHandlers)}
       >
-        {loading ? (
-          <div className="grid-view-loading">Loading...</div>
-        ) : (
+        {!loading &&
           items.map((item) => (
             <div
               key={item.value}
@@ -174,9 +206,25 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
                 </div>
               )}
             </div>
-          ))
-        )}
+          ))}
       </div>
+
+      {StatusView && (
+        <StatusView
+          field={props}
+          state={
+            loading
+              ? "loading"
+              : failed && endpoint
+                ? "failed"
+                : dynamicOptions[fieldId] && !items.length
+                  ? "empty"
+                  : undefined
+          }
+          onRetry={fetchData}
+          loadingClassName="grid-view-loading"
+        />
+      )}
 
       <div className={cn("pagination", "grid-view-pagination")}>
         <button

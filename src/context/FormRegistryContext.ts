@@ -27,7 +27,12 @@ export type FormContextMap = {
     errors: Record<string, string>;
     meta: Pick<
       FormContextType,
-      "dynamicOptions" | "formSchema" | "formOptions" | "touched" | "blurred"
+      | "dynamicOptions"
+      | "dynamicOptionsState"
+      | "formSchema"
+      | "formOptions"
+      | "touched"
+      | "blurred"
     >;
   };
 };

@@ -1,13 +1,16 @@
-import { useDynamicField } from "@/hooks";
-import { useFormStore } from "@/hooks/formStoreHooks";
+import { useFormWatch, useProcessedField } from "@/hooks/formStoreHooks";
+import { useOptionsStatus } from "@/hooks/useOptionsStatus";
 import {
+  BaseField,
   CheckboxFieldType,
   FormFieldType,
   TFieldDisabled,
   TFieldLabel,
   TFieldRequired,
+  OptionsType,
+  dynamicOptionsType,
 } from "@/types";
-import { asNode, asStyle, pickProps, warnOnce } from "@/utils";
+import { asNode, asStyle, isChoiceField, pickProps, warnOnce } from "@/utils";
 import React, {
   createContext,
   FC,
@@ -62,6 +65,12 @@ const withValidStyles = <T extends object>(field: T): T => {
   ) as T;
 };
 
+// The library's own fields whose choices can come from a server.
+type FieldWithOptions = BaseField & {
+  options?: OptionsType[];
+  dynamicOptions?: dynamicOptionsType;
+};
+
 type ExtendedFormField = FormFieldType & {
   showSkeletonLoading?: boolean;
   skeleton?: ReactNode;
@@ -73,15 +82,31 @@ type ExtendedFormField = FormFieldType & {
  */
 const DynamicFormField: FC<ExtendedFormField> = React.memo(
   ({ showSkeletonLoading, skeleton, ...props }) => {
-    const {
-      processedProps: allProps,
-      fieldErrors,
-      isVisible,
-    } = useDynamicField(props);
+    const watcher = useFormWatch();
+    const fieldErrors: string = watcher.get("errors", props.fieldId) || "";
+    const { processedProps: processed, isVisible } = useProcessedField(
+      watcher,
+      props
+    );
+    // A registered type gets what is loaded from useField().dynamicOptions.
+    const hasOptions = !isRegisteredField(props.type) && isChoiceField(props);
+    const loadedOptions: OptionsType[] | undefined = hasOptions
+      ? watcher.get("dynamicOptions", props.fieldId)
+      : undefined;
+    const allProps = useMemo(() => {
+      const field = processed as FieldWithOptions;
+      const { options, dynamicOptions } = field;
+      return hasOptions && (loadedOptions || (dynamicOptions && !options))
+        ? { ...field, options: loadedOptions ?? [] }
+        : field;
+    }, [processed, hasOptions, loadedOptions]);
+    const Status = useOptionsStatus(
+      hasOptions && !!allProps.dynamicOptions
+    )?.default;
     const processedProps = useMemo(() => withValidStyles(allProps), [allProps]);
     // Form-level options are the default; a field's own value wins.
     const { disableDefaultStyling: formDisableDefaultStyling, skeleton: form } =
-      useFormStore().formOptions ?? {};
+      watcher.context.formOptions ?? {};
     const parentDisabled = useContext(ParentDisabledContext);
     const disabled = parentDisabled || (processedProps.disabled as boolean);
     const fieldComponentProps = useMemo(() => {
@@ -188,6 +213,7 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         offsetColumnEndStyles={processedProps.offsetColumnEndStyles}
         offsetStartChildren={processedProps.offsetStartChildren}
         offsetEndChildren={processedProps.offsetEndChildren}
+        status={Status && <Status field={processedProps} />}
       >
         {fieldElement}
       </FieldWrapper>

@@ -23,6 +23,10 @@ const PRODUCTS = Array.from({ length: 23 }, (_, i) => ({
 
 const TAKEN_USERNAMES = ["admin", "root", "saeed", "forminate"];
 
+// Endpoints of the option-states page that have failed: a request and its
+// automatic retry fail, a later one works, and so on.
+const flakyRequests: Record<string, number> = {};
+
 const sendJson = (
   res: Parameters<Connect.NextHandleFunction>[1],
   body: unknown
@@ -36,6 +40,26 @@ const handler: Connect.NextHandleFunction = (req, res, next) => {
   if (!url.pathname.startsWith("/api/")) return next();
 
   const respond = (body: unknown) => setTimeout(() => sendJson(res, body), 300);
+
+  if (url.pathname === "/api/empty") return respond([]);
+  if (url.pathname === "/api/slow") {
+    setTimeout(
+      () =>
+        sendJson(
+          res,
+          COUNTRIES.map((c) => ({ value: c.code, label: c.name }))
+        ),
+      1500
+    );
+    return;
+  }
+  if (url.pathname === "/api/flaky") {
+    const id = url.searchParams.get("for") ?? "";
+    flakyRequests[id] = (flakyRequests[id] ?? 0) + 1;
+    if (flakyRequests[id] % 3 === 0) return respond(["One", "Two", "Three"]);
+    res.statusCode = 500;
+    return respond({ error: "Try again" });
+  }
 
   if (url.pathname === "/api/countries") return respond(COUNTRIES);
 

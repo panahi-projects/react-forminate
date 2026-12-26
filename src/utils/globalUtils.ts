@@ -100,8 +100,10 @@ export const shallowEqual = (
  * Objects other than arrays and plain ones (React nodes, files, dates) are
  * equal only to themselves.
  */
-export const sameShape = (a: any, b: any): boolean => {
+export const sameShape = (a: any, b: any, depth = 0): boolean => {
   if (Object.is(a, b)) return true;
+  // Something that contains itself would never end.
+  if (depth > 200) return false;
   if (typeof a === "function") return typeof b === "function";
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
   const proto = Object.getPrototypeOf(a);
@@ -114,6 +116,6 @@ export const sameShape = (a: any, b: any): boolean => {
   const keys = Object.keys(a);
   return (
     keys.length === Object.keys(b).length &&
-    keys.every((key) => key in b && sameShape(a[key], b[key]))
+    keys.every((key) => key in b && sameShape(a[key], b[key], depth + 1))
   );
 };

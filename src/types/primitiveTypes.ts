@@ -14,36 +14,42 @@ export type SupportedTypes =
   | SupportedObject
   | React.ReactNode;
 
-export type ComputedValue<T> = {
-  fn: (context: FieldPropContext) => T;
+export type ComputedValue<T, Context = FieldPropContext> = {
+  fn: (context: Context) => T;
   dependsOn?: string[];
   defaultValue?: T;
   /** @deprecated Has no effect: `fn` has to return its value directly. */
   isAsync?: boolean;
 };
 
-export type FunctionOrValue<T extends SupportedTypes> =
+export type FunctionOrValue<T, Context = FieldPropContext> =
   | T
-  | ComputedValue<T> //if trying to use of function, this is the recommended type
-  | ((context: FieldPropContext) => T); //legacy support for functions
+  | ComputedValue<T, Context> //if trying to use of function, this is the recommended type
+  | ((context: Context) => T); //legacy support for functions
 
 export type TFieldLabel = string;
 export type TFieldRequired = boolean;
 export type TFieldDisabled = boolean;
 export type TFieldRequiredMessage = string;
-export type TFieldVisibility =
-  | boolean
-  | {
-      dependsOn: FieldIdType[] | FieldIdType;
-      condition: VisibilityConditionType;
-      value: string | number | boolean | (string | number | boolean)[];
-    };
+/** Compares the value of a field; of several fields, one match is enough. */
+export type SingleCondition = {
+  dependsOn: FieldIdType[] | FieldIdType;
+  condition: VisibilityConditionType;
+  value: unknown;
+};
+/** For `visibility`, `disabled`, `required` and `options.submit.disabled`. */
+export type Condition =
+  | SingleCondition
+  | { and: Condition[] }
+  | { or: Condition[] }
+  | { not: Condition };
+export type TFieldVisibility = boolean | Condition;
 export type TFunctionalChildrenType = React.ReactNode;
 
 export type FieldIdType = string;
 export type FieldTypeType = string;
 export type FieldLabelType = FunctionOrValue<TFieldLabel>;
-export type FieldRequiredType = FunctionOrValue<TFieldRequired>;
+export type FieldRequiredType = FunctionOrValue<TFieldRequired | Condition>;
 export type FieldRequiredMessageType = FunctionOrValue<TFieldRequiredMessage>;
 export type VisibilityConditionType =
   | "equals"
@@ -63,7 +69,7 @@ export type FieldDisableDefaultStyling = boolean;
 export type FieldSinglePositiveAnswerValue = string | number | boolean;
 export type FieldSingleNegativeAnswerValue = string | number | boolean;
 export type FieldLayout = "inline" | "column" | null;
-export type FieldDisabledType = FunctionOrValue<TFieldDisabled>;
+export type FieldDisabledType = FunctionOrValue<TFieldDisabled | Condition>;
 export type FieldDefaultValueType = SupportedTypes;
 export type BaseFieldParams = Record<string, unknown>;
 export type FieldPlaceholderType = string;
@@ -137,6 +143,10 @@ export type APIForceRefreshType = boolean;
 export type FormValuesType = Record<FieldIdType, any>;
 export type FormErrorsType = Record<FieldIdType, string>;
 export type FieldDynamicOptionsType = Record<FieldIdType, any[]>;
+export type DynamicOptionsStateType = Record<
+  FieldIdType,
+  "loading" | "failed" | undefined
+>;
 export type ChildrenType = React.ReactNode;
 export type FunctionalChildrenType = FunctionOrValue<TFunctionalChildrenType>;
 export type ShowSkeletonLoadingType = boolean;
@@ -177,3 +187,17 @@ export type FileStorageFormatType =
   | "metadata"; // Custom metadata object;
 
 export type FieldDescriptionType = string;
+
+/** What is shown while the options of a field load, or when they don't. */
+export type OptionsStatusType = {
+  /** Default: true. */
+  visible?: boolean;
+  loadingText?: string;
+  /** The request worked but returned no options. */
+  emptyText?: string;
+  errorText?: string;
+  /** The button next to `errorText`. */
+  retryText?: string;
+};
+/** Milliseconds from a change to its validation and to dependent requests. */
+export type DebounceType = number;

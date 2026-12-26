@@ -7,6 +7,9 @@ export type FormSlot =
   | "fields"
   | "submitContainer"
   | "submit"
+  // fields with dynamicOptions
+  | "optionsStatus"
+  | "optionsRetry"
   // every field
   | "container"
   | "label"

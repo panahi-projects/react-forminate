@@ -1,32 +1,41 @@
-/* Skeleton Component Base Styles */
+/* Skeleton Component Base Styles; the sizes are set by the component */
 .skeleton-container {
   width: 100%;
 }
 
+.rf-skeleton {
+  display: inline-flex;
+  line-height: 1;
+  overflow: hidden;
+  background-color: #ebebeb;
+  border-radius: 0.25rem;
+}
+
+/* Puts the bar on the line of text that holds its place. */
+.rf-skeleton::before {
+  content: "\200c";
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rf-skeleton {
+    animation: rf-skeleton 1.5s ease-in-out infinite;
+  }
+}
+
+/* A filter, because the bars differ in opacity. */
+@keyframes rf-skeleton {
+  50% {
+    filter: opacity(0.5);
+  }
+}
+
 /* Field Types */
 .skeleton-label {
-  height: 10px;
-  width: 25%;
-  opacity: 0.2;
-  margin: 10px 0 0 0;
-}
-
-.skeleton-field {
-  height: 40px;
-  width: 100%;
-  opacity: 0.5;
-  margin-bottom: 0;
-}
-
-.skeleton-textarea {
-  height: 100px;
+  margin-top: 10px;
 }
 
 .skeleton-description {
-  height: 6px;
-  width: 40%;
-  opacity: 0.1;
-  margin: 0 0 5px 0;
+  margin-bottom: 5px;
 }
 
 /* Radio/Checkbox Layouts */
@@ -40,7 +49,6 @@
 }
 
 .skeleton-options-container.inline {
-  flex-direction: row;
   flex-wrap: wrap;
   gap: 16px;
 }
@@ -50,21 +58,12 @@
   align-items: center;
 }
 
-.skeleton-option-control {
-  height: 16px;
-  width: 16px;
-  opacity: 0.5;
-}
-
 .skeleton-option-control.radio {
   border-radius: 50%;
 }
 
 .skeleton-option-label {
-  height: 10px;
-  width: 80px;
-  opacity: 0.2;
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 
 /* Grid Layout */
@@ -74,27 +73,10 @@
   gap: 16px;
 }
 
-.skeleton-grid-item {
-  display: flex;
-  flex-direction: column;
-}
-
-.skeleton-grid-image {
-  height: 120px;
-  width: 100%;
-  opacity: 0.5;
-}
-
 .skeleton-grid-title {
-  height: 16px;
-  width: 80%;
-  opacity: 0.2;
   margin-top: 8px;
 }
 
 .skeleton-grid-subtitle {
-  height: 12px;
-  width: 60%;
-  opacity: 0.2;
   margin-top: 4px;
 }

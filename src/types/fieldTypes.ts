@@ -11,6 +11,7 @@ import {
   ChildrenType,
   ColumnsType,
   ComputedValue,
+  DebounceType,
   ExtractFieldIds,
   FieldAsHTMLContainerTagType,
   FieldAutoCapitalizeType,
@@ -64,6 +65,7 @@ import {
   FileUploadUrlType,
   FormValuesType,
   FunctionalChildrenType,
+  FunctionOrValue,
   GapType,
   HeightType,
   OptionsType,
@@ -140,6 +142,7 @@ export interface BaseField extends CustomEventHandlers {
   // Behavior
   visibility?: FieldVisibilityType; // Conditional display rules
   disabled?: FieldDisabledType; // Disabled state (static or dynamic)
+  debounce?: DebounceType; // Over the form's options.debounce
 
   // Advanced
   fields?: FormFieldType[]; // Child fields (for group/container types)
@@ -222,6 +225,7 @@ export interface MultiSelectFieldType extends SelectFieldType {
 export interface RadioFieldType extends BaseField {
   type: FieldRadioType;
   options: OptionsType[];
+  dynamicOptions?: dynamicOptionsType;
   itemsClassName?: FieldClassNameType;
   innerItemsClassName?: FieldClassNameType;
   itemsStyles?: FieldStyleType;
@@ -234,6 +238,7 @@ export interface CheckboxFieldType
     Omit<SelectHTMLAttributes<HTMLSelectElement>, ExcludingAttributes> {
   type: FieldCheckboxType;
   options?: OptionsType[];
+  dynamicOptions?: dynamicOptionsType;
   itemsClassName?: FieldClassNameType;
   itemsStyles?: FieldStyleType;
   singlePositiveAnswerValue?: FieldSinglePositiveAnswerValue;
@@ -435,7 +440,7 @@ export type ComputedPlaceholderFieldType =
   | WithComputedPlaceholder<SelectFieldType>
   | WithComputedPlaceholder<MultiSelectFieldType>;
 
-export type FormFieldType =
+type PlainFieldType =
   | BaseField
   | TextFieldType
   | DateFieldType
@@ -453,3 +458,22 @@ export type FormFieldType =
   | ButtonFieldType
   | ComputedOptionsFieldType
   | ComputedPlaceholderFieldType;
+
+// The props that a component can read as plain values, because they are computed
+// before it renders. So only a schema's type accepts them computed.
+type WithComputedProps<T> = {
+  [K in keyof T]: K extends
+    | "className"
+    | "labelClassName"
+    | "description"
+    | "validation"
+    | "options"
+    | "placeholder"
+    ? FunctionOrValue<T[K]>
+    : T[K];
+};
+
+/** Fields with any of these props computed from other values. */
+export type ComputedPropsFieldType = WithComputedProps<PlainFieldType>;
+
+export type FormFieldType = PlainFieldType | ComputedPropsFieldType;

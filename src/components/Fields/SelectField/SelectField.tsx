@@ -10,14 +10,12 @@ const SelectField: React.FC<SelectFieldType> = (props) => {
     processedProps,
     fieldParams,
     fieldValue,
-    fieldId,
-    dynamicOptions,
     fieldErrors,
   } = useField<SelectFieldType, HTMLSelectElement>(props);
 
   const normalizedOptions = useMemo(
-    () => asChoices(dynamicOptions?.[fieldId] || processedProps.options),
-    [dynamicOptions?.[fieldId], processedProps.options]
+    () => asChoices(processedProps.options),
+    [processedProps.options]
   );
 
   // A value that is not offered shows the placeholder: the browser would show

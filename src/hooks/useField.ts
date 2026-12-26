@@ -4,6 +4,7 @@ import {
   BaseField,
   FieldDynamicOptionsType,
   FieldIdType,
+  FormFieldType,
   SupportedTypes,
 } from "@/types";
 import { fallbackValue } from "@/utils";
@@ -15,7 +16,7 @@ import { useFormWatch } from "./formStoreHooks";
 import { useMemo, useRef, useState } from "react";
 
 export const useField = <
-  T extends BaseField,
+  T extends FormFieldType,
   E extends HTMLElement = HTMLInputElement,
 >(
   fieldProps: T
@@ -40,7 +41,7 @@ export const useField = <
 
   const eventHandlers = useMemo(
     () =>
-      buildFieldEventHandlers<E>(context, fieldProps, {
+      buildFieldEventHandlers<E>(context, fieldProps as BaseField, {
         nullish: false,
         focus,
         onFocused: setHasBeenFocused,
