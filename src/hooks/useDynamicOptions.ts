@@ -108,7 +108,8 @@ export const useDynamicOptions = (
       : url;
 
     const isRefresh = loadedFrom.current[fieldId] === finalUrl;
-    if (!isRefresh) setState(fieldId, "loading");
+    // A refresh can replace a request for other options that was loading.
+    setState(fieldId, isRefresh ? undefined : "loading");
 
     const attemptFetch = async (): Promise<any> => {
       if (paginationCfg?.maxPage && page > paginationCfg.maxPage) {
@@ -133,6 +134,8 @@ export const useDynamicOptions = (
         console.warn(`[Retry] Failed fetching ${fieldId}, retrying...`);
         return attemptFetch();
       });
+      // Not every wrapper around fetch heeds the signal.
+      if (controller.signal.aborted) return;
       if (config.resultPath) {
         for (const key of config.resultPath.split(".")) {
           data = data?.[key];
@@ -161,10 +164,16 @@ export const useDynamicOptions = (
     }
   };
 
-  const dropDynamicOptions = (fieldId: string, state?: "failed") => {
-    delete loadedFrom.current[fieldId];
+  /** Ends a request and keeps the options; returns whether there are any. */
+  const cancelDynamicOptions = (fieldId: string, state?: "failed") => {
     setState(fieldId, state);
     abortControllers.current[fieldId]?.abort();
+    return fieldId in loadedFrom.current;
+  };
+
+  const dropDynamicOptions = (fieldId: string, state?: "failed") => {
+    cancelDynamicOptions(fieldId, state);
+    delete loadedFrom.current[fieldId];
     setDynamicOptions(({ [fieldId]: _dropped, ...rest }) => rest);
   };
 
@@ -172,6 +181,7 @@ export const useDynamicOptions = (
     dynamicOptions,
     dynamicOptionsState,
     fetchDynamicOptions,
+    cancelDynamicOptions,
     dropDynamicOptions,
   };
 };

@@ -1,4 +1,5 @@
 import { FormFieldType } from "@/types";
+import { allFields } from "./fieldUtils";
 
 export const withBaseUrl = (url: string, baseUrl?: string) =>
   !baseUrl || /^([a-z][a-z\d+.-]*:|\/\/)/i.test(url)
@@ -8,11 +9,10 @@ export const withBaseUrl = (url: string, baseUrl?: string) =>
 // Fields with the same id share a value, so one of another type hides nothing.
 export const isPasswordField = (
   fieldId: string,
-  fields: FormFieldType[] = []
+  fields?: FormFieldType[]
 ): boolean =>
-  fields.some(
+  allFields(fields).some(
     (field) =>
       // An id written as a number is the same key as its text.
-      (String(field.fieldId) === fieldId && field.type === "password") ||
-      isPasswordField(fieldId, field.fields)
+      String(field.fieldId) === fieldId && field.type === "password"
   );

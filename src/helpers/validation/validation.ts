@@ -1,4 +1,5 @@
 import { validationEngine } from "@/helpers";
+import { processProp } from "@/helpers/propertyProcessor";
 import {
   CheckboxFieldType,
   ComputedValue,
@@ -14,7 +15,7 @@ import {
 } from "@/types";
 import {
   evaluateCondition,
-  FieldProcessor,
+  fieldProcessor,
   findFieldById,
   isSingleCondition,
 } from "@/utils";
@@ -101,6 +102,41 @@ const prepareValidationRules = (
   return rules;
 };
 
+// What there is to check for a field: no rules if it is skipped.
+const prepare = (
+  field: FormFieldType,
+  value: SupportedTypes,
+  context: ValidationContext,
+  formSchema: FormDataCollectionType
+) => {
+  const { values } = context;
+  const processedField = fieldProcessor.process(field, values, formSchema);
+  value = valueToValidate(processedField as FormFieldType, value);
+  const rules = shouldSkipValidation(
+    field,
+    value,
+    context,
+    processedField,
+    formSchema
+  )
+    ? []
+    : prepareValidationRules(processedField, values);
+  return { value, rules };
+};
+
+const errorOf = async (
+  value: SupportedTypes,
+  rules: ValidationRule[],
+  values: Record<string, any>
+): Promise<string | undefined> => {
+  const { isValid, message } = await validationEngine.validate(
+    value,
+    rules,
+    values
+  );
+  return isValid ? undefined : message || "Invalid value";
+};
+
 // Main validation functions
 export const validateField = async (
   fieldId: FieldIdType,
@@ -111,54 +147,26 @@ export const validateField = async (
   touchedFields?: Record<string, boolean>,
   forceValidate: boolean = false
 ) => {
-  const field = findFieldById(fieldId, formSchema.fields, values, formSchema);
+  const field = findFieldById(fieldId, formSchema.fields);
   if (!field) return;
 
-  const context: ValidationContext = {
-    values,
-    touchedFields,
-    forceValidate,
-    validateFieldsOnBlur: formSchema.options?.validateFieldsOnBlur,
-  };
-
-  const processedField = FieldProcessor.getInstance().process(
+  const { value: checked, rules } = prepare(
     field,
-    values,
+    value,
+    {
+      values,
+      touchedFields,
+      forceValidate,
+      validateFieldsOnBlur: formSchema.options?.validateFieldsOnBlur,
+    },
     formSchema
   );
-  value = valueToValidate(processedField as FormFieldType, value);
-
-  if (shouldSkipValidation(field, value, context, processedField, formSchema)) {
-    setErrors((prev) => {
-      const newErrors = { ...prev };
-      delete newErrors[fieldId];
-      return newErrors;
-    });
-    return;
-  }
-
-  const rules = prepareValidationRules(processedField, values);
-  if (!rules.length) {
-    setErrors((prev) => {
-      const newErrors = { ...prev };
-      delete newErrors[fieldId];
-      return newErrors;
-    });
-    return;
-  }
-
-  const { isValid, message } = await validationEngine.validate(
-    value,
-    rules,
-    values
-  );
+  // Without rules the error goes away at once.
+  const error = rules.length && (await errorOf(checked, rules, values));
   setErrors((prev) => {
     const newErrors = { ...prev };
-    if (isValid) {
-      delete newErrors[fieldId];
-    } else {
-      newErrors[fieldId] = message || "Invalid value";
-    }
+    if (error) newErrors[fieldId] = error;
+    else delete newErrors[fieldId];
     return newErrors;
   });
 };
@@ -171,7 +179,6 @@ export const validateForm = async (
   forceValidateAll: boolean = false
 ) => {
   const errors: Record<string, string> = {};
-  const processor = FieldProcessor.getInstance();
   const context: ValidationContext = {
     values,
     touchedFields,
@@ -179,44 +186,24 @@ export const validateForm = async (
     validateFieldsOnBlur: formSchema.options?.validateFieldsOnBlur,
   };
 
-  const validateFields = async (fields: FormFieldType[]): Promise<boolean> => {
-    let isValid = true;
-
+  const validateFields = async (fields: FormFieldType[]) => {
     for (const field of fields) {
-      const processedField = processor.process(field, values, formSchema);
       if (field.fields?.length) {
+        const parent = fieldProcessor.process(field, values, formSchema);
         // The children of a hidden or disabled parent are out of reach.
-        if (!isInactive(processedField as FormFieldType, values, formSchema))
-          isValid = (await validateFields(field.fields)) && isValid;
+        if (!isInactive(parent as FormFieldType, values, formSchema))
+          await validateFields(field.fields);
         continue;
       }
-
-      const value = valueToValidate(
-        processedField as FormFieldType,
-        values[field.fieldId]
+      const { value, rules } = prepare(
+        field,
+        values[field.fieldId],
+        context,
+        formSchema
       );
-
-      if (
-        shouldSkipValidation(field, value, context, processedField, formSchema)
-      ) {
-        continue;
-      }
-
-      const rules = prepareValidationRules(processedField, values);
-      if (!rules.length) continue;
-
-      const { isValid: fieldValid, message } = await validationEngine.validate(
-        value,
-        rules,
-        values
-      );
-      if (!fieldValid) {
-        errors[field.fieldId] = message || "Invalid value";
-        isValid = false;
-      }
+      const error = rules.length && (await errorOf(value, rules, values));
+      if (error) errors[field.fieldId] = error;
     }
-
-    return isValid;
   };
 
   await validateFields(formSchema.fields);
@@ -230,42 +217,26 @@ export const shouldShowField = (
   values: Record<string, any>,
   formSchema: FormDataCollectionType
 ): boolean => {
-  const fieldVisibility = field.visibility;
+  const { fieldId, visibility } = field;
+  if (
+    typeof visibility === "function" ||
+    typeof (visibility as Partial<ComputedValue<boolean>> | null | undefined)
+      ?.fn === "function"
+  )
+    return processProp(
+      visibility,
+      { fieldId, values, fieldSchema: field, formSchema },
+      new Set(),
+      "visibility"
+    ) as boolean;
 
-  // Handle boolean case
-  if (typeof fieldVisibility === "boolean") return fieldVisibility;
-
-  // Handle undefined case
-  if (typeof fieldVisibility === "undefined") return true;
-
-  // Handle function case
-  if (typeof fieldVisibility === "function") {
-    return fieldVisibility({
-      fieldId: field.fieldId,
-      values,
-      fieldSchema: field,
-      formSchema,
-    }) as boolean;
-  }
-
-  // Handle ComputedValue case
-  const computed = fieldVisibility as ComputedValue<boolean> | undefined;
-  if (typeof computed?.fn === "function") {
-    return computed.fn({
-      fieldId: field.fieldId,
-      values,
-      fieldSchema: field,
-      formSchema,
-    });
-  }
-
-  if (fieldVisibility && typeof fieldVisibility === "object")
+  if (visibility && typeof visibility === "object")
     return (
-      evaluateCondition(fieldVisibility, values) ??
+      evaluateCondition(visibility, values) ??
       // An unknown operator hides the field, a condition of no known shape
       // does not.
-      !isSingleCondition(fieldVisibility)
+      !isSingleCondition(visibility)
     );
 
-  return true;
+  return visibility !== false;
 };

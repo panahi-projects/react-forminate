@@ -1,15 +1,10 @@
 import { CHOICE_FIELD_TYPES, JSX_ATTRIBUTES } from "@/constants";
 import {
-  FieldPropFunction,
-  FieldPropFunctionReturnParams,
-  FieldPropValue,
   FieldTypes,
   FormDataCollectionType,
   FormFieldType,
   SelectFieldType,
-  SupportedTypes,
 } from "@/types";
-import { processFieldProps } from "./formUtils";
 import { pickProps } from "./globalUtils";
 
 export const fallbackValue: { [key: string]: unknown } = {
@@ -52,57 +47,14 @@ export function getValidJSXProps(
   );
 }
 
-export const getPropValue = <P>(
-  prop: FieldPropValue<P>,
-  functionParams: FieldPropFunctionReturnParams,
-  defaultValue?: P
-): P => {
-  if (
-    prop &&
-    typeof prop === "object" &&
-    "fn" in prop &&
-    typeof prop.fn === "function"
-  ) {
-    try {
-      return (prop.fn as FieldPropFunction<P>)({
-        fieldId: functionParams?.fieldId,
-        values: functionParams?.values,
-        fieldSchema: functionParams.fieldSchema, //getFieldSchema(functionParams?.fieldId),
-        formSchema: functionParams?.formSchema,
-      });
-    } catch (error) {
-      console.error("Error in field prop function:", error);
-      return defaultValue as P;
-    }
-  }
-  // If prop is a function, call it with the provided parameters
-  if (typeof prop === "function") {
-    try {
-      return (prop as FieldPropFunction<P>)({ ...functionParams });
-    } catch (error) {
-      console.error("Error in field prop function:", error);
-      return defaultValue as P;
-    }
-  }
-  return prop !== undefined ? (prop as P) : (defaultValue as P);
-}; // Function to evaluate field prop values, handling functions and defaults
-
 export const findFieldById = (
   fieldId: string,
-  fields: FormFieldType[] = [],
-  values: Record<string, SupportedTypes> = {},
-  formSchema?: FormDataCollectionType
+  fields?: FormFieldType[] | null
 ): FormFieldType | null => {
-  for (const field of fields) {
-    if (field.fieldId === fieldId) {
-      return field;
-    }
-    if (field.fields && field.fields.length > 0) {
-      const found = findFieldById(fieldId, field.fields, values, formSchema);
-      if (found) {
-        return found;
-      }
-    }
+  for (const field of fields ?? []) {
+    const found =
+      field.fieldId === fieldId ? field : findFieldById(fieldId, field.fields);
+    if (found) return found;
   }
   return null;
 };
@@ -119,61 +71,19 @@ export const debounceOf = (
     (ms) => typeof ms === "number" && ms >= 0
   );
 
-export const findProcessedFieldById = (
-  fieldId: string,
-  fields: FormFieldType[] = [],
-  values: Record<string, SupportedTypes> = {},
-  formSchema?: FormDataCollectionType
-): FormFieldType | null => {
-  for (const field of fields) {
-    if (field.fieldId === fieldId) {
-      const processedField = processFieldProps(
-        field,
-        fieldId,
-        values,
-        formSchema as FormDataCollectionType
-      );
-      if (processedField) return processedField;
-    }
-    if (field.fields && field.fields.length > 0) {
-      const found = findProcessedFieldById(
-        fieldId,
-        field.fields,
-        values,
-        formSchema
-      );
-      if (found) {
-        return found;
-      }
-    }
-  }
-  return null;
-};
+/** The fields and, after each one, the fields in it. */
+export const allFields = (fields?: FormFieldType[] | null): FormFieldType[] =>
+  (fields ?? []).flatMap((field) => [field, ...allFields(field.fields)]);
 
 export const extractFieldTypes = (
   formSchema: FormDataCollectionType
-): FieldTypes[] => {
-  if (!formSchema?.fields) return []; // Handle undefined/null
-
-  const types = new Set<FieldTypes>();
-
-  // Iterative stack-based approach avoids recursion limits
-  const stack = [...formSchema.fields];
-
-  while (stack.length) {
-    const field = stack.pop()!;
-
-    if (typeof field?.type === "string") {
-      // Validate field shape
-      types.add(field.type);
-      if (Array.isArray(field.fields)) {
-        stack.push(...field.fields);
-      }
-    }
-  }
-
-  return Array.from(types);
-};
+): FieldTypes[] => [
+  ...new Set(
+    allFields(formSchema.fields)
+      .map((field) => field.type)
+      .filter((type) => typeof type === "string")
+  ),
+];
 
 export const DEFAULT_DEBOUNCE = 500;
 

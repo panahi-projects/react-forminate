@@ -296,15 +296,12 @@
   justify-content: space-between;
 }
 
-.multiselect-option-item:hover {
-  background: var(--rf-background-muted, #f5f5f5);
-}
-
 .multiselect-option-selected {
   background: var(--rf-selected, #f0f7ff);
   color: var(--rf-primary, #0066cc);
 }
 
+.multiselect-option-item:hover,
 .multiselect-option-focused {
   background: var(--rf-background-muted, #f5f5f5);
 }

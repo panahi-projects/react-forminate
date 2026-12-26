@@ -11,7 +11,10 @@ import React, {
 } from "react";
 import { DynamicFormField } from "../DynamicFormField";
 import { useFieldComponents } from "../DynamicFormField/fieldRegistry";
-import SubmitButton, { isSubmitDisabled } from "./SubmitButton";
+import SubmitButton, {
+  FormDataContext,
+  isSubmitDisabled,
+} from "./SubmitButton";
 import { extractFieldTypes, scrollToFirstError } from "@/utils/fieldUtils";
 import { asNode, asStyle } from "@/utils/globalUtils";
 import "./FormStyle.css";
@@ -225,7 +228,9 @@ const FormContent: React.FC<FormContentProps> = React.memo(
                 }
           }
         >
-          {renderedFields}
+          <FormDataContext.Provider value={formData}>
+            {renderedFields}
+          </FormDataContext.Provider>
         </div>
 
         {submit?.visible !== false && allFieldsLoaded && (

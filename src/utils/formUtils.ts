@@ -1,12 +1,4 @@
-import {
-  FieldIdType,
-  FieldPropValue,
-  FormDataCollectionType,
-  FormFieldType,
-  ProcessedFieldProps,
-  SupportedTypes,
-} from "@/types";
-import { getPropValue } from "./fieldUtils";
+import { FormFieldType } from "@/types";
 import { asList, shallowEqual } from "./globalUtils";
 
 /**
@@ -27,99 +19,6 @@ export const withValidFields = <T extends { fields?: FormFieldType[] }>(
   return Array.isArray(fields) && shallowEqual(valid as any, fields as any)
     ? node
     : { ...node, fields: valid };
-};
-
-export function flattenSchema(fields: FormFieldType[]): {
-  fieldIds: FieldIdType[];
-  fields: FormFieldType[];
-} {
-  const fieldIds: FieldIdType[] = [];
-  const flatFields: FormFieldType[] = [];
-
-  const traverse = (fieldList: FormFieldType[]) => {
-    for (const field of fieldList) {
-      fieldIds.push(field.fieldId);
-
-      if (Array.isArray(field.fields) && field.fields.length > 0) {
-        traverse(field.fields); // Recurse into nested group fields
-      } else {
-        flatFields.push(field); // Only push non-group fields
-      }
-    }
-  };
-
-  traverse(fields);
-
-  return { fieldIds, fields: flatFields };
-}
-
-export const processFieldProps = <T extends FormFieldType>(
-  fieldProps: T,
-  fieldId: FieldIdType,
-  values: Record<string, SupportedTypes> = {},
-  formSchema: FormDataCollectionType
-): ProcessedFieldProps<T> => {
-  return Object.entries(fieldProps).reduce((acc, [key, prop]) => {
-    const evaluatedValue = getPropValue(prop as FieldPropValue<any>, {
-      fieldId,
-      values,
-      fieldSchema: fieldProps,
-      formSchema,
-    });
-
-    return {
-      ...acc,
-      [key]: evaluatedValue,
-    };
-  }, {} as ProcessedFieldProps<T>);
-};
-
-export const getFieldDependencies = (field: FormFieldType): FieldIdType[] => {
-  if (!field || typeof field !== "object") return [];
-
-  const dependencies = new Set<FieldIdType>();
-
-  // Check dynamicOptions first
-  if ("dynamicOptions" in field) {
-    if (field.dynamicOptions?.dependsOn) {
-      const deps = Array.isArray(field.dynamicOptions.dependsOn)
-        ? field.dynamicOptions.dependsOn
-        : [field.dynamicOptions.dependsOn];
-      deps.forEach((dep) => dependencies.add(dep));
-    }
-  }
-
-  // Recursively check all object properties
-  const checkObject = (obj: any) => {
-    if (!obj || typeof obj !== "object") return;
-
-    // Check for explicit dependsOn
-    if (Array.isArray(obj.dependsOn)) {
-      obj.dependsOn.forEach((dep: FieldIdType) => dependencies.add(dep));
-    }
-
-    // Check for function dependencies
-    if (typeof obj === "function") {
-      const funcStr = obj.toString();
-      const matches = funcStr.match(/(?:values|formValues)\.([a-zA-Z0-9_]+)/g);
-      if (matches) {
-        matches.forEach((match: string) => {
-          const dep = match.split(".")[1];
-          dependencies.add(dep);
-        });
-      }
-    }
-
-    // Recurse into nested objects
-    Object.values(obj).forEach((val) => {
-      if (val && typeof val === "object") {
-        checkObject(val);
-      }
-    });
-  };
-
-  checkObject(field);
-  return Array.from(dependencies);
 };
 
 /** Maps a field id to the ids of the fields that declare it in a `dependsOn`. */
