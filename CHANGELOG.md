@@ -3,6 +3,12 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0-beta.3] - 2026-12-27
+
+### Fixed
+
+- **A submit right after a change could lose the error of a slow asynchronous rule.** If the rule took longer than the debounce (500 ms by default), the check of the changed field replaced the one of the submit. `onSubmit` got `isValid` `false`, but the error appeared only later. So a `multiStep` form did not open the step with the error, "Next" did not focus the field, and `scrollOnErrorValidation` did not scroll to it. The rule now also runs once instead of twice in this case.
+
 ## [1.4.0-beta.2] - 2026-12-27
 
 ### Added

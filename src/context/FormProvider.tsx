@@ -133,14 +133,23 @@ const createFormController = (
 
   // The latest validation of each field: an older one that finishes later must
   // not replace its result.
-  const runs = new Map<FieldIdType, object>();
-  let formRun = {};
+  // `checks` are the values that a running check of the form is about.
+  type Run = { checks?: FormState["values"] };
+  const runs = new Map<FieldIdType, Run>();
+  let formRun: Run = {};
   const checkField = (
     fieldId: FieldIdType,
     value: SupportedTypes,
     force = false
   ) => {
     const { values, touched } = store.getState();
+    // The debounced check of a change that the form is being checked with would
+    // only take the error away from the submit that waits for it.
+    if (
+      (runs.get(fieldId) ?? formRun).checks === values &&
+      values[fieldId] === value
+    )
+      return;
     const run = {};
     runs.set(fieldId, run);
     validateFieldOriginal(
@@ -359,7 +368,7 @@ const createFormController = (
     validateField: (fieldId, value) => checkField(fieldId, value),
     validateForm: async (_form, fieldIds) => {
       const { values, touched } = store.getState();
-      const run = {};
+      const run: Run = { checks: values };
       if (fieldIds) fieldIds.forEach((id) => runs.set(id, run));
       else {
         runs.clear();
@@ -369,6 +378,7 @@ const createFormController = (
         schema(),
         values,
         (errors) => {
+          run.checks = undefined;
           if (!fieldIds && run !== formRun) return;
           // Fields checked since then, or not at all, keep what they have.
           const isLatest = (id: string) => runs.get(id) === (fieldIds && run);
