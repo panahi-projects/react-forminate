@@ -14,6 +14,8 @@ import { useFieldComponents } from "../DynamicFormField/fieldRegistry";
 import SubmitButton, {
   FormDataContext,
   isSubmitDisabled,
+  StepControls,
+  StepsContext,
 } from "./SubmitButton";
 import { extractFieldTypes, scrollToFirstError } from "@/utils/fieldUtils";
 import { asNode, asStyle } from "@/utils/globalUtils";
@@ -96,6 +98,10 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     );
     const allFieldsLoaded = useFieldComponents(fieldTypes);
 
+    // Filled in by a field with steps, which also shows the submit button.
+    const controls = useRef<StepControls>({}).current;
+    const [isClaimed, claim] = useState(false);
+
     // The submit that is still being validated or handled by the app.
     const pendingSubmit = useRef("");
     // The one whose promise the submit button shows as pending.
@@ -111,7 +117,9 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         // another one (the next step, say) since the first.
         const submit = submitKey();
         const { getState, pending } = watcher.store;
+        const { next } = controls;
         const isDisabled = () =>
+          !controls.next &&
           isSubmitDisabled(formDataRef.current, getState().values);
         if (pendingSubmit.current === submit || isDisabled()) return;
         pendingSubmit.current = submit;
@@ -123,10 +131,13 @@ const FormContent: React.FC<FormContentProps> = React.memo(
             // The form may have been reset or disabled by now.
             if (submitKey() !== submit || isDisabled()) return;
           }
+          // A "Next" must not submit, even if there is no further step by now.
+          if (next || controls.next) return controls.next?.();
           const { values } = getState();
           setIsValidating(true);
           try {
             const isValid = await validateForm(formDataRef.current);
+            if (!isValid) controls.reveal?.();
             const result: any = onSubmit?.(values, isValid);
             if (
               formDataRef.current.options?.submit?.loadingText &&
@@ -185,6 +196,14 @@ const FormContent: React.FC<FormContentProps> = React.memo(
       ));
     }, [formData.fields, skeleton]);
 
+    const submitButton = submit?.visible !== false && allFieldsLoaded && (
+      <SubmitButton
+        formData={formData}
+        isLoading={isLoading}
+        isPending={shownSubmit === submitKey()}
+      />
+    );
+
     return (
       <form
         onSubmit={handleSubmit}
@@ -229,17 +248,13 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           }
         >
           <FormDataContext.Provider value={formData}>
-            {renderedFields}
+            <StepsContext.Provider value={{ controls, claim, submitButton }}>
+              {renderedFields}
+            </StepsContext.Provider>
           </FormDataContext.Provider>
         </div>
 
-        {submit?.visible !== false && allFieldsLoaded && (
-          <SubmitButton
-            formData={formData}
-            isLoading={isLoading}
-            isPending={shownSubmit === submitKey()}
-          />
-        )}
+        {!isClaimed && submitButton}
       </form>
     );
   }

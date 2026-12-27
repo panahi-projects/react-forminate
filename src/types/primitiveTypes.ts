@@ -98,6 +98,7 @@ export type FieldRadioType = "radio";
 export type FieldCheckboxType = "checkbox";
 export type FieldTextareaType = "textarea";
 export type FieldGroupType = "group";
+export type FieldMultiStepType = "multiStep";
 export type FieldGridViewType = "gridview";
 export type FieldSpacerType = "spacer";
 export type FieldButtonType = "button";
