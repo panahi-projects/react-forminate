@@ -285,6 +285,12 @@ New in 1.4.0-beta.1 (`npm install react-forminate@beta`). The `fields` of a `mul
 
 "Next" checks the current step only. The last step shows the form's own submit button, and `onSubmit` receives the values of all steps.
 
+To show the step elsewhere, such as in a page header, add `onStepChange` to the `multiStep` field (new in 1.4.0-beta.2). It is called with `{ stepId, current, total }` when the first step is shown and whenever one of these changes. It can't change the step, and `progressText: ""` hides the built-in line. A function can't be part of JSON, so attach it in your code.
+
+```tsx
+{ fieldId: "wizard", type: "multiStep", onStepChange: setProgress, fields: steps }
+```
+
 For steps of your own, `validateForm(form, ["email", "kind"])` checks only the listed fields.
 
 ### File Uploads

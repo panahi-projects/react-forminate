@@ -148,6 +148,7 @@ const knownNames = () => ({
       offsetStartChildren: 1,
       onClick: 1,
       onRemove: 1,
+      onStepChange: 1,
       onUpload: 1,
       options: 1,
       params: 1,

@@ -283,6 +283,15 @@ export interface MultiStepFieldType extends BaseField {
    * step; an empty text hides the line.
    */
   progressText?: string;
+  /**
+   * Called with the step on screen: when it is first shown, and whenever one of
+   * these values changes. It can't change the step.
+   */
+  onStepChange?: (step: {
+    stepId: string;
+    current: number;
+    total: number;
+  }) => void;
 }
 
 export interface GridViewFieldType extends BaseField {
