@@ -18,8 +18,10 @@ export type ValidateFieldParams = (
   fieldId: FieldIdType,
   value: SupportedTypes
 ) => void;
+/** With `fieldIds`, checks only these fields and keeps the other errors. */
 export type ValidateFormType = (
-  form: FormDataCollectionType
+  form: FormDataCollectionType,
+  fieldIds?: FieldIdType[]
 ) => Promise<boolean>;
 export type ShouldShowFieldType = (field: FormFieldType) => boolean;
 export type FetchDynamicOptionsType = (
