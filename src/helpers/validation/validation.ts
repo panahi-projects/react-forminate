@@ -176,7 +176,8 @@ export const validateForm = async (
   values: Record<string, SupportedTypes>,
   setErrors: (errors: Record<string, string>) => void,
   touchedFields?: Record<string, boolean>,
-  forceValidateAll: boolean = false
+  forceValidateAll: boolean = false,
+  fieldIds?: FieldIdType[]
 ) => {
   const errors: Record<string, string> = {};
   const context: ValidationContext = {
@@ -195,6 +196,7 @@ export const validateForm = async (
           await validateFields(field.fields);
         continue;
       }
+      if (fieldIds && !fieldIds.includes(field.fieldId)) continue;
       const { value, rules } = prepare(
         field,
         values[field.fieldId],

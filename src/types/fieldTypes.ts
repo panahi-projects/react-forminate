@@ -34,6 +34,7 @@ import {
   FieldInputType,
   FieldLabelType,
   FieldLayout,
+  FieldMultiStepType,
   FieldPlaceholderType,
   FieldRadioType,
   FieldRequiredMessageType,
@@ -102,6 +103,7 @@ export type FieldTypes =
   | "radio"
   | "container"
   | "group"
+  | "multiStep"
   | "date"
   | "gridview"
   | "file"
@@ -266,6 +268,21 @@ export interface GroupFieldType extends BaseField {
   legendClassName?: FieldClassNameType;
   legendStyles?: FieldStyleType;
   styles?: FieldStyleType;
+}
+
+/** Shows its `fields`, each a group or container, one after the other. */
+export interface MultiStepFieldType extends BaseField {
+  type: FieldMultiStepType;
+  fields: FormFieldType[];
+  /** Default: "Next". The last step shows the form's submit button instead. */
+  nextText?: string;
+  /** Default: "Back". */
+  backText?: string;
+  /**
+   * Default: "Step {{current}} of {{total}}". `{{label}}` is the label of the
+   * step; an empty text hides the line.
+   */
+  progressText?: string;
 }
 
 export interface GridViewFieldType extends BaseField {
@@ -448,6 +465,7 @@ type PlainFieldType =
   | RadioFieldType
   | CheckboxFieldType
   | GroupFieldType
+  | MultiStepFieldType
   | GridViewFieldType
   | ContainerFieldType
   | TextareaFieldType

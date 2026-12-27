@@ -29,6 +29,7 @@ import {
   fieldProcessor,
   findFieldById,
   isChoiceField,
+  pickProps,
   withValidFields,
 } from "@/utils";
 import {
@@ -356,26 +357,29 @@ const createFormController = (
   const actions: FormActions = {
     setValue,
     validateField: (fieldId, value) => checkField(fieldId, value),
-    validateForm: async () => {
+    validateForm: async (_form, fieldIds) => {
       const { values, touched } = store.getState();
-      runs.clear();
-      const run = (formRun = {});
+      const run = {};
+      if (fieldIds) fieldIds.forEach((id) => runs.set(id, run));
+      else {
+        runs.clear();
+        formRun = run;
+      }
       return await validateForm(
         schema(),
         values,
         (errors) => {
-          if (run !== formRun) return;
-          // Fields checked since then keep their newer result.
-          const newer = store.getState().errors;
-          const next = { ...errors };
-          runs.forEach((_, fieldId) => {
-            delete next[fieldId];
-            if (newer[fieldId] !== undefined) next[fieldId] = newer[fieldId];
-          });
-          store.set("errors", next);
+          if (!fieldIds && run !== formRun) return;
+          // Fields checked since then, or not at all, keep what they have.
+          const isLatest = (id: string) => runs.get(id) === (fieldIds && run);
+          store.set("errors", (prev) => ({
+            ...pickProps(errors, isLatest),
+            ...pickProps(prev, (id) => !isLatest(id)),
+          }));
         },
         touched,
-        true
+        true,
+        fieldIds
       );
     },
     setTouched: (fieldId: string, isTouched: boolean) =>

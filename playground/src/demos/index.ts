@@ -7,6 +7,7 @@ import { filesDemo } from "./files";
 import { inputsDemo } from "./inputs";
 import { layoutDemo } from "./layout";
 import { multiFormDemo } from "./multi-form";
+import { multiStepDemo } from "./multi-step";
 import { optionStatesDemo } from "./option-states";
 import { overviewDemo } from "./overview";
 import { selectionDemo } from "./selection";
@@ -23,6 +24,7 @@ export const demos: Demo[] = [
   validationDemo,
   conditionalDemo,
   conditionsDemo,
+  multiStepDemo,
   dynamicDemo,
   optionStatesDemo,
   controlDemo,

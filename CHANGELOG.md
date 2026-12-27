@@ -3,6 +3,27 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0-beta.1] - 2026-12-27
+
+Forms with several steps. Schemas need no changes, and forms without steps load slightly less than with 1.3.1. This is a beta: the names below can still change until 1.4.0, so please report what you miss.
+
+### Added
+
+- **Multi-step forms** (#7) with the new field type `multiStep`. Its `fields` are the steps, and each step is a `group` or a `container`:
+  - "Next" checks the fields of the current step only. If something is wrong, the step stays and its first field with an error gets the focus. "Back" checks nothing and keeps what was entered.
+  - Enter does the same as "Next". `onSubmit` is called only from the last step, which shows the form's own submit button. `options.submit.disabled` blocks only this last step.
+  - A step with a `visibility` that does not hold is skipped, and the number of steps follows. Put the condition on the step, not on all of its fields, or the step is shown empty.
+  - If the last check finds an error in an earlier step, that step opens. `onSubmit(values, false)` is still called.
+  - `resetForm` goes back to the first step.
+  - `nextText`, `backText` and `progressText` replace the texts. `progressText` can contain `{{current}}`, `{{total}}` and `{{label}}`, and an empty one hides the line. The numbers always use Western digits.
+  - A form can have one `multiStep`. Fields outside of it stay visible on every step and are checked on submit.
+  - The theme has the new slots `stepProgress` and `stepNav`. "Next" uses the slot `submit`, "Back" the slot `button`.
+  - The code is downloaded only by forms that use it (2.2 KB gzipped).
+- **`validateForm(form, fieldIds)`** checks only the fields in the list and leaves the errors of the others alone. The ids are those of input fields, not of groups. If your app has a provider that wraps `validateForm`, pass the second argument on. Without it, "Next" checks the whole form.
+- `validateSchema` checks `multiStep`: missing steps, steps that are no group or container, and a second `multiStep`. It warns about submit buttons in a step and unknown placeholders in `progressText`.
+
+If your app has registered a field type named `multiStep`, yours is used, as before.
+
 ## [1.3.1] - 2026-12-26
 
 Three bug fixes. Schemas need no changes, and the size is about the same.

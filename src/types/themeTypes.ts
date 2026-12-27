@@ -10,6 +10,9 @@ export type FormSlot =
   // fields with dynamicOptions
   | "optionsStatus"
   | "optionsRetry"
+  // multiStep
+  | "stepProgress"
+  | "stepNav"
   // every field
   | "container"
   | "label"

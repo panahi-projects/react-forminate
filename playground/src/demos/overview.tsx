@@ -18,6 +18,7 @@ const FIELD_TYPES: [type: string, demo: string][] = [
   ["file", "files"],
   ["group", "layout"],
   ["container", "layout"],
+  ["multiStep", "multi-step"],
   ["spacer", "layout"],
   ["content", "layout"],
   ["gridview", "dynamic"],

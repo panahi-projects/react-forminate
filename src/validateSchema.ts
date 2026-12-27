@@ -86,6 +86,7 @@ const knownNames = () => ({
       ariaLive: 1,
       ariaRequired: 1,
       as: 1,
+      backText: 1,
       buttonType: 1,
       children: 1,
       className: 1,
@@ -138,6 +139,7 @@ const knownNames = () => ({
       maxSizeMB: 1,
       meta: 1,
       minFiles: 1,
+      nextText: 1,
       offsetColumnEnd: 1,
       offsetColumnEndStyles: 1,
       offsetColumnStart: 1,
@@ -151,6 +153,7 @@ const knownNames = () => ({
       params: 1,
       presignedUrlFn: 1,
       preview: 1,
+      progressText: 1,
       renameFile: 1,
       required: 1,
       requiredMessage: 1,
@@ -320,6 +323,9 @@ const NODES = [
   "children",
   "offsetStartChildren",
   "offsetEndChildren",
+  "nextText",
+  "backText",
+  "progressText",
 ];
 
 // Typed, but never built.
@@ -605,10 +611,48 @@ const check = (
       );
   };
 
+  // Where the first multiStep field is, and whether the current field is in one.
+  let stepsPath: string | undefined;
+  let isInStep = false;
+  const checkSteps = (field: Node, path: string) => {
+    if (stepsPath !== undefined)
+      error(
+        path,
+        `A form can have only one "multiStep" field, and ${stepsPath} is one.`
+      );
+    stepsPath ??= path;
+    if (field.fields === undefined || field.fields?.length === 0)
+      error(`${path}.fields`, "There are no steps.");
+    listOf(field.fields).forEach((step, i) => {
+      if (
+        isObject(step) &&
+        !["group", "container"].includes(step.type) &&
+        !isCustomType(step.type) &&
+        !Array.isArray(step.fields)
+      )
+        error(
+          `${path}.fields[${i}]`,
+          "A step has to be a group or container with fields."
+        );
+    });
+    if (typeof field.progressText === "string")
+      placeholdersOf(field.progressText).forEach((name) => {
+        if (!["current", "total", "label"].includes(name))
+          warn(
+            `${path}.progressText`,
+            `"{{${name}}}" is shown as it is. Use {{current}}, {{total}} or {{label}}.`
+          );
+      });
+  };
+
+  const isCustomType = (type: string) =>
+    customTypes.includes(type) || isRegisteredField(type);
+
   const checkField = (field: Node, path: string) => {
     const { fieldId, type } = field;
-    const isCustom = customTypes.includes(type) || isRegisteredField(type);
+    const isCustom = isCustomType(type);
     const isParent = !isCustom && (type === "group" || type === "container");
+    const hasSteps = !isCustom && type === "multiStep";
 
     if (typeof fieldId !== "string" || !fieldId)
       error(
@@ -668,6 +712,12 @@ const check = (
           checkNode(option?.label, `${path}.options[${i}].label`);
         });
       }
+      if (hasSteps) checkSteps(field, path);
+      if (isInStep && type === "button" && field.buttonType === "submit")
+        warn(
+          `${path}.buttonType`,
+          'In a step, this button does the same as "Next", which the steps show themselves.'
+        );
       checkDynamicOptions(field.dynamicOptions, `${path}.dynamicOptions`);
       for (const name of NODES)
         if (name !== "description" || !field.descriptionComponent)
@@ -724,8 +774,12 @@ const check = (
       );
     }
 
-    if (isParent || field.fields !== undefined)
+    if (isParent || field.fields !== undefined) {
+      const wasInStep = isInStep;
+      isInStep ||= hasSteps;
       checkFields(field.fields, `${path}.fields`);
+      isInStep = wasInStep;
+    }
   };
 
   // The lists of fields around the current one.

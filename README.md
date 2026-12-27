@@ -31,6 +31,7 @@ React Forminate turns a JSON-like schema into a working form. Fields, validation
 - **Schema-driven**: one typed object describes the whole form
 - **Rich field set**: inputs, textarea, date, select, multi-select, radio, checkbox, file, button, content and grid view
 - **Nested structure**: groups and containers at any depth
+- **Multi-step forms**: steps from the same schema, each checked before the next one opens
 - **Layouts**: grid, flex or block, with column and row placement per field
 
 **Logic and data**
@@ -236,6 +237,56 @@ Options can depend on other fields. When the country changes, a city that is no 
 }
 ```
 
+### Multi-Step Forms
+
+New in 1.4.0-beta.1 (`npm install react-forminate@beta`). The `fields` of a `multiStep` field are the steps, each a `group` or `container`:
+
+```tsx
+{
+  formId: "signup",
+  options: { submit: { text: "Create account" } },
+  fields: [
+    {
+      fieldId: "wizard",
+      type: "multiStep",
+      // Optional. These are the defaults; {{label}} is the label of the step.
+      nextText: "Next",
+      backText: "Back",
+      progressText: "Step {{current}} of {{total}}",
+      fields: [
+        {
+          fieldId: "account",
+          type: "group",
+          label: "Account",
+          fields: [
+            { fieldId: "email", type: "email", label: "Email", required: true },
+            { fieldId: "kind", type: "select", label: "Type", options: ["person", "company"] },
+          ],
+        },
+        {
+          // Skipped unless the condition holds
+          fieldId: "company",
+          type: "group",
+          label: "Company",
+          visibility: { dependsOn: "kind", condition: "equals", value: "company" },
+          fields: [{ fieldId: "vat", type: "text", label: "VAT", required: true }],
+        },
+        {
+          fieldId: "confirm",
+          type: "group",
+          label: "Confirm",
+          fields: [{ fieldId: "terms", type: "checkbox", label: "I agree", required: true }],
+        },
+      ],
+    },
+  ],
+}
+```
+
+"Next" checks the current step only. The last step shows the form's own submit button, and `onSubmit` receives the values of all steps.
+
+For steps of your own, `validateForm(form, ["email", "kind"])` checks only the listed fields.
+
 ### File Uploads
 
 ```tsx
@@ -388,6 +439,7 @@ An empty result of `validateSchema` means that nothing was found, not that the s
 | --------- | ---------------------------- | ---------------------- |
 | group     | Logical field grouping       | Nested fields, legends |
 | container | Visual wrapper (div/section) | Grid layouts, spacing  |
+| multiStep | Shows its groups as steps    | Texts, step conditions |
 | spacer    | Vertical/horizontal spacing  | Pixel-perfect gaps     |
 
 **Special Fields**

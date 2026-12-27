@@ -16,6 +16,21 @@ export const FormDataContext = createContext<FormDataCollectionType | null>(
   null
 );
 
+export type StepControls = {
+  /** Set while a step other than the last one is shown: a submit runs it. */
+  next?: () => Promise<unknown>;
+  /** Shows the first field with an error, in whatever step it is. */
+  reveal?: () => void;
+};
+
+/** How a field with steps takes part in the submit of the form around it. */
+export const StepsContext = createContext<{
+  controls: StepControls;
+  /** The field shows the submit button itself, or gives it back. */
+  claim: (isClaimed: boolean) => void;
+  submitButton: React.ReactNode;
+}>(null!);
+
 /** Whether `options.submit.disabled` keeps the form from being submitted. */
 export const isSubmitDisabled = (
   formSchema: FormDataCollectionType,
