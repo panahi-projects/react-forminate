@@ -3,6 +3,12 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0-beta.2] - 2026-12-27
+
+### Added
+
+- `onStepChange` on a `multiStep` field: called with `{ stepId, current, total }` when the first step is shown and whenever one of these changes, for example to show the progress in a page header. Forms without steps don't change in size.
+
 ## [1.4.0-beta.1] - 2026-12-27
 
 Forms with several steps. Schemas need no changes, and forms without steps load slightly less than with 1.3.1. This is a beta: the names below can still change until 1.4.0, so please report what you miss.

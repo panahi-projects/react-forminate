@@ -45,6 +45,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
   nextText,
   backText,
   progressText,
+  onStepChange,
   className,
   styles,
   classNames,
@@ -146,6 +147,23 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
       setShown(NOTHING_SHOWN);
     });
   }, [store]);
+
+  // Told once for each step shown and each change of the numbers.
+  const report =
+    stepId === undefined
+      ? undefined
+      : JSON.stringify([stepId, index + 1, steps.length]);
+  const reported = useRef<string>(undefined);
+  useEffect(() => {
+    if (!report || reported.current === report) return;
+    reported.current = report;
+    if (typeof onStepChange === "function")
+      onStepChange({
+        stepId: stepId!,
+        current: index + 1,
+        total: steps.length,
+      });
+  }, [report]);
 
   const shownId = useRef(stepId);
   const lastSearch = useRef(search);
