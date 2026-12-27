@@ -55,7 +55,7 @@ const checkRange = <T extends number | Date>(
   );
 };
 
-class EqualToValidationStrategy implements ValidationStrategy {
+const equalToStrategy: ValidationStrategy = {
   validate(
     value: any,
     rule: ValidationRule,
@@ -74,21 +74,23 @@ class EqualToValidationStrategy implements ValidationStrategy {
       : String(value).toLowerCase() === String(compareValue).toLowerCase();
 
     return respond(isValid, rule, "Values do not match.");
-  }
-}
+  },
+};
 
-class EmailValidationStrategy implements ValidationStrategy {
-  private readonly emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
+const emailStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (isEmpty(value)) return VALID;
     if (!isString(value)) return wrongKind(rule, "a string");
 
-    return respond(this.emailRegex.test(value), rule, "Invalid email format.");
-  }
-}
+    return respond(
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+      rule,
+      "Invalid email format."
+    );
+  },
+};
 
-class PatternValidationStrategy implements ValidationStrategy {
+const patternStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     value = numberToText(value);
     if (!isString(value)) return wrongKind(rule, "a string");
@@ -99,10 +101,10 @@ class PatternValidationStrategy implements ValidationStrategy {
       rule,
       "Pattern validation failed."
     );
-  }
-}
+  },
+};
 
-class LengthValidationStrategy implements ValidationStrategy {
+const lengthStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     value = numberToText(value);
     if (!isString(value)) return wrongKind(rule, "a string");
@@ -117,10 +119,10 @@ class LengthValidationStrategy implements ValidationStrategy {
         `maximum ${rule.maxLength} characters`,
       ]
     );
-  }
-}
+  },
+};
 
-class NumberValidationStrategy implements ValidationStrategy {
+const numberStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (!isNumber(value)) return wrongKind(rule, "a number");
 
@@ -129,31 +131,31 @@ class NumberValidationStrategy implements ValidationStrategy {
       `minimum ${rule.min}`,
       `maximum ${rule.max}`,
     ]);
-  }
-}
+  },
+};
 
-class DateValidationStrategy implements ValidationStrategy {
-  // "2025-06-06" is midnight UTC, but "06/06/2025" is midnight here. Days are
-  // compared as days, so both have to mean the same moment.
-  private toDate(value: any): Date {
-    const date = new Date(value);
-    if (
-      typeof value === "string" &&
-      !value.includes(":") &&
-      !/^\d{4}(-\d{2}){0,2}$/.test(value.trim())
-    )
-      return new Date(
-        Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-      );
-    return date;
-  }
+// "2025-06-06" is midnight UTC, but "06/06/2025" is midnight here. Days are
+// compared as days, so both have to mean the same moment.
+const toDate = (value: any): Date => {
+  const date = new Date(value);
+  if (
+    typeof value === "string" &&
+    !value.includes(":") &&
+    !/^\d{4}(-\d{2}){0,2}$/.test(value.trim())
+  )
+    return new Date(
+      Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+    );
+  return date;
+};
 
+const dateStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
-    const dateValue = this.toDate(value);
+    const dateValue = toDate(value);
     if (!isDate(dateValue)) return respond(false, rule, "Invalid date format.");
 
     const limit = (date?: string) =>
-      date === undefined ? undefined : this.toDate(date);
+      date === undefined ? undefined : toDate(date);
     return checkRange(
       dateValue,
       [limit(rule.minDate), limit(rule.maxDate)],
@@ -161,10 +163,10 @@ class DateValidationStrategy implements ValidationStrategy {
       "Date must be",
       [`after ${rule.minDate}`, `before ${rule.maxDate}`]
     );
-  }
-}
+  },
+};
 
-class ArrayValidationStrategy implements ValidationStrategy {
+const arrayStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     if (!Array.isArray(value)) return wrongKind(rule, "an array");
 
@@ -175,10 +177,10 @@ class ArrayValidationStrategy implements ValidationStrategy {
       "Array must contain",
       [`minimum ${rule.minItems} items`, `maximum ${rule.maxItems} items`]
     );
-  }
-}
+  },
+};
 
-class CustomValidationStrategy implements ValidationStrategy {
+const customStrategy: ValidationStrategy = {
   async validate(
     value: any,
     rule: ValidationRule
@@ -193,63 +195,46 @@ class CustomValidationStrategy implements ValidationStrategy {
       console.error(error);
       return { isValid: false, message: "Validation error occurred" };
     }
-  }
-}
+  },
+};
 
-class RequiredValidationStrategy implements ValidationStrategy {
+const requiredStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
     const isValid =
       !isEmpty(value) && (!Array.isArray(value) || value.length > 0);
     return respond(isValid, rule, "This field is required.");
-  }
-}
+  },
+};
 
 /**
  * A rule that few forms use, so its code is loaded when it first checks a
  * value. If that fails, the engine reports the field as invalid; the next
  * validation tries again.
  */
-class OnDemandStrategy implements ValidationStrategy {
-  constructor(
-    private load: () => Promise<{ validate: ValidationStrategy["validate"] }>
-  ) {}
-
-  async validate(value: any, rule: ValidationRule) {
-    return (await this.load()).validate(value, rule);
-  }
-}
+const onDemand = (
+  load: () => Promise<{ validate: ValidationStrategy["validate"] }>
+): ValidationStrategy => ({
+  validate: async (value, rule) => (await load()).validate(value, rule),
+});
 
 export class ValidationEngine {
   private static instance: ValidationEngine;
-  private strategies: Record<string, ValidationStrategy> = {};
+  private strategies: Record<string, ValidationStrategy> = {
+    password: onDemand(() => import("./passwordValidation")),
+    equalTo: equalToStrategy,
+    email: emailStrategy,
+    url: onDemand(() => import("./urlValidation")),
+    pattern: patternStrategy,
+    length: lengthStrategy,
+    number: numberStrategy,
+    date: dateStrategy,
+    array: arrayStrategy,
+    custom: customStrategy,
+    required: requiredStrategy,
+    file: onDemand(() => import("./fileValidation")),
+  };
 
-  private constructor() {
-    this.registerDefaultStrategies();
-  }
-
-  private registerDefaultStrategies() {
-    this.registerStrategy(
-      "password",
-      new OnDemandStrategy(() => import("./passwordValidation"))
-    );
-    this.registerStrategy("equalTo", new EqualToValidationStrategy());
-    this.registerStrategy("email", new EmailValidationStrategy());
-    this.registerStrategy(
-      "url",
-      new OnDemandStrategy(() => import("./urlValidation"))
-    );
-    this.registerStrategy("pattern", new PatternValidationStrategy());
-    this.registerStrategy("length", new LengthValidationStrategy());
-    this.registerStrategy("number", new NumberValidationStrategy());
-    this.registerStrategy("date", new DateValidationStrategy());
-    this.registerStrategy("array", new ArrayValidationStrategy());
-    this.registerStrategy("custom", new CustomValidationStrategy());
-    this.registerStrategy("required", new RequiredValidationStrategy());
-    this.registerStrategy(
-      "file",
-      new OnDemandStrategy(() => import("./fileValidation"))
-    );
-  }
+  private constructor() {}
 
   private determineRuleType(rule: ValidationRule): string {
     if (rule.type) return rule.type;
