@@ -1,7 +1,7 @@
 # Project Context — react-forminate
 
 > Auto-generated onboarding map for Claude. Human edits welcome — they're preserved on refresh.
-> Basis: npm · react-forminate@1.2.1 · react 19.0.0 (peer `>=18`) · vite ^6.2 · typescript ^5.8 · vitest ^3.0 · storybook ^8.6 · generated 2026-12-14 · refreshed 2026-12-24 for 1.2.1
+> Basis: npm · react-forminate@1.2.1 · react 19.0.0 (peer `>=18`) · vite ^6.2 · typescript ^5.8 · vitest ^3.0 · storybook ^8.6 · generated 2026-12-14 · refreshed 2026-12-27 for 1.4.0-beta.1
 
 ## What this is
 
@@ -73,7 +73,7 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 - `Observer` — tiny pub/sub; `setValue` notifies fields that depend on the changed field.
 - `registerField(type, Component)` — public plugin hook to add/override a field type.
 - `customProvider` — swap in a custom provider component for `DynamicForm`.
-- Structural types: `group` (nested `fields`, legend), `container` (wrapper, `as` can be any React component), `spacer`, `content`, `button`, `gridview` (paginated API table).
+- Structural types: `group` (nested `fields`, legend), `container` (wrapper, `as` can be any React component), `spacer`, `content`, `button`, `gridview` (paginated API table), `multiStep` (shows its `fields` as steps).
 
 ## Integration points
 
@@ -84,7 +84,7 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 ## Gotchas & house rules
 
 - **Owner's standing rule: every change a user of the library could notice goes into the docs repo (`../doc-project/react-forminate-docs`) in the same task, always including its AI cheat sheet `src/pages/ai.md`** (served at `/ai` and as `/llms-full.txt`) and the Persian copies under `i18n/fa/`. Props, field types, defaults, validation rules and messages, hooks, exports, styling parts and tokens, fixed bugs and known limits all count. Pure refactors, tests and benchmarks need no docs change.
-- **The test suite is green**; a failing test is caused by your change. `schemaSafety.test.tsx` covers untrusted and malformed schemas, `release110.test.tsx` and `hotfix111/` hold one test per bug fixed in 1.1.0 and 1.1.1 (list: [docs/HOTFIX-1.1.1-PLAN.md](docs/HOTFIX-1.1.1-PLAN.md)), `release121/` those of 1.2.1, `release130/` and `release131/` those of 1.3.0 and 1.3.1, `theme.test.tsx` the styling rules.
+- **The test suite is green**; a failing test is caused by your change. `schemaSafety.test.tsx` covers untrusted and malformed schemas, `release110.test.tsx` and `hotfix111/` hold one test per bug fixed in 1.1.0 and 1.1.1 (list: [docs/HOTFIX-1.1.1-PLAN.md](docs/HOTFIX-1.1.1-PLAN.md)), `release121/` those of 1.2.1, `release130/`, `release131/` and `release140/` those of 1.3.0, 1.3.1 and 1.4.0, `theme.test.tsx` the styling rules.
 - `__test__/renderCount.test.tsx` counts re-renders per field with a `Profiler` per field and asserts that typing or focusing one field re-renders no other. `__test__/formState.test.tsx` covers what the per-field subscriptions must not miss (visibility, computed props, `equalTo`, dependent options, `formId` hooks, per-field debounce) at nesting depth 2.
 - `FieldProcessor` caches per field **object** in a `WeakMap`. A computed prop with `dependsOn` depends on exactly those values; one without it depends on the values it reads, recorded with a Proxy. A mounted field calls `refresh`, which keeps the old result when nothing changed, so inline schemas don't re-render everything but still use their latest functions.
 - No git hook is active in a fresh clone, so run eslint, prettier, `tsc` and vitest yourself before committing.
@@ -98,7 +98,7 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 - `allowedOrigins` travels from `DynamicForm` to `FormProvider` in the internal `AllowedOriginsContext`, so a `customProvider` need not forward it. It must never be read from the schema.
 - `withValidFields` replaces malformed `fields` at the two entry points, `DynamicForm` and `FormProvider`, and returns the same object for a valid schema. The built-in fields read `options` through `asChoices` and render labels and content through `asNode`; they do it themselves because a registered type may use these properties its own way.
 - [validateSchema.ts](src/validateSchema.ts) takes the property names from the types (`names<keyof X>` does not compile when one is missing) and field types and rules from the registries. A new prop, rule option or condition has to be added there, and an option that does nothing gets a warning (`WITHOUT_EFFECT`); `__test__/validateSchema.test.tsx` also runs it over every example form. Keep all of it inside functions, so that bundlers drop it.
-- The `file`, `url` and `password` rules are loaded on demand (`onDemand` in `validationStrategies.ts`; each file exports `validate`). A failed load makes the field invalid, and the next validation tries again. The size budget has about 30 bytes of room for the largest form.
+- The `file`, `url` and `password` rules are loaded on demand (`onDemand` in `validationStrategies.ts`; each file exports `validate`). A failed load makes the field invalid, and the next validation tries again. The size budget has about 50 bytes of room for the largest form.
 - `FormContent` ignores a submit while an earlier one is pending. The guard is keyed by the store's `resets` count and the form id, so a reset or the next step of a wizard frees it. A rejection of `onSubmit` must stay an unhandled rejection, for the app's error reporting.
 - The options of a `radio` or `checkbox` group count as one field for blur: `followOptionGroup` ([optionGroup.ts](src/helpers/optionGroup.ts)) decides when the user has left. Blur events can't: a press on another option's label blurs with `relatedTarget: null`, and Safari gives a clicked option no focus. `onCustomFocus` and `onCustomBlur` still fire per option.
 - Malformed styles are dropped in `DynamicFormField` (`withValidStyles`), or by `asStyle` where a style is read elsewhere. A registered type gets its props untouched. A computed prop that throws or returns a promise is handled in `processProp` ([propertyProcessor.ts](src/helpers/propertyProcessor.ts)), the only place that may call such a function: `defaultValue` is used, or the fallback of the prop (`required` and `submit.disabled` on, so that the form never accepts less than it should). After an error every value counts as read, so that the next change tries again. Repeated warnings go through `warnOnce`.
@@ -114,7 +114,8 @@ A published npm **library** (not an app): a schema-driven form engine for React.
 - Load gate: there is none per field. `FormContent` asks the registry whether every type in the schema can render (`useFieldComponents`); for bundled types that is true in the first render. Don't reintroduce `React.lazy` for field types: it suspends on first render even when loaded, and React 19 then delays the reveal by up to 300 ms.
 - The `<form>` renders `noValidate`, so the library's own validation (not the browser's) handles `type="email"`/`"url"` inputs.
 - The loading overlay is `position: absolute` with no positioned ancestor in the library CSS; consumers must give the form's container `position: relative`.
-- `ValidateFormType` requires the schema argument, but the registry/provider wrapper ignores it.
+- `ValidateFormType` requires the schema argument, but the registry/provider wrapper ignores it. With `fieldIds` it counts as one check per field (`runs`), so it neither replaces a check of the whole form nor loses one.
+- Steps are a field type, [MultiStepField.tsx](src/components/Fields/MultiStepField/MultiStepField.tsx), loaded on demand. Core code never checks its name, because an app may have registered its own `multiStep`. The field takes part in the submit through `StepsContext` (in `SubmitButton.tsx`): `controls.next` is what a submit does on every step but the last, `controls.reveal` opens the first step with an error, and `claim` hands the submit button over. Visited steps stay mounted with `hidden`. The current step is state of the field, never a form value. Don't export the field from `src/components/Fields/index.ts`, or every form loads it.
 
 ## Deeper docs
 
