@@ -31,6 +31,7 @@ From the repo root, `npm run playground` builds the library first and then does 
 | Loading, empty and failed options | `dynamicOptions` on select, multiSelect, radio, checkbox and gridview: their states, "Try again", own texts |
 | Buttons & external control | button field (submit/reset), `useFormActions(formId)` from outside the form |
 | Extending the package | `registerField`, `validationEngine.registerStrategy`, `errorComponent`, `disableDefaultStyling`, `isLoading` |
+| Schemas from a database | `stringifySchema` and `parseSchema`: edit the stored JSON, functions included, and the form follows; `$host` for an async rule |
 | Styling (7 pages) | The same schema with design tokens, Tailwind CSS, Tailwind on the default styles, CSS Modules, Bootstrap, shadcn/ui and Material UI |
 | Multiple forms | two forms coordinated through `FormRegistryProvider` |
 
