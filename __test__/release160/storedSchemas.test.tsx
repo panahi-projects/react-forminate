@@ -40,6 +40,21 @@ describe("parseSchema", () => {
       expect(JSON.stringify(parseSchema(input))).toBe(input);
   });
 
+  it("reports to the console, or to the app instead", () => {
+    const broken = [
+      text("told", { validation: [rule($fn("(told) => told >"))] }),
+    ];
+    const onProblem = vi.fn();
+    parsed(broken, { onProblem });
+    expect(onProblem.mock.calls).toEqual([
+      ["fields[0].validation[0].custom.$fn", expect.any(String)],
+    ]);
+    expect(warnings()).toEqual([]);
+    // Now with another message, as each is shown only once.
+    parsed([text("a"), text("b"), ...broken]);
+    expect(warnings().join()).toContain("fields[2].validation[0].custom.$fn");
+  });
+
   it("leaves out __proto__ keys, at every level", () => {
     const got: any = parseSchema(
       '{"formId":"f","__proto__":{"x":1},"fields":[{"fieldId":"a","__proto__":{"custom":1},"meta":{"__proto__":{"y":1}}}]}'
@@ -534,8 +549,9 @@ describe("validateSchema", () => {
         text("b"),
         text("a", field),
       ]),
-      options
+      { parseSchema, ...options }
     ).map(({ severity, path, message }) => `${severity} ${path}: ${message}`);
+  const unchecked = { parseSchema: undefined };
   const good = $fn("() => true");
 
   it.each<[string, any, any?]>([
@@ -610,12 +626,62 @@ describe("validateSchema", () => {
     expect(issues(field, options).join("\n")).toMatch(expected);
   });
 
+  it("without parseSchema, says once that it doesn't check the texts", () => {
+    const broken = rule($fn("(v) => v >"));
+    expect(issues({ validation: [broken, rule(good)] }, unchecked)).toEqual([
+      expect.stringMatching(
+        /^warning fields\[2\]\.validation\[0\]\.custom\.\$fn: .*\(2 in this schema\).*\{ parseSchema \}/
+      ),
+    ]);
+    // Only then, and it still finds the rest.
+    expect(issues({ onClick: { $host: "x" } }, unchecked)).toEqual([]);
+    expect(issues({ validation: [{ minLength: 1 }] }, unchecked)).toEqual([]);
+    const found = issues(
+      {
+        label: { fn: good, dependsOn: ["pw"] },
+        onClick: good,
+        onFocus: { $host: "y" },
+        validation: [rule({ $fn: 5 }), { min: good }],
+      },
+      { ...unchecked, hostNames: ["x"] }
+    ).join("\n");
+    for (const path of [
+      "label.dependsOn",
+      "onClick",
+      "onFocus.$host",
+      "validation[0].custom.$fn",
+      "validation[1].min",
+    ])
+      expect(found).toContain(`error fields[2].${path}: `);
+  });
+
+  it("with it, reports each problem once, and nothing to the console", () => {
+    const found = issues({
+      label: { fn: $fn("() => t('x')") },
+      onClick: good,
+      validation: [
+        rule($fn("(v) => v >")),
+        rule({ $fn: 5 }),
+        rule({ ...good, $host: "x" }),
+        { equalTo: { $host: "unknown" } },
+      ],
+    }).map((issue) => issue.split(": ")[0]);
+    expect(found.sort()).toEqual([
+      "error fields[2].label.fn.$fn",
+      "error fields[2].onClick",
+      "error fields[2].validation[0].custom.$fn",
+      "error fields[2].validation[1].custom.$fn",
+      "error fields[2].validation[2].custom",
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("calls nothing, and leaves the schema as it is", () => {
     const custom = vi.fn();
     const stored = schema([
       text("a", { validation: [rule(custom), rule(good)] }),
     ]);
-    expect(validateSchema(stored)).toEqual([]);
+    expect(validateSchema(stored, { parseSchema })).toEqual([]);
     expect(custom).not.toHaveBeenCalled();
     expect(stored.fields[0].validation[1].custom).toBe(good);
   });

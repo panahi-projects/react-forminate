@@ -17,6 +17,7 @@ import {
   FormFieldType,
   FormOptions,
   OptionsStatusType,
+  ParseSchemaOptions,
   SubmitDetailsType,
   ValidationRule,
   VisibilityConditionType,
@@ -42,6 +43,11 @@ export interface ValidateSchemaOptions {
    * `{ $host }` is not checked against anything.
    */
   hostNames?: string[];
+  /**
+   * The `parseSchema` of this package, to check the texts of stored functions,
+   * `{ $fn }`, as well. An option, so that only apps that use it load it.
+   */
+  parseSchema?: (schema: object, options: ParseSchemaOptions) => unknown;
 }
 
 type Node = Record<string, any>;
@@ -1205,14 +1211,33 @@ export const validateSchema = (
     const report = (path: string, message: string) =>
       issues.push({ severity: "error", path, message });
     const names = options?.hostNames;
-    bindMarkers(
-      bound,
-      (name) =>
+    const parse = options?.parseSchema;
+    const functions = new Set<string>();
+    bindMarkers(bound, {
+      bindFunction: (_text, _marker, { path }) => {
+        functions.add(`${path}.$fn`);
+        return () => undefined;
+      },
+      findHost: (name) =>
         !Array.isArray(names) || names.includes(name)
           ? { value: () => undefined }
           : undefined,
-      report
-    );
+      report,
+    });
+    if (functions.size)
+      if (parse)
+        parse(schema as object, {
+          // The rest is reported above, where the names of the app are known.
+          onProblem: (path, message) => {
+            if (functions.has(path)) report(path, message);
+          },
+        });
+      else
+        issues.push({
+          severity: "warning",
+          path: [...functions][0],
+          message: `The texts of stored functions are not checked (${functions.size} in this schema). Pass parseSchema as an option to check them: validateSchema(schema, { parseSchema }).`,
+        });
     for (const path of strayMarkers(bound))
       report(path, "{ $fn } and { $host } mean nothing here.");
     check(bound, listOf(options?.customTypes), issues);

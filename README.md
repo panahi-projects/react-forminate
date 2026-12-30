@@ -505,7 +505,8 @@ const schema = parseSchema(json, { host });
 `{ $host }` also works for React elements and components, such as `icon`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
 
 - **Compiled code**: `stringifySchema` stores what your bundler made of a function. Removed types and a minifier do no harm. But if a compiler targets old browsers, it may call helpers outside of the function, which are reported as such, and so are calls that a coverage tool adds. Store from a build for current browsers, or write the text yourself.
-- **Checking**: `validateSchema(stored, { hostNames: Object.keys(host) })` reports texts that can't be used, unknown names and markers in the wrong place. Without this check, `parseSchema` warns in the console.
+- **Checking**: `validateSchema(stored, { parseSchema, hostNames: Object.keys(host) })` reports texts that can't be used, unknown names and markers in the wrong place. Without `parseSchema` as an option it doesn't check the texts, and says so in one warning. That keeps the code for them out of apps that have no stored functions.
+- **Reporting**: `parseSchema` warns in the console about everything that it can't use. `parseSchema(json, { onProblem: (path, problem) => … })` tells your app instead.
 - **Without `parseSchema`**, a rule that holds `{ "$fn" }` or `{ "$host" }` lets no value pass.
 - **Size**: `parseSchema` adds about 14 KB (gzip) to an app that uses it, and nothing to others.
 
@@ -561,7 +562,7 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 }
 ```
 
-`customTypes` names the field types and validation rules of your app that are not registered where the check runs, e.g. on a server.
+`customTypes` names the field types and validation rules of your app that are not registered where the check runs, e.g. on a server. If the schema has [stored functions](#storing-a-schema-with-its-functions), pass `parseSchema` as well, or their texts are not checked.
 
 **What the library prevents**
 

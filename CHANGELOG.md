@@ -10,7 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and are stopped if they run too long.
   - They work in computed properties, `custom`, `equalTo`, `notEqualTo`, `transformResponse` and `options.submit.disabled`.
   - What can't be stored, such as `async` functions, event handlers, React elements and components, is stored by its name, `{ "$host": "name" }`, and handed in as `host`. `stringifySchema` throws an error that names each function it can't store and why.
-  - `validateSchema` checks both, with the names of your app in the new option `hostNames`. This makes it about 14 KB (gzip) larger. `parseSchema` adds about 14 KB, once for both. An app that uses neither loads none of it.
+  - `validateSchema` checks where both are and what they hold, and the names if you pass those of your app as `hostNames`. It checks the texts of the functions only with `validateSchema(json, { parseSchema })`, and otherwise says in one warning that it didn't.
+  - `parseSchema` reports what it can't use in the console, or to the option `onProblem`.
+  - `parseSchema` adds about 14 KB (gzip) to an app. Without it, an app loads none of that, also if it calls `validateSchema`.
   - New types: `StoredFunction`, `HostReference`, `SchemaHost`, `ParseSchemaOptions` and `StringifySchemaOptions`.
 - **Limits from other fields**: `{ minDate: "{{startDate}}" }`, also in `maxDate`, `min`, `max`, `multipleOf`, `minLength`, `maxLength`, `minItems` and `maxItems`. While the other field is empty, there is no limit.
 - **`when`** on any built-in rule: the rule applies only while this condition holds, or if it is malformed.

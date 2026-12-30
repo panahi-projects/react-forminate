@@ -1,10 +1,11 @@
-import { FieldPropContext, FormDataCollectionType } from "@/types";
-import { isMarker, warnOnce } from "@/utils/globalUtils";
-import { compile, Compiled } from "./compile";
-import { hideDefaults, hidePasswords, passwordIds } from "./passwords";
+import { FormDataCollectionType } from "@/types";
+import { isMarker } from "@/utils/globalUtils";
 import { forEachPlace, Marker, Place } from "./places";
 
-type AnyFunction = (...args: any[]) => unknown;
+// validateSchema uses this file too, so it must not import `compile`, or every
+// app that checks a schema would load it.
+
+export type AnyFunction = (...args: any[]) => unknown;
 
 // What each function was made of, to store it again.
 let markers: WeakMap<object, Marker> | undefined;
@@ -16,92 +17,22 @@ export const markerOf = (value: unknown): Marker | undefined =>
   typeof value === "function" ? markers?.get(value) : undefined;
 
 /** A rule that nothing passes. */
-const failingRules = () => [{ custom: () => false }];
-
-/**
- * Rules that can't be computed must not let everything through, as no rules
- * would do.
- */
-const withFailingRules = (compute: AnyFunction, path: string): AnyFunction => {
-  const failing = failingRules();
-  return (context: FieldPropContext) => {
-    try {
-      return compute(context);
-    } catch (error) {
-      // Counts as reading every value, so that the next change tries again.
-      Object.keys(context.values);
-      warnOnce(`${path} fails, so the field is invalid.`, error);
-      return failing;
-    }
-  };
-};
+export const failingRules = () => [{ custom: () => false }];
 
 /** Puts what the marker stands for after the first argument. */
-const withArgs = (func: AnyFunction, { args }: Marker): AnyFunction =>
+export const withArgs = (func: AnyFunction, { args }: Marker): AnyFunction =>
   args === undefined ? func : (first, ...rest) => func(first, args, ...rest);
 
-const bindFunction = (
-  compiled: Compiled,
-  marker: Marker,
-  { gets, isRules, path }: Place,
-  schema: FormDataCollectionType
-): AnyFunction => {
-  const ids = (() => {
-    let known: string[] | undefined;
-    return () => (known ??= passwordIds(schema));
-  })();
-
-  /** Names the function in what it throws, which ends up in the console. */
-  const named =
-    (call: Compiled): Compiled =>
-    (args, keep) => {
-      try {
-        return call(args, keep);
-      } catch (error) {
-        throw new Error(`${path}: ${(error as Error).message}`);
-      }
-    };
-  const run = named(compiled);
-
-  const forRule =
-    (gets: Place["gets"], call: AnyFunction): AnyFunction =>
-    (...args) =>
-      call(
-        ...args.map((arg, i) =>
-          gets === "values" || (gets === "value" && i > 0)
-            ? hidePasswords(arg, ids())
-            : arg
-        )
-      );
-
-  if (gets !== "context")
-    return forRule(
-      gets,
-      withArgs((...args) => run(args), marker)
-    );
-
-  // Computed rules can hold functions, which use what surrounds them.
-  const keep = (at: string, func: Compiled) => {
-    const rule = /^\[\]\.(custom|equalTo|notEqualTo)$/.exec(at)?.[1];
-    return rule && isRules
-      ? forRule(rule === "custom" ? "value" : "values", (...args) =>
-          named(func)(args)
-        )
-      : undefined;
-  };
-  const compute = withArgs((...args) => run(args, keep), marker);
-  const bound = (context: FieldPropContext) => {
-    const { values, formSchema, fieldSchema } = context;
-    // The app may have changed the schema since.
-    const all = [...ids(), ...passwordIds(formSchema)];
-    return compute({
-      ...context,
-      values: hidePasswords(values, all),
-      ...(formSchema && { formSchema: hideDefaults(formSchema) }),
-      ...(fieldSchema && { fieldSchema: hideDefaults(fieldSchema) }),
-    });
-  };
-  return isRules ? withFailingRules(bound, path) : bound;
+type Binding = {
+  /** Makes a function of its text, or throws an error that says why not. */
+  bindFunction: (
+    text: string,
+    marker: Marker,
+    place: Place,
+    schema: FormDataCollectionType
+  ) => AnyFunction;
+  findHost: (name: string) => { value: unknown } | undefined;
+  report: (path: string, problem: string) => void;
 };
 
 /**
@@ -110,8 +41,7 @@ const bindFunction = (
  */
 export const bindMarkers = (
   schema: FormDataCollectionType,
-  findHost: (name: string) => { value: unknown } | undefined,
-  report: (path: string, problem: string) => void
+  { bindFunction, findHost, report }: Binding
 ) =>
   forEachPlace(schema, (place) => {
     const { holder, key, path, gets, isRules } = place;
@@ -162,10 +92,7 @@ export const bindMarkers = (
       if (typeof $fn !== "string")
         return refuse(`${path}.$fn`, "It has to be the text of a function.");
       try {
-        return remember(
-          bindFunction(compile($fn), marker, place, schema),
-          marker
-        );
+        return remember(bindFunction($fn, marker, place, schema), marker);
       } catch (error) {
         return refuse(
           `${path}.$fn`,
@@ -173,5 +100,7 @@ export const bindMarkers = (
         );
       }
     };
-    holder[key] = bind();
+    const value = bind();
+    if (value === undefined) delete holder[key];
+    else holder[key] = value;
   });

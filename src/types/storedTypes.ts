@@ -15,8 +15,14 @@ export type HostReference = {
 /** What a stored schema may refer to by name, as in `{ "$host": "name" }`. */
 export type SchemaHost = Record<string, unknown>;
 
-export interface ParseSchemaOptions {
+export interface StringifySchemaOptions {
   host?: SchemaHost;
 }
 
-export type StringifySchemaOptions = ParseSchemaOptions;
+export interface ParseSchemaOptions extends StringifySchemaOptions {
+  /**
+   * Gets what can't be used, with its path, e.g.
+   * `fields[0].validation[0].custom.$fn`. By default it goes to the console.
+   */
+  onProblem?: (path: string, problem: string) => void;
+}

@@ -105,7 +105,10 @@ describe("a schema that was stored", () => {
       handedIn += Object.keys(host).length;
       const stored = parseSchema(text, { host });
 
-      expect(validateSchema(JSON.parse(text)), schema.formId).toEqual([]);
+      expect(
+        validateSchema(JSON.parse(text), { parseSchema }),
+        schema.formId
+      ).toEqual([]);
       // Everything but the functions, and where they are.
       expect(stringifySchema(stored, { host })).toBe(text);
       const ids = allFields(schema.fields).map(({ fieldId }) => fieldId);

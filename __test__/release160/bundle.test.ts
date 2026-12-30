@@ -32,14 +32,24 @@ const bundle = async (code: string) => {
 const PARTS = ["it takes too long", "outside of it", "can't be stored"];
 const partsIn = (code: string) => PARTS.filter((part) => code.includes(part));
 
-it("stored functions cost an app nothing that doesn't use them", async () => {
+it("only an app that uses parseSchema loads the interpreter", async () => {
   const form = await bundle(
     'import { DynamicForm, useForm } from "react-forminate"; console.log(DynamicForm, useForm);'
   );
   expect(form).toContain("DynamicForm");
   expect(partsIn(form)).toEqual([]);
 
+  const check = await bundle(
+    'import { validateSchema } from "react-forminate"; console.log(validateSchema({}));'
+  );
+  expect(check).toContain("are not checked");
+  expect(partsIn(check)).toEqual([]);
+
   // Finds them where they are.
+  const fullCheck = await bundle(
+    'import { parseSchema, validateSchema } from "react-forminate"; console.log(validateSchema({}, { parseSchema }));'
+  );
+  expect(partsIn(fullCheck)).toEqual(PARTS.slice(0, 2));
   const all = await bundle(
     'import { parseSchema, stringifySchema } from "react-forminate"; console.log(parseSchema, stringifySchema);'
   );

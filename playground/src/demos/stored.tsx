@@ -90,7 +90,10 @@ const StoredDemo = () => {
   const { parsed, problems } = useMemo(() => {
     try {
       const stored = JSON.parse(json);
-      const issues = validateSchema(stored, { hostNames: Object.keys(host) });
+      const issues = validateSchema(stored, {
+        hostNames: Object.keys(host),
+        parseSchema,
+      });
       return {
         parsed: parseSchema(stored, { host }),
         problems: issues.map(({ path, message }) => `${path}: ${message}`),
