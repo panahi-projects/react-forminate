@@ -93,6 +93,36 @@ describe("validateSchema for a stepper", () => {
     expect(withLock({ not: lock })).toEqual([]);
   });
 
+  it("warns about a lock that depends on a field in its own step", () => {
+    const own = (stepLocked: any) =>
+      issues([
+        wizard([
+          step("one", [text("a")]),
+          step("two", [step("inner", [text("b"), text("c")])], { stepLocked }),
+        ]),
+      ]);
+    const by = (dependsOn: any) => ({
+      dependsOn,
+      condition: "equals",
+      value: "x",
+    });
+    const message = (id: string, path: string) =>
+      `warning ${LOCK}.${path}dependsOn: "${id}" is in the step that it locks. While the step is locked, it can't be opened to change the value. Use a field outside it.`;
+    expect(own(by("b"))).toEqual([message("b", "")]);
+    expect(own(by(["a", "c"]))).toEqual([message("c", "")]);
+    expect(
+      own({ or: [by("a"), { and: [by("b"), { not: by("c") }] }] })
+    ).toEqual([
+      message("b", "or[1].and[0]."),
+      message("c", "or[1].and[1].not."),
+    ]);
+    expect(own({ fn: () => true, dependsOn: ["b"] })).toEqual([
+      message("b", ""),
+    ]);
+    expect(own({ fn: () => true, dependsOn: ["a"] })).toEqual([]);
+    expect(own(() => true)).toEqual([]);
+  });
+
   it("warns about a lock on something other than a step", () => {
     const stepLocked = true;
     const nested = step("in", [text("b")], { stepLocked });

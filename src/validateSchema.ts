@@ -694,7 +694,35 @@ const check = (
       );
   };
 
-  const checkLock = (lock: unknown, path: string) => {
+  // Once the user has left the step, it can't be opened to correct the value.
+  const checkOwnFields = (
+    condition: unknown,
+    stepPath: string,
+    path: string,
+    count = { left: MAX_CONDITIONS }
+  ) => {
+    if (!isObject(condition) || --count.left < 0) return;
+    for (const id of [condition.dependsOn].flat())
+      if (pathOfField.get(show(id))?.startsWith(`${stepPath}.`))
+        warn(
+          `${path}.dependsOn`,
+          `"${show(id)}" is in the step that it locks. While the step is locked, it can't be opened to change the value. Use a field outside it.`
+        );
+    for (const key of ["and", "or", "not"])
+      [condition[key]]
+        .flat()
+        .forEach((part, i) =>
+          checkOwnFields(
+            part,
+            stepPath,
+            key === "not" ? `${path}.not` : `${path}.${key}[${i}]`,
+            count
+          )
+        );
+  };
+
+  const checkLock = (lock: unknown, stepPath: string) => {
+    const path = `${stepPath}.stepLocked`;
     if (lock === true)
       warn(path, "The step is locked until the app changes the schema.");
     else if (lock && !isObject(lock) && !isComputed(lock))
@@ -702,6 +730,7 @@ const check = (
         path,
         `It has to be true, false or a condition; ${IF_UNCLEAR.stepLocked}.`
       );
+    checkOwnFields(lock, stepPath, path);
     if (isComputed(lock)) return;
     checkFlag(lock, path, "stepLocked");
     checkStartsOpen(lock, path);
@@ -846,7 +875,7 @@ const check = (
     for (const name of ["visibility", "required", "disabled"])
       checkFlag(field[name], `${path}.${name}`, name);
     if (stepLists.has(parents[parents.length - 1]))
-      checkLock(field.stepLocked, `${path}.stepLocked`);
+      checkLock(field.stepLocked, path);
     else if (!isCustom && field.stepLocked !== undefined)
       warn(
         `${path}.stepLocked`,
