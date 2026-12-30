@@ -76,6 +76,7 @@ describe("while the range rules are loading", () => {
     [{ minDate: "2025-06-06" }, "2025-06-05", "Date must be after 2025-06-06."],
     [{ minItems: 2 }, ["x"], "Array must contain minimum 2 items."],
     [{ maxItems: 1, message: "Own" }, ["x", "y"], "Own"],
+    [{ equalTo: "b" }, "a", "Values do not match."],
   ])(
     "%j has no answer, then the same as ever",
     async (rule, value, message) => {
@@ -87,6 +88,21 @@ describe("while the range rules are loading", () => {
       expect(done).toHaveBeenCalledWith({ isValid: false, message });
     }
   );
+
+  it.each<[any]>([
+    [{ type: "email", when: { not: { and: [] } } }],
+    [{ custom: () => false, dependsOn: "b" }],
+    [{ notEqualTo: "{{b}}" }],
+    [{ integer: true }],
+  ])("a rule with other values has no answer either: %j", async (rule) => {
+    log.mockImplementation(() => {});
+    const done = vi.fn();
+    void lib.validationEngine.validate("x", [rule], { b: "x" }).then(done);
+    await sleep(20);
+    expect(done).not.toHaveBeenCalled();
+    await fail();
+    expect(done.mock.calls[0][0].isValid).toBe(false);
+  });
 
   it("holds a submit, which runs once", async () => {
     const onSubmit = show([short({ _defaultValue: "ab" })]);
@@ -238,12 +254,19 @@ describe("when the range rules are requested", () => {
     ).toEqual([1, 1]);
   });
 
+  it("also for any rule that looks at other values", async () => {
+    const when = { dependsOn: "b", condition: "equals", value: "1" };
+    expect(
+      await focused([text("q", { validation: [{ type: "email", when }] })])
+    ).toEqual([0, 1]);
+  });
+
   it("never in a form without such a rule", async () => {
     expect(
       await focused([
         text("q", {
           required: true,
-          validation: [{ pattern: "x" }, { equalTo: "y" }, { type: "nope" }],
+          validation: [{ pattern: "x" }, { type: "email" }, { type: "nope" }],
         }),
         { fieldId: "g", type: "group", fields: [text("b")] },
       ])
@@ -279,6 +302,28 @@ describe("when the range rules are requested", () => {
     expect(validate).toHaveBeenCalledTimes(1);
     expect(requests).toBe(0);
   });
+});
+
+it("a rule of the app with an equalTo is still checked again", async () => {
+  lib.validationEngine.registerStrategy("mine", {
+    validate: (value, rule) => ({
+      isValid: value === rule.equalTo,
+      message: "mine",
+    }),
+  });
+  show([
+    text("a", { _defaultValue: "1" }),
+    text("b", {
+      _defaultValue: "1",
+      validation: [{ type: "mine", equalTo: "{{a}}" }],
+    }),
+  ]);
+  await blur("b");
+  expect(error("b")).toBeUndefined();
+  await arrive();
+  type("a", "2");
+  await sleep(550);
+  expect(error("b")).toBe("mine");
 });
 
 it("a built-in rule can still be used by a strategy of the app", async () => {

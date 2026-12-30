@@ -10,6 +10,7 @@ import {
   haveDependenciesChanged,
   shouldRefetchOptions,
 } from "@/helpers";
+import { rangeRules } from "@/helpers/validation/validationStrategies";
 import { useDynamicOptions } from "@/hooks";
 import {
   DynamicOptionsCache,
@@ -22,7 +23,6 @@ import {
 } from "@/types";
 import {
   allFields,
-  collectEqualToDependents,
   collectFieldDependencies,
   debounceOf,
   DEFAULT_DEBOUNCE,
@@ -108,7 +108,6 @@ const createFormController = (
 
   let mapsFor: FormDataCollectionType | undefined;
   let dependencyMap: Record<string, string[]> = {};
-  let equalToDependents: Record<string, string[]> = {};
   // Fields whose `options` are computed from other values.
   let computedOptions: FormFieldType[] = [];
   let delays: Record<string, number | undefined> = {};
@@ -119,13 +118,12 @@ const createFormController = (
       mapsFor = formSchema;
       delays = {};
       dependencyMap = collectFieldDependencies(fields);
-      equalToDependents = collectEqualToDependents(fields);
       computedOptions = allFields(fields).filter((field) => {
         const { options } = field as { options?: unknown };
         return options && !Array.isArray(options);
       });
     }
-    return { dependencyMap, equalToDependents, computedOptions };
+    return { dependencyMap, computedOptions };
   };
 
   const fetchDynamicOptions: FormActions["fetchDynamicOptions"] = (...args) =>
@@ -133,10 +131,12 @@ const createFormController = (
 
   // The latest validation of each field: an older one that finishes later must
   // not replace its result.
-  // `checks` are the values that a running check of the form is about.
+  // `checks` are the values that a running check of the form is about. The key
+  // stays afterwards: such a check does not skip a field for being untouched.
   type Run = { checks?: FormState["values"] };
   const runs = new Map<FieldIdType, Run>();
-  let formRun: Run = {};
+  let formRun: Run | undefined;
+  const runOf = (fieldId: FieldIdType) => runs.get(fieldId) ?? formRun;
   const checkField = (
     fieldId: FieldIdType,
     value: SupportedTypes,
@@ -145,12 +145,8 @@ const createFormController = (
     const { values, touched } = store.getState();
     // The debounced check of a change that the form is being checked with would
     // only take the error away from the submit that waits for it.
-    if (
-      (runs.get(fieldId) ?? formRun).checks === values &&
-      values[fieldId] === value
-    )
-      return;
-    const run = {};
+    if (runOf(fieldId)?.checks === values && values[fieldId] === value) return;
+    const run: Run = force ? { checks: undefined } : {};
     runs.set(fieldId, run);
     validateFieldOriginal(
       fieldId,
@@ -273,7 +269,7 @@ const createFormController = (
   const afterChange = (fieldId: FieldIdType, value: SupportedTypes) => {
     const formSchema = schema();
     const { values, errors, blurred } = store.getState();
-    const { dependencyMap, equalToDependents } = dependencyMaps();
+    const { dependencyMap } = dependencyMaps();
     const dependents = dependencyMap[fieldId];
     if (dependents?.length) {
       dependents.forEach((dep) => observer.notify(dep));
@@ -299,13 +295,13 @@ const createFormController = (
         checkField(id, values[id], true);
     });
 
-    // Re-check fields whose equalTo compares against this one, once the
-    // user has been through them (blurred) or they already show an error.
-    equalToDependents[fieldId]?.forEach((dependentId) => {
-      if (blurred[dependentId] || errors[dependentId] !== undefined) {
-        checkField(dependentId, values[dependentId], true);
-      }
-    });
+    // Fields whose rules look at this value. They were not checked if nothing
+    // has asked for the code of such rules.
+    rangeRules?.then(
+      ({ recheck }) =>
+        recheck(fieldId, schema(), store.getState(), runOf, checkField),
+      () => {}
+    );
 
     // Only fetch for dependent fields
     return Promise.all(
@@ -360,7 +356,7 @@ const createFormController = (
     timers.clear();
     pending.clear();
     runs.clear();
-    formRun = {};
+    formRun = undefined;
   };
 
   const actions: FormActions = {

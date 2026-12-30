@@ -1,4 +1,5 @@
 import {
+  FieldValidationRule,
   FormFieldType,
   ValidationResponseType,
   ValidationRule,
@@ -31,28 +32,6 @@ export const respond = (
 
 export const wrongKind = (rule: ValidationRule, kind: string) =>
   respond(false, rule, `Value must be ${kind}.`);
-
-const equalToStrategy: ValidationStrategy = {
-  validate(
-    value: any,
-    rule: ValidationRule,
-    context?: any
-  ): ValidationResponseType {
-    if (isEmpty(value)) return VALID;
-
-    const compareValue =
-      typeof rule.equalTo === "function" ? rule.equalTo(context) : rule.equalTo;
-
-    if (compareValue === undefined) return VALID;
-
-    const caseSensitive = rule.caseSensitive ?? true;
-    const isValid = caseSensitive
-      ? value === compareValue
-      : String(value).toLowerCase() === String(compareValue).toLowerCase();
-
-    return respond(isValid, rule, "Values do not match.");
-  },
-};
 
 const emailStrategy: ValidationStrategy = {
   validate(value: any, rule: ValidationRule): ValidationResponseType {
@@ -136,8 +115,9 @@ const onDemand = <Name extends string = "validate">(
   validate: async (...args) => (await load())[name](...args),
 });
 
-let rangeRules: Promise<typeof import("./rangeValidation")> | undefined;
-const loadRangeRules = () => {
+/** Set once a check or a form has asked for these rules. */
+export let rangeRules: Promise<typeof import("./rangeValidation")> | undefined;
+export const loadRangeRules = () => {
   if (!rangeRules) {
     rangeRules = import("./rangeValidation");
     // The fields of one check share a failed attempt, or a form with many of
@@ -147,30 +127,36 @@ const loadRangeRules = () => {
   return rangeRules;
 };
 
-const rangeStrategies = {
+export const rangeStrategies = {
   length: onDemand(loadRangeRules, "length"),
   number: onDemand(loadRangeRules, "number"),
   date: onDemand(loadRangeRules, "date"),
   array: onDemand(loadRangeRules, "array"),
+  equalTo: onDemand(loadRangeRules, "equalTo"),
+  notEqualTo: onDemand(loadRangeRules, "notEqualTo"),
+};
+
+/** A built-in rule that looks at other values, through `when` or `dependsOn`. */
+export const dependentRule = onDemand(loadRangeRules, "dependent");
+
+export const builtIn: Record<string, ValidationStrategy> = {
+  ...rangeStrategies,
+  password: onDemand(() => import("./passwordValidation")),
+  email: emailStrategy,
+  url: onDemand(() => import("./urlValidation")),
+  pattern: patternStrategy,
+  custom: customStrategy,
+  required: requiredStrategy,
+  file: onDemand(() => import("./fileValidation")),
 };
 
 export class ValidationEngine {
   private static instance: ValidationEngine;
-  private strategies: Record<string, ValidationStrategy> = {
-    ...rangeStrategies,
-    password: onDemand(() => import("./passwordValidation")),
-    equalTo: equalToStrategy,
-    email: emailStrategy,
-    url: onDemand(() => import("./urlValidation")),
-    pattern: patternStrategy,
-    custom: customStrategy,
-    required: requiredStrategy,
-    file: onDemand(() => import("./fileValidation")),
-  };
+  private strategies = { ...builtIn };
 
   private constructor() {}
 
-  private determineRuleType(rule: ValidationRule): string {
+  private determineRuleType(rule: FieldValidationRule): string {
     if (rule.type) return rule.type;
 
     const typeMappings: Record<string, string> = {
@@ -185,6 +171,9 @@ export class ValidationEngine {
       pattern: "pattern",
       custom: "custom",
       equalTo: "equalTo",
+      notEqualTo: "notEqualTo",
+      integer: "number",
+      multipleOf: "number",
       email: "email",
       url: "url",
       password: "password",
@@ -202,8 +191,17 @@ export class ValidationEngine {
   }
 
   /** The strategy that checks a rule; without one the rule is skipped. */
-  public strategyFor(rule: ValidationRule): ValidationStrategy | undefined {
-    return this.strategies[this.determineRuleType(rule)];
+  public strategyFor(
+    rule: FieldValidationRule
+  ): ValidationStrategy | undefined {
+    const type = this.determineRuleType(rule);
+    const strategy = this.strategies[type];
+    // An app's own strategy can have options of these names.
+    return (rule.when || rule.dependsOn) &&
+      strategy &&
+      strategy === builtIn[type]
+      ? dependentRule
+      : strategy;
   }
 
   public registerStrategy(name: string, strategy: ValidationStrategy): void {
@@ -212,7 +210,7 @@ export class ValidationEngine {
 
   public async validate(
     value: any,
-    rules: ValidationRule[],
+    rules: FieldValidationRule[],
     context?: any
   ): Promise<ValidationResponseType> {
     for (const rule of rules ?? []) {
@@ -220,7 +218,11 @@ export class ValidationEngine {
 
       if (strategy) {
         try {
-          const result = await strategy.validate(value, rule, context);
+          const result = await strategy.validate(
+            value,
+            rule as ValidationRule,
+            context
+          );
           if (!result.isValid) return result;
         } catch (error) {
           // A rule that can't run, such as a pattern that is no valid regular
@@ -250,13 +252,13 @@ export const validationEngine = ValidationEngine.getInstance();
  */
 export const preloadRules = (fields: FormFieldType[]) => {
   try {
-    const isRange = (rule: ValidationRule) =>
-      Object.values(rangeStrategies).includes(
+    const isRange = (rule: FieldValidationRule) =>
+      [dependentRule, ...Object.values(rangeStrategies)].includes(
         validationEngine.strategyFor(rule)!
       );
     if (
       allFields(fields).some((field) =>
-        asList(field.validation as ValidationRule[]).some(isRange)
+        asList(field.validation as FieldValidationRule[]).some(isRange)
       )
     )
       loadRangeRules();

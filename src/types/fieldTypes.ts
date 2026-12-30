@@ -75,7 +75,7 @@ import {
 } from "./primitiveTypes";
 import { FieldPropContext } from "./formTypes";
 import { FormClassNames } from "./themeTypes";
-import { ValidationRule } from "./validationsTypes";
+import { FieldValidationRule } from "./validationsTypes";
 
 export type FieldValueType =
   | string
@@ -130,7 +130,7 @@ export interface BaseField extends CustomEventHandlers {
   // Validation
   required?: FieldRequiredType; // Whether field is mandatory
   requiredMessage?: FieldRequiredMessageType; // Custom required error message
-  validation?: ValidationRule[]; // Array of validation rules
+  validation?: FieldValidationRule[]; // Array of validation rules
 
   // Layout & Styling
   className?: FieldClassNameType; // CSS classes for input element

@@ -43,7 +43,7 @@ React Forminate turns a JSON-like schema into a working form. Fields, validation
 
 **Validation**
 
-- **Built-in rules**: required, email, URL, password strength, pattern, length, number, date, item count and field matching
+- **Built-in rules**: required, email, URL, password strength, pattern, length, number, date, item count and field matching, with limits taken from other fields and conditions for each rule
 - **Custom rules**: synchronous or asynchronous, per field or registered globally
 - **Schema check**: `validateSchema` finds mistakes before you render
 - **Your timing**: validate on blur or while typing, and scroll to the first error
@@ -426,6 +426,25 @@ For `select`, `multiSelect`, `radio`, `checkbox` and `gridview`. The user sees w
 }
 ```
 
+With `dependsOn`, the function gets the values of the listed fields as its second argument: `{ custom: (value, { total }) => value <= total, dependsOn: ["total"] }`.
+
+### Rules That Use Other Fields
+
+```json
+[
+  { "minDate": "{{startDate}}", "message": "Must not be before the start date" },
+  { "minLength": 5, "when": { "dependsOn": "country", "condition": "equals", "value": "DE" } },
+  { "notEqualTo": "{{oldPassword}}", "message": "Choose a new password" }
+]
+```
+
+- **`"{{fieldId}}"` as a limit** works in `minLength`, `maxLength`, `min`, `max`, `multipleOf`, `minDate`, `maxDate`, `minItems` and `maxItems`. While the other field is empty, there is no limit. The placeholder has to be the whole text.
+- **`when`** takes a condition, as `visibility` does, also with `and`, `or` and `not`. The rule applies only while the condition holds, and also if the condition is malformed. As everywhere, no condition on an empty field holds: for "unless the country is DE", write `{ "not": { … "equals", "value": "DE" } }` instead of `not_equals`.
+- **`equalTo`** and **`notEqualTo`** compare with another field or a fixed value.
+- **`integer: true`** and **`multipleOf: 0.1`** check numbers.
+- When a field changes, the fields whose rules use it are checked again, if they were checked before.
+- `when` and `dependsOn` work with the built-in rules. A rule that you registered gets them as they are, and the values of the form as the third argument of `validate`.
+
 ### Auto-Scroll on Validation Errors
 
 ```tsx
@@ -492,6 +511,7 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 - A `visibility` condition can depend on a password, so a request can still give something about it away. Set `allowedOrigins` to keep such requests from other sites.
 - A form can ask for anything. A `text` field labelled "Password" is not a `password` field.
 - `styles` and `className` can cover the page or load images. A slow `pattern` can block the browser. With `form`, a field can join another form of your page, and a `button` can submit it to its own address.
+- A rule such as `{ "min": "{{password}}" }` shows a password in its message.
 - Your own components can get any prop. Don't pass props such as `href` on unchecked.
 - Other malformed values can still throw, so keep an error boundary around the form.
 

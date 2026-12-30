@@ -7,6 +7,7 @@ import {
 import { isAllowedElement } from "./components/Fields/safeElement";
 import { CHOICE_FIELD_TYPES, JSX_ATTRIBUTES } from "./constants";
 import { validationEngine } from "./helpers";
+import { builtIn } from "./helpers/validation/validationStrategies";
 import {
   APIPaginationType,
   dynamicOptionsType,
@@ -194,8 +195,10 @@ const knownNames = () => ({
     allowRelative: 1,
     caseSensitive: 1,
     custom: 1,
+    dependsOn: 1,
     equalTo: 1,
     fileTypes: 1,
+    integer: 1,
     max: 1,
     maxDate: 1,
     maxItems: 1,
@@ -207,6 +210,8 @@ const knownNames = () => ({
     minFiles: 1,
     minItems: 1,
     minLength: 1,
+    multipleOf: 1,
+    notEqualTo: 1,
     pattern: 1,
     requireAbsolute: 1,
     requireHttps: 1,
@@ -217,6 +222,7 @@ const knownNames = () => ({
     specialCharsPattern: 1,
     type: 1,
     validateAs: 1,
+    when: 1,
   }),
   dynamicOptions: names<keyof dynamicOptionsType>({
     _cache: 1,
@@ -458,7 +464,86 @@ const check = (
     }
   };
 
-  const checkRule = (rule: unknown, path: string) => {
+  // What the limits of the built-in rules have to be.
+  const limits = new Map<string, "number" | "date">([
+    ["min", "number"],
+    ["max", "number"],
+    ["minLength", "number"],
+    ["maxLength", "number"],
+    ["minItems", "number"],
+    ["maxItems", "number"],
+    ["multipleOf", "number"],
+    ["minDate", "date"],
+    ["maxDate", "date"],
+  ]);
+  const withLimits = ["length", "number", "date", "array"];
+
+  /** The rules that no value of such a field can pass, or that always pass. */
+  const misfitsOf = ({ type, options, dynamicOptions }: Node): string[] => {
+    const forText = ["email", "url", "password"];
+    if (
+      type === "multiSelect" ||
+      (type === "checkbox" && (options || dynamicOptions))
+    )
+      return [
+        "length",
+        "number",
+        "date",
+        "pattern",
+        "equalTo",
+        "notEqualTo",
+        ...forText,
+      ];
+    if (type === "number") return ["array", ...forText];
+    if (type === "date") return ["array", "number", ...forText];
+    return ["file", "gridview"].includes(type) ? [] : ["array"];
+  };
+
+  /** The name of the built-in rule that checks it, if no rule of the app does. */
+  const kindOf = (rule: Node): string | undefined => {
+    const strategy = validationEngine.strategyFor(rule);
+    return Object.keys(builtIn).find((name) => builtIn[name] === strategy);
+  };
+
+  /** Whether it is `{{fieldId}}` and nothing else, after a check of the id. */
+  const checkPlaceholder = (value: unknown, path: string, field: Node) => {
+    const id =
+      typeof value === "string" && /^\{\{([^{}]+)\}\}$/.exec(value)?.[1];
+    if (!id) return false;
+    if (id === field.fieldId)
+      error(path, `"${id}" is this field itself. Use the id of another one.`);
+    else checkReference(id, path);
+    return id;
+  };
+
+  const checkLimit = (rule: Node, name: string, path: string, field: Node) => {
+    const limit = rule[name];
+    const id = checkPlaceholder(limit, path, field);
+    if (id) {
+      if (passwordIds.has(id) && !rule.message)
+        warn(
+          path,
+          `The built-in message shows the limit, here the value of the password field "${id}". Give the rule a message.`
+        );
+      return;
+    }
+    const isDate = limits.get(name) === "date";
+    // Numbers in a text work too.
+    const isValid =
+      (["number", "string"].includes(typeof limit) &&
+        String(limit).trim() !== "" &&
+        !Number.isNaN(isDate ? new Date(limit).getTime() : +limit)) ||
+      (isDate && limit instanceof Date);
+    if (!isValid)
+      error(
+        path,
+        `It has to be ${isDate ? "a date" : "a number"}, or "{{fieldId}}" for the value of another field.`
+      );
+    else if (name === "multipleOf" && !(+limit > 0))
+      error(path, "It has to be greater than 0.");
+  };
+
+  const checkRule = (rule: unknown, path: string, field: Node) => {
     if (!isObject(rule)) {
       error(path, "A validation rule has to be an object.");
       return;
@@ -474,8 +559,96 @@ const check = (
       );
     checkPattern(rule.pattern, `${path}.pattern`);
     checkPattern(rule.specialCharsPattern, `${path}.specialCharsPattern`);
-    if (typeof rule.equalTo === "string" && rule.equalTo.startsWith("{{"))
-      checkReference(rule.equalTo.replace(/[{}]/g, ""), `${path}.equalTo`);
+    if (typeof rule.equalTo === "string" && rule.equalTo.startsWith("{{")) {
+      const id = rule.equalTo.replace(/[{}]/g, "");
+      if (id === field.fieldId)
+        error(
+          `${path}.equalTo`,
+          `"${id}" is this field itself. Use the id of another one.`
+        );
+      else checkReference(id, `${path}.equalTo`);
+    }
+
+    const { when, dependsOn, ...plain } = rule;
+    const kind = kindOf(plain);
+    if (!kind) {
+      if (
+        validationEngine.strategyFor(plain) &&
+        isObject(when) &&
+        ["condition", "and", "or", "not"].some((key) => key in when)
+      )
+        warn(
+          `${path}.when`,
+          '"when" is given to the rule of your app, which has to evaluate it itself.'
+        );
+      return;
+    }
+
+    if (when !== undefined) checkCondition(when, `${path}.when`, "when");
+    if (dependsOn !== undefined) {
+      if (kind !== "custom")
+        warn(
+          `${path}.dependsOn`,
+          'It has no effect: only a "custom" function gets other values.'
+        );
+      checkDependsOn(rule, path);
+    }
+    if (kind === "required" && when !== undefined && !field.required)
+      warn(
+        path,
+        `An empty field is not checked, so the rule has no effect. Give "required" of the field the condition.`
+      );
+
+    const ownKinds: Record<string, string> = {
+      integer: "number",
+      multipleOf: "number",
+      notEqualTo: "notEqualTo",
+    };
+    for (const [name, ownKind] of Object.entries(ownKinds))
+      if (rule[name] !== undefined && kind !== ownKind)
+        error(
+          `${path}.${name}`,
+          `It has no effect, because this rule checks "${kind}". Use a rule of its own.`
+        );
+    if (rule.integer !== undefined && typeof rule.integer !== "boolean")
+      error(`${path}.integer`, "It has to be true or false.");
+    if (kind === "notEqualTo")
+      checkPlaceholder(rule.notEqualTo, `${path}.notEqualTo`, field);
+
+    for (const [name, value] of Object.entries(plain)) {
+      if (value === undefined || name === "equalTo" || name === "notEqualTo")
+        continue;
+      if (limits.has(name) && withLimits.includes(kind))
+        checkLimit(rule, name, `${path}.${name}`, field);
+      else if (
+        typeof value === "string" &&
+        placeholdersOf(value).some((id) => pathOfField.has(id))
+      )
+        warn(
+          `${path}.${name}`,
+          "A placeholder is not filled in here, only in the limits of length, number, date and array rules, and in equalTo and notEqualTo."
+        );
+    }
+
+    const { type } = field;
+    if (isCustomType(type)) return;
+    if (
+      [
+        "group",
+        "container",
+        "multiStep",
+        "stepper",
+        "spacer",
+        "content",
+        "button",
+      ].includes(type)
+    )
+      warn(path, `A "${type}" field has no value, so the rule has no effect.`);
+    else if (types.includes(type) && misfitsOf(field).includes(kind))
+      error(
+        path,
+        `The rule "${kind}" does not fit the values of a "${type}" field.`
+      );
   };
 
   // What happens if it can't be told whether a condition holds.
@@ -485,6 +658,7 @@ const check = (
     disabled: "the field is never disabled",
     stepLocked: "the step is always locked",
     "options.submit.disabled": "the form can never be submitted",
+    when: "the rule always applies",
   };
 
   const checkCondition = (
@@ -563,7 +737,10 @@ const check = (
         }.`
       );
     // checkField looks at the ones directly in a prop, computed ones included.
-    if ((!isWhole || name.includes(".")) && condition.dependsOn)
+    if (
+      (!isWhole || name.includes(".") || name === "when") &&
+      condition.dependsOn
+    )
       checkDependsOn(condition, path);
   };
 
@@ -890,7 +1067,7 @@ const check = (
           "The validation has to be a list of rules."
         );
       listOf(field.validation).forEach((rule, i) =>
-        checkRule(rule, `${path}.validation[${i}]`)
+        checkRule(rule, `${path}.validation[${i}]`, field)
       );
     }
 

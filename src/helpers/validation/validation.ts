@@ -1,9 +1,11 @@
 import { validationEngine } from "@/helpers";
 import { processProp } from "@/helpers/propertyProcessor";
+import { loadRangeRules } from "@/helpers/validation/validationStrategies";
 import {
   CheckboxFieldType,
   ComputedValue,
   FieldIdType,
+  FieldValidationRule,
   FormDataCollectionType,
   FormFieldType,
   InputFileType,
@@ -11,7 +13,6 @@ import {
   SupportedTypes,
   TFieldRequiredMessage,
   ValidationContext,
-  ValidationRule,
 } from "@/types";
 import {
   evaluateCondition,
@@ -21,7 +22,7 @@ import {
 } from "@/utils";
 
 // Helper functions
-const isInactive = (
+export const isInactive = (
   processedField: FormFieldType,
   values: Record<string, any>,
   formSchema: FormDataCollectionType
@@ -73,8 +74,8 @@ const valueToValidate = (
 const prepareValidationRules = (
   field: FormFieldType,
   values: Record<string, any>
-): ValidationRule[] => {
-  const rules: ValidationRule[] = [];
+): FieldValidationRule[] => {
+  const rules: FieldValidationRule[] = [];
 
   if (field.required) {
     rules.push({
@@ -91,11 +92,14 @@ const prepareValidationRules = (
 
   if (Array.isArray(field.validation)) {
     rules.push(
-      ...field.validation.map((rule) =>
-        typeof rule.equalTo === "string" && rule.equalTo.startsWith("{{")
-          ? { ...rule, equalTo: values[rule.equalTo.replace(/[{}]/g, "")] }
-          : rule
-      )
+      ...field.validation.map((rule) => {
+        if (typeof rule.equalTo !== "string" || !rule.equalTo.startsWith("{{"))
+          return rule;
+        // The new check after a change of the other field is in there, which a
+        // rule of the app needs too.
+        loadRangeRules();
+        return { ...rule, equalTo: values[rule.equalTo.replace(/[{}]/g, "")] };
+      })
     );
   }
 
@@ -126,7 +130,7 @@ const prepare = (
 
 const errorOf = async (
   value: SupportedTypes,
-  rules: ValidationRule[],
+  rules: FieldValidationRule[],
   values: Record<string, any>
 ): Promise<string | undefined> => {
   const { isValid, message } = await validationEngine.validate(
