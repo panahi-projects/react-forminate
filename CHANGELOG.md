@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **The code of the length, number, date and array rules (`minLength`, `maxLength`, `min`, `max`, `minDate`, `maxDate`, `minItems`, `maxItems`) is loaded on demand.** Every form loads about 0.25 KB less. A form with such a rule loads 0.7 KB more once the user focuses something in it, or together with its field types if it has some that are loaded on demand, such as `group` or `multiStep`. Schemas, messages and the order of errors stay the same.
+- **The code of the length, number, date and array rules (`minLength`, `maxLength`, `min`, `max`, `minDate`, `maxDate`, `minItems`, `maxItems`) is loaded on demand.** Every form loads about 0.25 KB less. A form with such a rule loads 0.7 KB more once the user focuses something in it, or together with its field types if it has some that are loaded on demand, such as `group` or `multiStep`. For a computed `validation` it is loaded at the first check. Schemas, messages and the order of errors stay the same.
   - A check waits for the code, so no value passes unchecked. If the download fails, the field is invalid with the rule's `message` or "Invalid value", the reason is in the console, and the next check tries again.
   - `validationEngine.strategyFor(rule).validate(...)` returns a promise for these rules. `validationEngine.validate` always did. A strategy of your own that calls a built-in one has to `await` it: `isValid` of a promise is `undefined`.
   - A test that reads such an error right after an event can be too early. Wait for it, e.g. with `findByText`, or load the code in your setup file: `await validationEngine.validate("", [{ minLength: 0 }])`.
