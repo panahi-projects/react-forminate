@@ -271,8 +271,8 @@ export interface GroupFieldType extends BaseField {
   legendStyles?: FieldStyleType;
   styles?: FieldStyleType;
   /**
-   * Only for a step of a `multiStep` field: "Next" stops before the step while
-   * this holds. It is no protection, so a server has to check it too.
+   * Only for a step of a `multiStep` field: while this holds, "Next" stops before
+   * the step, and on it too if it gets locked there. It is no protection, so a server has to check it too.
    */
   stepLocked?: FieldDisabledType;
 }
@@ -292,7 +292,10 @@ export interface MultiStepFieldType extends BaseField {
   progressText?: string;
   /** The `fieldId` of the step to start with. Read once, and after a reset. */
   initialStep?: FieldIdType;
-  /** Beside "Next" before a locked step. Default: "The next step is locked." */
+  /**
+   * Beside "Next" or the submit button while a locked step stops the user.
+   * Default: "You can't continue yet: a step is locked."
+   */
   lockedText?: string;
   /**
    * Called with the step on screen: when it is first shown, and whenever one of
@@ -462,8 +465,8 @@ export interface BaseContainerField<T extends FormFieldType[]>
     };
   };
   /**
-   * Only for a step of a `multiStep` field: "Next" stops before the step while
-   * this holds. It is no protection, so a server has to check it too.
+   * Only for a step of a `multiStep` field: while this holds, "Next" stops before
+   * the step, and on it too if it gets locked there. It is no protection, so a server has to check it too.
    */
   stepLocked?: FieldDisabledType;
 }

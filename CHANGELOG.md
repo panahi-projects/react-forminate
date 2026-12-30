@@ -10,11 +10,11 @@ Shows the steps of a multi-step form and lets the user jump between them. Schema
 ### Added
 
 - **The field type `stepper`** shows the steps of the form's `multiStep` field, with their state, and opens them on a click. It comes in the variants `numbers`, `dots`, `bar` and `tabs`, horizontal or vertical. `allow` says which steps a click opens. A jump forward checks the steps on the way, as "Next" does.
-- **`stepLocked`** on a step of a `multiStep` field, a `group` or `container`: "Next" stops before the step while the condition holds. `lockedText` on the `multiStep` field is what it says then. A lock is no protection, so a server has to check it too.
+- **`stepLocked`** on a step of a `multiStep` field, a `group` or `container`: while the condition holds, neither "Next" nor a stepper gets to the step or past it, and the form can't be submitted. That includes the step on screen, if it gets locked, and `button` fields that submit: their `onClick` is not called. Once a later step was shown, the lock stops nothing. `lockedText` on the `multiStep` field says why the user can't go on. A lock is no protection, so a server has to check it too.
 - **`initialStep`** on a `multiStep` field: the step to start with, and to return to after a reset.
 - **`react-forminate/extras.css`** holds the styles of the optional fields, for now those of `stepper`. Import it if you use one of them. `react-forminate/extras-layered.css` is the same in a cascade layer, for Tailwind CSS v4. The main stylesheet has not changed.
-- Styling parts: `stepper`, `stepperList`, `stepperItem`, `stepperButton`, `stepperMarker`, `stepperLabel`, and `stepLocked` for the text beside "Next".
-- `validateSchema` reports a stepper without steps, unknown values of its properties, an unknown `initialStep` and malformed locks. It warns about a lock that starts open by mistake or has no effect.
+- Styling parts: `stepper`, `stepperList`, `stepperItem`, `stepperButton`, `stepperMarker`, `stepperLabel`, and `stepLocked` for the text beside "Next" or the submit button.
+- `validateSchema` reports a stepper without steps, unknown values of its properties, an unknown `initialStep` and malformed locks. It warns about a lock that starts open by mistake, has no effect, or depends on a field in its own step.
 
 ### Changed
 

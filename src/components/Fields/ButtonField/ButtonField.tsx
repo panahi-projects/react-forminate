@@ -44,7 +44,9 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
         const { resets } = store;
         const backs = controls?.backs;
         const hasLeft = () =>
-          store.resets !== resets || controls?.backs !== backs;
+          store.resets !== resets ||
+          controls?.backs !== backs ||
+          !!controls?.isHeld;
         // Asked before `onClick` and before the form's `onSubmit`. The first
         // answer counts for both, as either of them may reset the form itself.
         let givenUp: boolean | undefined;

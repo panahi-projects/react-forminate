@@ -49,7 +49,7 @@ describe("a locked step", () => {
     );
     expect(isBlocked()).toBe(true);
     expect(button("Next").disabled).toBe(false);
-    expect(lockText()).toBe("The next step is locked.");
+    expect(lockText()).toBe("You can't continue yet: a step is locked.");
     expect(button("Next")).toHaveAttribute("aria-describedby", "wizard-locked");
     // It is counted, unlike a hidden one.
     expect(progress()).toBe("Step 1 of 2");
@@ -118,18 +118,17 @@ describe("a locked step", () => {
     expect(button("Submit")).toBeNull();
   });
 
-  it("does not move the user on it, who can leave both ways", async () => {
+  it("does not move the user on it, who can only go back", async () => {
     await showLockable("abc");
     await click("Next");
     type("locks", "(b)");
     expect(progress()).toBe("Step 2 of 3");
-    expect(isBlocked()).toBe(false);
+    expect(isBlocked()).toBe(true);
     await click("Next");
-    expect(progress()).toBe("Step 3 of 3");
-    type("locks", "(c)");
-    expect(button("Submit")).toBeTruthy();
-    await click("Back");
     expect(progress()).toBe("Step 2 of 3");
+    await click("Back");
+    expect(progress()).toBe("Step 1 of 3");
+    expect(isBlocked()).toBe(true);
   });
 
   it("leaves a submit button if the last step is locked and passed", async () => {

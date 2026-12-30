@@ -105,7 +105,10 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           },
           () => submitKey() !== submit
         );
-        if (isValid === null || isGivenUp?.()) return;
+        // A lock can turn on without a new value. The locks of a form that was
+        // reset meanwhile have nothing to do with this submit.
+        const isHeld = () => controls.isHeld && submitKey() === submit;
+        if (isValid === null || (isGivenUp ?? isHeld)()) return;
         const { scrollOnErrorValidation, submit: button } =
           formDataRef.current.options || {};
         if (scrollOnErrorValidation)

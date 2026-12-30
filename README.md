@@ -323,7 +323,7 @@ Going back opens the step at once. Going forward checks the current step and tho
 
 In a narrow place, only the current step shows its label. `tabs` scroll sideways instead. For many steps or long labels, `tabs` or a vertical stepper fits best.
 
-The look is in `react-forminate/extras.css`; without it the stepper is a plain list that works. Change it with the variables `--form-stepper-color`, `--form-stepper-on-color`, `--form-stepper-error`, `--form-stepper-line` and `--form-stepper-size`, or give the parts `stepper`, `stepperList`, `stepperItem`, `stepperButton`, `stepperMarker` and `stepperLabel` classes of your own. Each item has `data-state` (`upcoming`, `visited`, `done` or `error`), `data-current` and `data-locked`, so `data-[state=done]:text-green-600` works in Tailwind CSS.
+The look is in `react-forminate/extras.css`; without it the stepper is a plain list that works, but the current, locked and failed steps look like all the others: only a screen reader tells them apart. Change it with the variables `--form-stepper-color`, `--form-stepper-on-color`, `--form-stepper-error`, `--form-stepper-line` and `--form-stepper-size`, or give the parts `stepper`, `stepperList`, `stepperItem`, `stepperButton`, `stepperMarker` and `stepperLabel` classes of your own. Each item has `data-state` (`upcoming`, `visited`, `done` or `error`), `data-current` and `data-locked`, so `data-[state=done]:text-green-600` works in Tailwind CSS.
 
 For a vertical stepper beside the steps, and above them on a phone, use a container that wraps:
 
@@ -346,7 +346,7 @@ For a vertical stepper beside the steps, and above them on a phone, use a contai
 
 #### Locked Steps and the First Step
 
-New in 1.5.0. A step with `stepLocked` can't be reached while the condition holds. "Next" stops before it and shows `lockedText`:
+New in 1.5.0. While the condition of `stepLocked` holds, the step stops the user: neither "Next" nor a click in a stepper gets to it or past it, and the form can't be submitted. `lockedText` says why:
 
 ```tsx
 {
@@ -369,8 +369,11 @@ New in 1.5.0. A step with `stepLocked` can't be reached while the condition hold
 
 - `stepLocked` takes `true`, a condition or a computed value. What can't be evaluated counts as locked. Write the condition with `not` and `equals`, as above: `not_equals` does not hold for a value that was never entered, so the step would start open.
 - To skip a step instead, use `visibility`. A locked step is still counted, and it stops the user even if the steps after it are open.
+- If the step on screen gets locked, the user stays on it and can still change it or go back. "Next" and the submit button only check the step until the lock opens.
+- A `button` field with `buttonType: "submit"` acts as "Next" too, and its `onClick` is not called while a lock is ahead.
+- Don't let a lock depend on a field in the step itself. After "Back" the step can't be opened to correct the value. `validateSchema` warns about it if the schema shows it.
 - Once a later step was shown, the lock no longer stops the user: "Back" and "Next" pass over the locked step.
-- So don't lock the last step when it is finished. Who goes back from it could not return to submit the form.
+- So don't lock the last step when it is finished. No step comes after it, so the form could not be submitted.
 - If the final check finds an error in a locked step, that step opens.
 - **A lock is no protection.** The user can change anything in the browser, so your server has to check it too.
 

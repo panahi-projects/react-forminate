@@ -121,14 +121,15 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
   const furthest = Math.max(
     ...all.map(({ fieldId }, i) => (visited.includes(fieldId) ? i : -1))
   );
-  const ahead = steps.slice(index + 1);
-  const gate = ahead.findIndex(
-    (step) => !isOpen(step) && all.indexOf(step) >= furthest
+  // The step on screen can be the gate too, if it gets locked.
+  const gate = steps.findIndex(
+    (step, i) => i >= index && !isOpen(step) && all.indexOf(step) >= furthest
   );
-  const reachable = gate < 0 ? ahead : ahead.slice(0, gate);
+  const isHeld = gate >= 0;
+  const reachable = steps.slice(index + 1, isHeld ? gate : undefined);
   const nextStep = reachable.find(isOpen);
   const previousStep = steps.slice(0, index).reverse().find(isOpen);
-  const isBlocked = !nextStep && gate >= 0;
+  const isBlocked = !nextStep && isHeld;
   // Not always the one with the highest number: that one can be locked.
   const isLast = !nextStep && !isBlocked;
 
@@ -222,6 +223,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
   useLayoutEffect(() => {
     latest.current = current;
     controls.next = isLast ? undefined : () => next();
+    controls.isHeld = isHeld;
     controls.reveal = () => setSearch({});
     const state: StepsState = {
       id,
@@ -244,7 +246,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
     claim(true);
     return () => {
       claim(false);
-      controls.next = controls.reveal = undefined;
+      controls.next = controls.reveal = controls.isHeld = undefined;
       const { channel } = controls;
       if (!channel) return;
       channel.state = undefined;
@@ -396,8 +398,13 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
             {asNode(backText) || "Back"}
           </Control>
         )}
-        {isLast ? (
-          submitButton
+        {isLast || index === steps.length - 1 ? (
+          // It stays when its step gets locked, and with it the focus.
+          isBlocked && submitButton ? (
+            React.cloneElement(submitButton, { lockedId })
+          ) : (
+            submitButton
+          )
         ) : (
           <Control
             control="button"
@@ -412,9 +419,15 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
             {asNode(nextText) || "Next"}
           </Control>
         )}
-        {isBlocked && (
-          <span id={lockedId} className={cn("stepLocked")}>
-            {asNode(lockedText) || "The next step is locked."}
+        {all.some((step: any) => step.stepLocked !== undefined) && (
+          // There before the text, which is announced only then.
+          <span aria-live="polite" style={{ display: "contents" }}>
+            {isBlocked && (
+              <span id={lockedId} className={cn("stepLocked")}>
+                {asNode(lockedText) ||
+                  "You can't continue yet: a step is locked."}
+              </span>
+            )}
           </span>
         )}
       </div>
