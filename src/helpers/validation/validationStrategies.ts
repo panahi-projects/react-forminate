@@ -1,9 +1,10 @@
 import {
+  FormFieldType,
   ValidationResponseType,
   ValidationRule,
   ValidationStrategy,
 } from "@/types";
-import { isConvertableToNumber } from "@/utils";
+import { allFields, asList } from "@/utils";
 
 export const isEmpty = (value: any): boolean =>
   value === undefined || value === null || value === "";
@@ -11,13 +12,8 @@ export const isEmpty = (value: any): boolean =>
 export const isString = (value: any): value is string =>
   typeof value === "string";
 
-const isNumber = (value: any): boolean =>
-  typeof value === "number" || isConvertableToNumber(value);
-
-const isDate = (value: any): boolean => !isNaN(new Date(value).getTime());
-
 // A number field stores a number; pattern and length rules read its digits.
-const numberToText = (value: any): any =>
+export const numberToText = (value: any): any =>
   typeof value === "number" ? String(value) : value;
 
 export const VALID: ValidationResponseType = {
@@ -35,25 +31,6 @@ export const respond = (
 
 export const wrongKind = (rule: ValidationRule, kind: string) =>
   respond(false, rule, `Value must be ${kind}.`);
-
-/** Whether a value lies between two limits, either of which can be missing. */
-const checkRange = <T extends number | Date>(
-  value: T,
-  [min, max]: (T | undefined)[],
-  rule: ValidationRule,
-  prefix: string,
-  [below, above]: string[]
-): ValidationResponseType => {
-  const problems = [
-    min !== undefined && !(value >= min) && below,
-    max !== undefined && !(value <= max) && above,
-  ].filter(Boolean);
-  return respond(
-    !problems.length,
-    rule,
-    `${prefix} ${problems.join(" and ")}.`
-  );
-};
 
 const equalToStrategy: ValidationStrategy = {
   validate(
@@ -104,82 +81,6 @@ const patternStrategy: ValidationStrategy = {
   },
 };
 
-const lengthStrategy: ValidationStrategy = {
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    value = numberToText(value);
-    if (!isString(value)) return wrongKind(rule, "a string");
-
-    return checkRange(
-      value.length,
-      [rule.minLength, rule.maxLength],
-      rule,
-      "Length must be",
-      [
-        `minimum ${rule.minLength} characters`,
-        `maximum ${rule.maxLength} characters`,
-      ]
-    );
-  },
-};
-
-const numberStrategy: ValidationStrategy = {
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (!isNumber(value)) return wrongKind(rule, "a number");
-
-    const numValue = typeof value === "string" ? parseFloat(value) : value;
-    return checkRange(numValue, [rule.min, rule.max], rule, "Value must be", [
-      `minimum ${rule.min}`,
-      `maximum ${rule.max}`,
-    ]);
-  },
-};
-
-// "2025-06-06" is midnight UTC, but "06/06/2025" is midnight here. Days are
-// compared as days, so both have to mean the same moment.
-const toDate = (value: any): Date => {
-  const date = new Date(value);
-  if (
-    typeof value === "string" &&
-    !value.includes(":") &&
-    !/^\d{4}(-\d{2}){0,2}$/.test(value.trim())
-  )
-    return new Date(
-      Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-    );
-  return date;
-};
-
-const dateStrategy: ValidationStrategy = {
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    const dateValue = toDate(value);
-    if (!isDate(dateValue)) return respond(false, rule, "Invalid date format.");
-
-    const limit = (date?: string) =>
-      date === undefined ? undefined : toDate(date);
-    return checkRange(
-      dateValue,
-      [limit(rule.minDate), limit(rule.maxDate)],
-      rule,
-      "Date must be",
-      [`after ${rule.minDate}`, `before ${rule.maxDate}`]
-    );
-  },
-};
-
-const arrayStrategy: ValidationStrategy = {
-  validate(value: any, rule: ValidationRule): ValidationResponseType {
-    if (!Array.isArray(value)) return wrongKind(rule, "an array");
-
-    return checkRange(
-      value.length,
-      [rule.minItems, rule.maxItems],
-      rule,
-      "Array must contain",
-      [`minimum ${rule.minItems} items`, `maximum ${rule.maxItems} items`]
-    );
-  },
-};
-
 /**
  * What the promises of `custom` rules gave, per function and value, while a
  * submit repeats its check. By the values object that is being checked.
@@ -221,29 +122,47 @@ const requiredStrategy: ValidationStrategy = {
   },
 };
 
+type Rules<Name extends string> = Record<Name, ValidationStrategy["validate"]>;
+
 /**
- * A rule that few forms use, so its code is loaded when it first checks a
- * value. If that fails, the engine reports the field as invalid; the next
- * validation tries again.
+ * A rule whose code is loaded when it first checks a value, if not before. If
+ * that fails, the engine reports the field as invalid; the next validation
+ * tries again.
  */
-const onDemand = (
-  load: () => Promise<{ validate: ValidationStrategy["validate"] }>
+const onDemand = <Name extends string = "validate">(
+  load: () => Promise<Rules<Name>>,
+  name = "validate" as Name
 ): ValidationStrategy => ({
-  validate: async (value, rule) => (await load()).validate(value, rule),
+  validate: async (...args) => (await load())[name](...args),
 });
+
+let rangeRules: Promise<typeof import("./rangeValidation")> | undefined;
+const loadRangeRules = () => {
+  if (!rangeRules) {
+    rangeRules = import("./rangeValidation");
+    // The fields of one check share a failed attempt, or a form with many of
+    // them would wait for as many requests in a row.
+    rangeRules.catch(() => setTimeout(() => (rangeRules = undefined)));
+  }
+  return rangeRules;
+};
+
+const rangeStrategies = {
+  length: onDemand(loadRangeRules, "length"),
+  number: onDemand(loadRangeRules, "number"),
+  date: onDemand(loadRangeRules, "date"),
+  array: onDemand(loadRangeRules, "array"),
+};
 
 export class ValidationEngine {
   private static instance: ValidationEngine;
   private strategies: Record<string, ValidationStrategy> = {
+    ...rangeStrategies,
     password: onDemand(() => import("./passwordValidation")),
     equalTo: equalToStrategy,
     email: emailStrategy,
     url: onDemand(() => import("./urlValidation")),
     pattern: patternStrategy,
-    length: lengthStrategy,
-    number: numberStrategy,
-    date: dateStrategy,
-    array: arrayStrategy,
     custom: customStrategy,
     required: requiredStrategy,
     file: onDemand(() => import("./fileValidation")),
@@ -324,3 +243,24 @@ export class ValidationEngine {
 }
 
 export const validationEngine = ValidationEngine.getInstance();
+
+/**
+ * Loads what the rules of a form need, so that its first error need not wait
+ * for it. Rules that are computed load theirs when they first check a value.
+ */
+export const preloadRules = (fields: FormFieldType[]) => {
+  try {
+    const isRange = (rule: ValidationRule) =>
+      Object.values(rangeStrategies).includes(
+        validationEngine.strategyFor(rule)!
+      );
+    if (
+      allFields(fields).some((field) =>
+        asList(field.validation as ValidationRule[]).some(isRange)
+      )
+    )
+      loadRangeRules();
+  } catch {
+    // A malformed rule is the concern of the check.
+  }
+};
