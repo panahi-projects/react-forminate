@@ -101,20 +101,16 @@ export const focusableIn = (element: HTMLElement): HTMLElement | null => {
  * @param errors - Object containing field errors
  */
 export const scrollToFirstError = (errors: Record<string, string>): void => {
-  if (!errors || Object.keys(errors).length === 0) return;
-
-  // Get the first field ID that has an error
-  const firstErrorFieldId = Object.keys(errors)[0];
-
-  // Find the field element by ID
-  const fieldElement = document.getElementById(firstErrorFieldId);
+  // No element has the id "", which is looked for without errors.
+  const fieldElement = document.getElementById(
+    Object.keys(errors ?? {})[0] ?? ""
+  );
 
   if (fieldElement) {
     // Scroll to the field with smooth behavior
     fieldElement.scrollIntoView({
       behavior: "smooth",
       block: "center",
-      inline: "nearest",
     });
 
     // Focus the field itself, or the first focusable control inside it.

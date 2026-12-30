@@ -180,17 +180,32 @@ const arrayStrategy: ValidationStrategy = {
   },
 };
 
+/**
+ * What the promises of `custom` rules gave, per function and value, while a
+ * submit repeats its check. By the values object that is being checked.
+ */
+export const asyncResults = new WeakMap<
+  object,
+  Map<unknown, Map<unknown, unknown>>
+>();
+
 const customStrategy: ValidationStrategy = {
   async validate(
     value: any,
-    rule: ValidationRule
+    rule: ValidationRule,
+    values?: any
   ): Promise<ValidationResponseType> {
     if (typeof rule.custom !== "function") return VALID;
 
     try {
-      const result = rule.custom(value);
-      const isValid = result instanceof Promise ? await result : result;
-      return respond(isValid, rule, "Custom validation failed.");
+      const all = asyncResults.get(values);
+      const known = all?.get(rule.custom) ?? new Map();
+      let result = known.get(value) ?? rule.custom(value);
+      if (result instanceof Promise) {
+        all?.set(rule.custom, known.set(value, result));
+        result = await result;
+      }
+      return respond(result, rule, "Custom validation failed.");
     } catch (error) {
       console.error(error);
       return { isValid: false, message: "Validation error occurred" };
@@ -281,9 +296,7 @@ export class ValidationEngine {
     rules: ValidationRule[],
     context?: any
   ): Promise<ValidationResponseType> {
-    if (!rules?.length) return { isValid: true };
-
-    for (const rule of rules) {
+    for (const rule of rules ?? []) {
       const strategy = this.strategyFor(rule);
 
       if (strategy) {

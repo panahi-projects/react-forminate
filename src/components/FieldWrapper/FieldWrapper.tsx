@@ -262,7 +262,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
         {offsetColumnStart && (
           <div
             style={{
-              gridColumn: `span ${offsetColumnStart || 0}`,
+              gridColumn: `span ${offsetColumnStart}`,
               width: "100%",
               height: "100%",
               ...offsetColumnStartStyles,
@@ -292,10 +292,10 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
           {renderedDescription}
           {renderedError}
         </div>
-        {offsetColumnEnd && offsetColumnEnd !== 0 ? (
+        {offsetColumnEnd ? (
           <div
             style={{
-              gridColumn: `span ${offsetColumnEnd || 0}`,
+              gridColumn: `span ${offsetColumnEnd}`,
               width: "100%",
               height: "60px",
               ...offsetColumnEndStyles,

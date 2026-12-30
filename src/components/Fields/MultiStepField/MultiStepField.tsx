@@ -1,3 +1,4 @@
+import { checkValues } from "@/components/DynamicForm/checkValues";
 import { StepsContext } from "@/components/DynamicForm/SubmitButton";
 import { DynamicFormField } from "@/components/DynamicFormField";
 import { Control } from "@/components/StyledElements";
@@ -97,33 +98,38 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
     show(target);
   };
 
-  const latest = useRef({ steps, index });
+  const latest = useRef({ steps, index, watcher });
   const cancelNext = useRef<() => void>(undefined);
   const next = () => {
     cancelNext.current?.();
     let isCancelled = false;
     // Settles the promise at once: until then the form ignores other submits.
-    const cancelled = new Promise<void>((resolve) => {
+    const cancelled = new Promise<null>((resolve) => {
       cancelNext.current = () => {
         isCancelled = true;
-        resolve();
+        resolve(null);
       };
     });
     const run = async () => {
-      const isValid = await context.actions.validateForm(
-        context.formSchema,
-        idsIn(step)
+      const { isValid } = await checkValues(
+        () => latest.current.watcher.store,
+        () => {
+          const { actions, formSchema } = latest.current.watcher.context;
+          return actions.validateForm(formSchema, idsIn(step));
+        },
+        () => isCancelled
       );
-      if (isCancelled) return;
+      if (isCancelled) return null;
       const { steps, index } = latest.current;
       if (!isValid) setSearch({});
       else if (steps[index + 1]) goTo(steps[index + 1]);
+      return null;
     };
     return Promise.race([run(), cancelled]);
   };
 
   useLayoutEffect(() => {
-    latest.current = { steps, index };
+    latest.current = { steps, index, watcher };
     controls.next = isLast ? undefined : next;
     controls.reveal = () => setSearch({ inAllSteps: true });
   });
@@ -268,7 +274,10 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
             defaultClass="form-element form-button form-button-secondary"
             style={hasLayout ? { width: "auto" } : undefined}
             type="button"
-            onClick={() => goTo(steps[index - 1])}
+            onClick={() => {
+              controls.wentBack = true;
+              goTo(steps[index - 1]);
+            }}
           >
             {asNode(backText) || "Back"}
           </Control>

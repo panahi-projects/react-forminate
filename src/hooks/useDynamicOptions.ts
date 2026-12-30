@@ -58,7 +58,7 @@ export const useDynamicOptions = (
     const field = findFieldById(fieldId, formSchema.fields);
     const config = (field as GridViewFieldType | SelectFieldType)
       ?.dynamicOptions;
-    if (!config || !config.endpoint) return;
+    if (!config?.endpoint) return;
 
     abortControllers.current[fieldId]?.abort();
     const controller = new AbortController();
@@ -78,41 +78,37 @@ export const useDynamicOptions = (
 
     const searchParams = new URLSearchParams();
 
-    if (config.params) {
-      for (const [key, ref] of Object.entries(config.params)) {
-        const val: any = valueOf(ref);
-        if (val !== undefined) searchParams.append(key, val);
-      }
+    for (const [key, ref] of Object.entries(config.params ?? {})) {
+      const val: any = valueOf(ref);
+      if (val !== undefined) searchParams.append(key, val);
     }
 
-    const paginationCfg = config.pagination;
-    const limit = pagination?.limit ?? paginationCfg?.limit ?? 10;
-    const startPage = paginationCfg?.startPage ?? 1;
+    const {
+      limit: ownLimit,
+      startPage: ownStartPage,
+      pageMode,
+      skipKey,
+      pageKey,
+      limitKey,
+      maxPage,
+    } = config.pagination ?? {};
+    const limit = pagination?.limit ?? ownLimit ?? 10;
+    const startPage = ownStartPage ?? 1;
     const page = pagination?.page ?? startPage;
-    const pageMode = paginationCfg?.pageMode ?? "page";
 
-    if (pageMode === "skip") {
-      const skipKey = paginationCfg?.skipKey || "skip";
-      const skip = (page - startPage) * limit;
-      searchParams.set(skipKey, String(skip));
-    } else {
-      const pageKey = paginationCfg?.pageKey || "page";
-      searchParams.set(pageKey, String(page));
-    }
+    if (pageMode === "skip")
+      searchParams.set(skipKey || "skip", String((page - startPage) * limit));
+    else searchParams.set(pageKey || "page", String(page));
+    searchParams.set(limitKey || "limit", String(limit));
 
-    const limitKey = paginationCfg?.limitKey || "limit";
-    searchParams.set(limitKey, String(limit));
-
-    const finalUrl = searchParams.toString()
-      ? `${url}${url.includes("?") ? "&" : "?"}${searchParams.toString()}`
-      : url;
+    const finalUrl = `${url}${url.includes("?") ? "&" : "?"}${searchParams}`;
 
     const isRefresh = loadedFrom.current[fieldId] === finalUrl;
     // A refresh can replace a request for other options that was loading.
     setState(fieldId, isRefresh ? undefined : "loading");
 
     const attemptFetch = async (): Promise<any> => {
-      if (paginationCfg?.maxPage && page > paginationCfg.maxPage) {
+      if (maxPage && page > maxPage) {
         throw new Error("Max page limit reached");
       }
       const response = await fetch(finalUrl, {

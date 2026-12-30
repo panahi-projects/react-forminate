@@ -18,7 +18,9 @@ export const FormDataContext = createContext<FormDataCollectionType | null>(
 
 export type StepControls = {
   /** Set while a step other than the last one is shown: a submit runs it. */
-  next?: () => Promise<unknown>;
+  next?: () => Promise<null>;
+  /** The user pressed "Back" since the current submit began. */
+  wentBack?: boolean;
   /** Shows the first field with an error, in whatever step it is. */
   reveal?: () => void;
 };
