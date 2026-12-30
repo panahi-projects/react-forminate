@@ -3,6 +3,12 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A submit while the form is still loading no longer skips the steps** (#81). A form with a field type that is loaded on demand, such as `multiStep`, called `onSubmit` at once, past all steps and locks. The submit, and the `onClick` of a `button` field that submits, now wait until the field types have loaded and then run once, as "Next" in a form with steps. A reset or another form in the meantime gives them up.
+
 ## [1.5.0-beta.1] - 2026-12-30
 
 Shows the steps of a multi-step form and lets the user jump between them. Schemas need no changes.

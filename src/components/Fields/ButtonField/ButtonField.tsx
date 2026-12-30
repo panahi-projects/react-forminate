@@ -94,6 +94,10 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
     [fieldProps.buttonType, props.onClick, formValues, props.fieldId, controls]
   );
 
+  // A click can wait for the form to load, and `onClick` can be new by then.
+  const clickRef = useRef(handleClick);
+  clickRef.current = handleClick;
+
   // Without events there is nothing to call, and a button takes no part in
   // touched and blurred.
   const {
@@ -149,7 +153,10 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
         // and a button from the theme may ignore `disabled`.
         if (isBlocked()) return;
         onCustomClick?.(event as React.MouseEvent<any>);
-        handleClick(event);
+        const run = () => clickRef.current(event);
+        if (fieldProps.buttonType === "submit" && controls?.hold)
+          controls.hold("click", run);
+        else run();
       }}
     >
       {loading && !unstyled && (
