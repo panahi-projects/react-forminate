@@ -45,6 +45,7 @@ import {
   FieldSpacerType,
   FieldSpellCheckType,
   FieldStepType,
+  FieldStepperType,
   FieldStyleType,
   FieldTextareaColsType,
   FieldTextareaRowsType,
@@ -104,6 +105,7 @@ export type FieldTypes =
   | "container"
   | "group"
   | "multiStep"
+  | "stepper"
   | "date"
   | "gridview"
   | "file"
@@ -268,6 +270,11 @@ export interface GroupFieldType extends BaseField {
   legendClassName?: FieldClassNameType;
   legendStyles?: FieldStyleType;
   styles?: FieldStyleType;
+  /**
+   * Only for a step of a `multiStep` field: while this holds, "Next" stops before
+   * the step, and on it too if it gets locked there. It is no protection, so a server has to check it too.
+   */
+  stepLocked?: FieldDisabledType;
 }
 
 /** Shows its `fields`, each a group or container, one after the other. */
@@ -283,6 +290,13 @@ export interface MultiStepFieldType extends BaseField {
    * step; an empty text hides the line.
    */
   progressText?: string;
+  /** The `fieldId` of the step to start with. Read once, and after a reset. */
+  initialStep?: FieldIdType;
+  /**
+   * Beside "Next" or the submit button while a locked step stops the user.
+   * Default: "You can't continue yet: a step is locked."
+   */
+  lockedText?: string;
   /**
    * Called with the step on screen: when it is first shown, and whenever one of
    * these values changes. It can't change the step.
@@ -292,6 +306,32 @@ export interface MultiStepFieldType extends BaseField {
     current: number;
     total: number;
   }) => void;
+}
+
+/**
+ * Shows the steps of a `multiStep` field and opens them. Its default look is
+ * not in the main stylesheet: import `react-forminate/extras.css`.
+ */
+export interface StepperFieldType extends BaseField {
+  type: FieldStepperType;
+  /** The `fieldId` of the `multiStep` field. Default: the only one there is. */
+  for?: FieldIdType;
+  /** Default: "horizontal". The variant "bar" is always horizontal. */
+  orientation?: "horizontal" | "vertical";
+  /** Default: "numbers". */
+  variant?: "numbers" | "dots" | "bar" | "tabs";
+  /**
+   * The steps that a click opens. Default: "visited", the earlier ones and
+   * those already seen; "any" adds the later ones up to a locked one. The steps
+   * on the way to a later one are checked as with "Next".
+   */
+  allow?: "none" | "visited" | "any";
+  /** For screen readers, on a step that passed. Default: "completed". */
+  doneText?: string;
+  /** For screen readers, on a step with an error. Default: "has errors". */
+  errorText?: string;
+  /** For screen readers, on a locked step. Default: "locked". */
+  lockedText?: string;
 }
 
 export interface GridViewFieldType extends BaseField {
@@ -424,6 +464,11 @@ export interface BaseContainerField<T extends FormFieldType[]>
       [key: string]: any;
     };
   };
+  /**
+   * Only for a step of a `multiStep` field: while this holds, "Next" stops before
+   * the step, and on it too if it gets locked there. It is no protection, so a server has to check it too.
+   */
+  stepLocked?: FieldDisabledType;
 }
 
 export type ContainerFieldType = BaseContainerField<FormFieldType[]>;
@@ -475,6 +520,7 @@ type PlainFieldType =
   | CheckboxFieldType
   | GroupFieldType
   | MultiStepFieldType
+  | StepperFieldType
   | GridViewFieldType
   | ContainerFieldType
   | TextareaFieldType

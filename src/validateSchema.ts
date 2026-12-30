@@ -77,6 +77,7 @@ const knownNames = () => ({
     ...JSX_ATTRIBUTES,
     ...names<FieldKeyOf<FormFieldType>>({
       _defaultValue: 1,
+      allow: 1,
       ariaDescribedby: 1,
       ariaDisabled: 1,
       ariaHidden: 1,
@@ -104,16 +105,19 @@ const knownNames = () => ({
       dirName: 1,
       disableDefaultStyling: 1,
       disabled: 1,
+      doneText: 1,
       dynamicOptions: 1,
       errorClassName: 1,
       errorComponent: 1,
       errorStyles: 1,
+      errorText: 1,
       events: 1,
       extraProps: 1,
       fieldId: 1,
       fields: 1,
       fileTypes: 1,
       footer: 1,
+      for: 1,
       gap: 1,
       gridColumn: 1,
       gridRow: 1,
@@ -124,6 +128,7 @@ const knownNames = () => ({
       iconColor: 1,
       iconPosition: 1,
       iconSize: 1,
+      initialStep: 1,
       innerItemsClassName: 1,
       innerItemsStyles: 1,
       itemsClassName: 1,
@@ -136,6 +141,7 @@ const knownNames = () => ({
       legendClassName: 1,
       legendStyles: 1,
       loading: 1,
+      lockedText: 1,
       maxSizeMB: 1,
       meta: 1,
       minFiles: 1,
@@ -151,6 +157,7 @@ const knownNames = () => ({
       onStepChange: 1,
       onUpload: 1,
       options: 1,
+      orientation: 1,
       params: 1,
       presignedUrlFn: 1,
       preview: 1,
@@ -163,6 +170,7 @@ const knownNames = () => ({
       singleNegativeAnswerValue: 1,
       singlePositiveAnswerValue: 1,
       size: 1,
+      stepLocked: 1,
       storageFormat: 1,
       storeLocally: 1,
       style: 1,
@@ -327,6 +335,9 @@ const NODES = [
   "nextText",
   "backText",
   "progressText",
+  "lockedText",
+  "doneText",
+  "errorText",
 ];
 
 // Typed, but never built.
@@ -382,6 +393,8 @@ const check = (
   const types = [...knownFieldTypes(), ...customTypes.map(show)];
   const pathOfField = new Map<string, string>();
   const passwordIds = new Set<string>();
+  const idsWithDefault = new Set<string>();
+  const stepsIds: string[] = [];
 
   const checkNames = (node: unknown, path: string, allowed: string[]) => {
     if (!isObject(node)) return;
@@ -470,6 +483,7 @@ const check = (
     visibility: "the field is always shown",
     required: "the field is always required",
     disabled: "the field is never disabled",
+    stepLocked: "the step is always locked",
     "options.submit.disabled": "the form can never be submitted",
   };
 
@@ -615,6 +629,7 @@ const check = (
   // Where the first multiStep field is, and whether the current field is in one.
   let stepsPath: string | undefined;
   let isInStep = false;
+  const stepLists = new Set<unknown>();
   const checkSteps = (field: Node, path: string) => {
     if (stepsPath !== undefined)
       error(
@@ -622,6 +637,15 @@ const check = (
         `A form can have only one "multiStep" field, and ${stepsPath} is one.`
       );
     stepsPath ??= path;
+    stepLists.add(field.fields);
+    if (
+      field.initialStep !== undefined &&
+      !listOf(field.fields).some((step) => step?.fieldId === field.initialStep)
+    )
+      error(
+        `${path}.initialStep`,
+        `There is no step "${show(field.initialStep)}"; the first open one is shown.`
+      );
     if (field.fields === undefined || field.fields?.length === 0)
       error(`${path}.fields`, "There are no steps.");
     listOf(field.fields).forEach((step, i) => {
@@ -644,6 +668,93 @@ const check = (
             `"{{${name}}}" is shown as it is. Use {{current}}, {{total}} or {{label}}.`
           );
       });
+  };
+
+  // A condition does not hold for a value that was never entered, so a lock
+  // that asks for another value than this one starts open.
+  const checkStartsOpen = (
+    condition: unknown,
+    path: string,
+    count = { left: MAX_CONDITIONS }
+  ) => {
+    if (!isObject(condition) || --count.left < 0) return;
+    const { dependsOn, condition: operator } = condition;
+    const opposite = /^not_(equals|in|contains)$/.exec(show(operator))?.[1];
+    if (opposite && typeof dependsOn === "string") {
+      if (!idsWithDefault.has(dependsOn))
+        warn(
+          path,
+          `The step is not locked as long as "${dependsOn}" has no value. To lock it from the start, use { not: { dependsOn, condition: "${opposite}", value } }.`
+        );
+      return;
+    }
+    for (const key of ["and", "or"])
+      listOf(condition[key]).forEach((part, i) =>
+        checkStartsOpen(part, `${path}.${key}[${i}]`, count)
+      );
+  };
+
+  // Once the user has left the step, it can't be opened to correct the value.
+  const checkOwnFields = (
+    condition: unknown,
+    stepPath: string,
+    path: string,
+    count = { left: MAX_CONDITIONS }
+  ) => {
+    if (!isObject(condition) || --count.left < 0) return;
+    for (const id of [condition.dependsOn].flat())
+      if (pathOfField.get(show(id))?.startsWith(`${stepPath}.`))
+        warn(
+          `${path}.dependsOn`,
+          `"${show(id)}" is in the step that it locks. While the step is locked, it can't be opened to change the value. Use a field outside it.`
+        );
+    for (const key of ["and", "or", "not"])
+      [condition[key]]
+        .flat()
+        .forEach((part, i) =>
+          checkOwnFields(
+            part,
+            stepPath,
+            key === "not" ? `${path}.not` : `${path}.${key}[${i}]`,
+            count
+          )
+        );
+  };
+
+  const checkLock = (lock: unknown, stepPath: string) => {
+    const path = `${stepPath}.stepLocked`;
+    if (lock === true)
+      warn(path, "The step is locked until the app changes the schema.");
+    else if (lock && !isObject(lock) && !isComputed(lock))
+      error(
+        path,
+        `It has to be true, false or a condition; ${IF_UNCLEAR.stepLocked}.`
+      );
+    checkOwnFields(lock, stepPath, path);
+    if (isComputed(lock)) return;
+    checkFlag(lock, path, "stepLocked");
+    checkStartsOpen(lock, path);
+  };
+
+  const checkStepper = (field: Node, path: string) => {
+    if (!stepsIds.length)
+      error(path, 'It shows nothing without a "multiStep" field.');
+    else if (field.for !== undefined && !stepsIds.includes(field.for))
+      error(
+        `${path}.for`,
+        `"${show(field.for)}" is no "multiStep" field, so nothing is shown.`
+      );
+    const choices: Record<string, string[]> = {
+      variant: ["numbers", "dots", "bar", "tabs"],
+      orientation: ["horizontal", "vertical"],
+      allow: ["visited", "none", "any"],
+    };
+    for (const [name, allowed] of Object.entries(choices))
+      if (field[name] !== undefined && !allowed.includes(field[name]))
+        error(
+          `${path}.${name}`,
+          `It can't be "${show(field[name])}", so "${allowed[0]}" is used. Use ${allowed.join(", ")}.`
+        );
   };
 
   const isCustomType = (type: string) =>
@@ -714,6 +825,7 @@ const check = (
         });
       }
       if (hasSteps) checkSteps(field, path);
+      if (type === "stepper") checkStepper(field, path);
       if (isInStep && type === "button" && field.buttonType === "submit")
         warn(
           `${path}.buttonType`,
@@ -762,6 +874,13 @@ const check = (
     }
     for (const name of ["visibility", "required", "disabled"])
       checkFlag(field[name], `${path}.${name}`, name);
+    if (stepLists.has(parents[parents.length - 1]))
+      checkLock(field.stepLocked, path);
+    else if (!isCustom && field.stepLocked !== undefined)
+      warn(
+        `${path}.stepLocked`,
+        'It has no effect: only a step, directly in the fields of a "multiStep" field, can be locked.'
+      );
     checkDebounce(field.debounce, `${path}.debounce`);
 
     if (field.validation !== undefined && !isComputed(field.validation)) {
@@ -812,6 +931,9 @@ const check = (
       const id = show(field.fieldId);
       if (!pathOfField.has(id)) pathOfField.set(id, fieldPath);
       if (field.type === "password") passwordIds.add(id);
+      if (field._defaultValue != null) idsWithDefault.add(id);
+      if (field.type === "multiStep" && !isCustomType("multiStep"))
+        stepsIds.push(id);
       collectIds(field.fields, `${fieldPath}.fields`);
     });
     parents.pop();

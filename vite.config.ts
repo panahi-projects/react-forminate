@@ -1,9 +1,12 @@
 /// <reference types="vitest" />
+import { readFile } from "fs/promises";
 import path from "path";
-import { defineConfig, Plugin } from "vite";
+import { defineConfig, Plugin, transformWithEsbuild } from "vite";
 import viteCompression from "vite-plugin-compression";
 import dts from "vite-plugin-dts";
 import { peerDependencies } from "./package.json";
+
+const inLayer = (css: string | Uint8Array) => `@layer react-forminate{${css}}`;
 
 // Ships the default styles a second time inside a cascade layer, for apps
 // (Tailwind v4 ones, say) whose own layers should be able to override them.
@@ -16,10 +19,41 @@ const layeredCss = (): Plugin => ({
         this.emitFile({
           type: "asset",
           fileName: "layered.css",
-          source: `@layer react-forminate{${asset.source}}`,
+          source: inLayer(asset.source),
         });
     }
   },
+});
+
+// Styles that an app imports itself, both ways as well. If a component imported
+// them, Vite would add them to the main stylesheet, which every form loads.
+const separateCss = (name: string, file: string): Plugin => ({
+  name: "separate-css",
+  enforce: "post",
+  async generateBundle() {
+    const { code } = await transformWithEsbuild(
+      await readFile(path.resolve(__dirname, file), "utf8"),
+      file,
+      { loader: "css", minify: true, sourcemap: false }
+    );
+    const emit = (fileName: string, source: string) =>
+      this.emitFile({ type: "asset", fileName, source });
+    emit(`${name}.css`, code);
+    emit(`${name}-layered.css`, inLayer(code));
+  },
+});
+
+const output = (format: "es" | "cjs", chunkFileNames: string) => ({
+  format,
+  // Without a hash, which a file in a versioned package has no use for: Vite
+  // apps carry the name of each chunk in their own bundle.
+  chunkFileNames,
+  // Next.js App Router: importable from server components.
+  banner: '"use client";',
+  // validateSchema shares this with the layout fields. Without a chunk of
+  // its own it would end up in the entry, which every form loads.
+  manualChunks: (id: string) =>
+    id.endsWith("/safeElement.ts") ? "safeElement" : undefined,
 });
 
 export default defineConfig({
@@ -35,21 +69,13 @@ export default defineConfig({
       name: "react-forminate", // Sets the name of the generated library.
       // The package is an ES module, so Node reads CommonJS only from .cjs files.
       fileName: (format) => (format === "cjs" ? "index.cjs" : "index.es.js"),
-      formats: ["cjs", "es"], // Specifies the output formats (CommonJS and ES modules).
     },
     rollupOptions: {
       // react/jsx-runtime included, or CommonJS consumers get a second copy.
       external: Object.keys(peerDependencies).map(
         (name) => new RegExp(`^${name}(/.*)?$`)
       ),
-      // Next.js App Router: importable from server components.
-      output: {
-        banner: '"use client";',
-        // validateSchema shares this with the layout fields. Without a chunk of
-        // its own it would end up in the entry, which every form loads.
-        manualChunks: (id) =>
-          id.endsWith("/safeElement.ts") ? "safeElement" : undefined,
-      },
+      output: [output("cjs", "[name].cjs"), output("es", "[name].js")],
     },
     sourcemap: false, // Generates source maps for debugging if it is true.
     emptyOutDir: true, // Clears the output directory before building.
@@ -60,6 +86,7 @@ export default defineConfig({
   },
   plugins: [
     layeredCss(),
+    separateCss("extras", "src/components/Fields/extras.css"),
     dts(),
     viteCompression({
       algorithm: "gzip",

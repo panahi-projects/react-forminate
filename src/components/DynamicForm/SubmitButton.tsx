@@ -3,7 +3,7 @@ import { useFormTheme } from "@/context/FormTheme";
 import { processProp } from "@/helpers/propertyProcessor";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
-import { FormDataCollectionType } from "@/types";
+import { FormDataCollectionType, FormFieldType } from "@/types";
 import { asNode, asStyle } from "@/utils/globalUtils";
 import { resolveCondition } from "@/utils/conditionUtils";
 import React, { createContext } from "react";
@@ -16,18 +16,38 @@ export const FormDataContext = createContext<FormDataCollectionType | null>(
   null
 );
 
+/** What a field with steps tells a `stepper` field. */
+export type StepsState = {
+  id: string;
+  currentId?: string;
+  steps: {
+    field: FormFieldType;
+    isDone: boolean;
+    isVisited: boolean;
+    isLocked: boolean;
+    /** Can be opened from the current step. */
+    isOpen: boolean;
+  }[];
+  /** Shows a step, after a check if it comes later. */
+  open: (stepId: string) => void;
+};
+
 export type StepControls = {
   /** Set while a step other than the last one is shown: a submit runs it. */
   next?: () => Promise<null>;
+  /** Set while a lock that is not passed yet is at or after the current step. */
+  isHeld?: boolean;
   /** How often the user pressed "Back". */
   backs?: number;
   /**
    * Set by a button field for the submit that its click starts: whether the
-   * user gave that up.
+   * user gave that up, or a lock stops it.
    */
   isGivenUp?: () => boolean;
   /** Shows the first field with an error, in whatever step it is. */
   reveal?: () => void;
+  /** Made by whichever of the two fields comes first. */
+  channel?: { state?: StepsState; listeners: Set<() => void> };
 };
 
 /** How a field with steps takes part in the submit of the form around it. */
@@ -35,7 +55,7 @@ export const StepsContext = createContext<{
   controls: StepControls;
   /** The field shows the submit button itself, or gives it back. */
   claim: (isClaimed: boolean) => void;
-  submitButton: React.ReactNode;
+  submitButton: false | React.ReactElement<SubmitButtonProps>;
 }>(null!);
 
 /** Whether `options.submit.disabled` keeps the form from being submitted. */
@@ -59,12 +79,14 @@ interface SubmitButtonProps {
   isLoading?: boolean;
   /** The promise of onSubmit is pending. */
   isPending: boolean;
+  /** The element that says why the last step can't be submitted. */
+  lockedId?: string;
 }
 
 // On its own, so that only the button renders again when a value that disables
 // it changes.
 const SubmitButton: React.FC<SubmitButtonProps> = React.memo(
-  ({ formData, isLoading, isPending }) => {
+  ({ formData, isLoading, isPending, lockedId }) => {
     const watcher = useFormWatch();
     const { unstyled } = useFormTheme();
     const cn = useClassNames();
@@ -97,7 +119,8 @@ const SubmitButton: React.FC<SubmitButtonProps> = React.memo(
               style={asStyle(submit?.styles)}
               disabled={disabled}
               // While pending it keeps the focus, which `disabled` would take.
-              aria-disabled={disabled || isPending}
+              aria-disabled={disabled || isPending || !!lockedId}
+              aria-describedby={lockedId}
             >
               {isLoading || isPending
                 ? asNode(submit?.loadingText) || "Submitting..."

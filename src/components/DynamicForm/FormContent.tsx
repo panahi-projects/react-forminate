@@ -18,7 +18,7 @@ import "./FormStyle.css";
 import "./SubmitStyle.css";
 
 // Inline, so that it also works for forms that do not load the stylesheet.
-const SR_ONLY: React.CSSProperties = {
+export const SR_ONLY: React.CSSProperties = {
   position: "absolute",
   width: 1,
   height: 1,
@@ -105,7 +105,10 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           },
           () => submitKey() !== submit
         );
-        if (isValid === null || isGivenUp?.()) return;
+        // A lock can turn on without a new value. The locks of a form that was
+        // reset meanwhile have nothing to do with this submit.
+        const isHeld = () => controls.isHeld && submitKey() === submit;
+        if (isValid === null || (isGivenUp ?? isHeld)()) return;
         const { scrollOnErrorValidation, submit: button } =
           formDataRef.current.options || {};
         if (scrollOnErrorValidation)

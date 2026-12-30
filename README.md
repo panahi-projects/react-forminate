@@ -72,7 +72,13 @@ Import the default styles once, e.g. in your app entry:
 import "react-forminate/styles.css";
 ```
 
-Bringing your own design? Skip this import and see [Styling](#styling-).
+The optional field [`stepper`](#showing-the-steps) has its styles in a second file, which you import only if you use it:
+
+```tsx
+import "react-forminate/extras.css";
+```
+
+Bringing your own design? Skip these imports and see [Styling](#styling-).
 
 React 18 or later is required. The package works with Vite, Next.js (App Router and Pages Router) and server rendering, as an ES module or with `require()`.
 
@@ -174,6 +180,8 @@ Want the default styles **and** Tailwind CSS v4 utilities? Load them in a layer:
 @layer theme, base, react-forminate, components, utilities;
 @import "tailwindcss";
 @import "react-forminate/layered.css";
+/* Only for the optional fields */
+@import "react-forminate/extras-layered.css";
 ```
 
 ### 3. shadcn/ui, Material UI and other component libraries
@@ -292,6 +300,82 @@ To show the step elsewhere, such as in a page header, add `onStepChange` to the 
 ```
 
 For steps of your own, `validateForm(form, ["email", "kind"])` checks only the listed fields.
+
+#### Showing the Steps
+
+New in 1.5.0. A `stepper` field shows the steps of the `multiStep` field and opens them on a click. Put it before, after or beside the steps:
+
+```tsx
+{ fieldId: "nav", type: "stepper", variant: "numbers", orientation: "horizontal", allow: "visited" },
+{ fieldId: "wizard", type: "multiStep", fields: steps }
+```
+
+| Property | Values | Default |
+| --- | --- | --- |
+| `variant` | `"numbers"`, `"dots"`, `"bar"`, `"tabs"` | `"numbers"` |
+| `orientation` | `"horizontal"`, `"vertical"`; `bar` is always horizontal | `"horizontal"` |
+| `allow` | `"none"`: nothing can be clicked; `"visited"`: earlier steps and those already seen; `"any"`: later ones too | `"visited"` |
+| `for` | The `fieldId` of the `multiStep` field | The only one |
+| `ariaLabel` | The name for screen readers | The `label`, else `"Steps"` |
+| `doneText`, `errorText`, `lockedText` | What a screen reader adds to a step | `"completed"`, `"has errors"`, `"locked"` |
+
+Going back opens the step at once. Going forward checks the current step and those on the way, and opens the first one with an error.
+
+In a narrow place, only the current step shows its label. `tabs` scroll sideways instead. For many steps or long labels, `tabs` or a vertical stepper fits best.
+
+The look is in `react-forminate/extras.css`; without it the stepper is a plain list that works, but the current, locked and failed steps look like all the others: only a screen reader tells them apart. Change it with the variables `--form-stepper-color`, `--form-stepper-on-color`, `--form-stepper-error`, `--form-stepper-line` and `--form-stepper-size`, or give the parts `stepper`, `stepperList`, `stepperItem`, `stepperButton`, `stepperMarker` and `stepperLabel` classes of your own. Each item has `data-state` (`upcoming`, `visited`, `done` or `error`), `data-current` and `data-locked`, so `data-[state=done]:text-green-600` works in Tailwind CSS.
+
+For a vertical stepper beside the steps, and above them on a phone, use a container that wraps:
+
+```tsx
+{
+  fieldId: "row",
+  type: "container",
+  as: "div",
+  styles: { display: "flex", flexWrap: "wrap", gap: "1rem 2rem" },
+  itemsParentAttributes: {
+    nav: { style: { flex: "1 1 10rem" } },
+    wizard: { style: { flex: "3 1 16rem" } },
+  },
+  fields: [
+    { fieldId: "nav", type: "stepper", orientation: "vertical" },
+    { fieldId: "wizard", type: "multiStep", fields: steps },
+  ],
+}
+```
+
+#### Locked Steps and the First Step
+
+New in 1.5.0. While the condition of `stepLocked` holds, the step stops the user: neither "Next" nor a click in a stepper gets to it or past it, and the form can't be submitted. `lockedText` says why:
+
+```tsx
+{
+  fieldId: "wizard",
+  type: "multiStep",
+  initialStep: "company", // start here, and return here after a reset
+  lockedText: "Payment opens after the approval.",
+  fields: [
+    // ...
+    {
+      fieldId: "payment",
+      type: "group",
+      label: "Payment",
+      stepLocked: { not: { dependsOn: "approved", condition: "equals", value: "yes" } },
+      fields: [],
+    },
+  ],
+}
+```
+
+- `stepLocked` takes `true`, a condition or a computed value. What can't be evaluated counts as locked. Write the condition with `not` and `equals`, as above: `not_equals` does not hold for a value that was never entered, so the step would start open.
+- To skip a step instead, use `visibility`. A locked step is still counted, and it stops the user even if the steps after it are open.
+- If the step on screen gets locked, the user stays on it and can still change it or go back. "Next" and the submit button only check the step until the lock opens.
+- A `button` field with `buttonType: "submit"` acts as "Next" too, and its `onClick` is not called while a lock is ahead.
+- Don't let a lock depend on a field in the step itself. After "Back" the step can't be opened to correct the value. `validateSchema` warns about it if the schema shows it.
+- Once a later step was shown, the lock no longer stops the user: "Back" and "Next" pass over the locked step.
+- So don't lock the last step when it is finished. No step comes after it, so the form could not be submitted.
+- If the final check finds an error in a locked step, that step opens.
+- **A lock is no protection.** The user can change anything in the browser, so your server has to check it too.
 
 ### File Uploads
 
@@ -446,6 +530,7 @@ An empty result of `validateSchema` means that nothing was found, not that the s
 | group     | Logical field grouping       | Nested fields, legends |
 | container | Visual wrapper (div/section) | Grid layouts, spacing  |
 | multiStep | Shows its groups as steps    | Texts, step conditions |
+| stepper   | Shows and opens the steps    | Variants, orientation  |
 | spacer    | Vertical/horizontal spacing  | Pixel-perfect gaps     |
 
 **Special Fields**

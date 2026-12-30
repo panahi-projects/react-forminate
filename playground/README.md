@@ -26,6 +26,7 @@ From the repo root, `npm run playground` builds the library first and then does 
 | Conditional logic | visibility rules and computed `{ fn, dependsOn }` props |
 | Conditions with and, or, not | nested conditions for visibility, required, disabled and the submit button; `loadingText`; `debounce`; computed `className`, `description` and `validation` |
 | Multi-step form | `multiStep`: a step with a condition, `progressText`, an async rule between steps |
+| Stepper | `stepper` beside the steps with a locked step, `initialStep`, `allow`; then every variant in both orientations, also from right to left |
 | API-driven fields | `dynamicOptions`: fetch on init, cascading select, paginated gridview |
 | Loading, empty and failed options | `dynamicOptions` on select, multiSelect, radio, checkbox and gridview: their states, "Try again", own texts |
 | Buttons & external control | button field (submit/reset), `useFormActions(formId)` from outside the form |

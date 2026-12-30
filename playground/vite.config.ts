@@ -15,12 +15,21 @@ const libraryAliases = (useDist: boolean) =>
           find: /^react-forminate\/style\.css$/,
           replacement: path.join(libRoot, "dist/react-forminate.css"),
         },
+        {
+          find: "react-forminate/extras.css",
+          replacement: path.join(libRoot, "dist/extras.css"),
+        },
       ]
     : [
         // In source mode the components import their own CSS.
         {
           find: /^react-forminate\/style\.css$/,
           replacement: path.join(__dirname, "src/empty.css"),
+        },
+        // No component imports this one.
+        {
+          find: "react-forminate/extras.css",
+          replacement: path.join(libRoot, "src/components/Fields/extras.css"),
         },
         // The library's own sources use the "@/" alias.
         { find: /^@\//, replacement: path.join(libRoot, "src") + "/" },

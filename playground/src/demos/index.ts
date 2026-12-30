@@ -12,6 +12,7 @@ import { optionStatesDemo } from "./option-states";
 import { overviewDemo } from "./overview";
 import { selectionDemo } from "./selection";
 import { stylingDemos } from "./styling";
+import { stepperDemo } from "./stepper";
 import type { Demo } from "./types";
 import { validationDemo } from "./validation";
 
@@ -25,6 +26,7 @@ export const demos: Demo[] = [
   conditionalDemo,
   conditionsDemo,
   multiStepDemo,
+  stepperDemo,
   dynamicDemo,
   optionStatesDemo,
   controlDemo,
