@@ -3,11 +3,19 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-30
+
+A stepper for multi-step forms, with steps that can be locked. Schemas need no changes. The details are in the beta version below; new since then are the fixes listed here.
+
+### Added
+
+- **The field type `stepper`** shows the steps of a `multiStep` field and opens them on a click. Its styles are in `react-forminate/extras.css`.
+- **`stepLocked`** and `lockedText` keep the user from a step while a condition holds, and `initialStep` sets the step to start with.
 
 ### Fixed
 
 - **A submit while the form is still loading no longer skips the steps** (#81). A form with a field type that is loaded on demand, such as `multiStep`, called `onSubmit` at once, past all steps and locks. The submit, and the `onClick` of a `button` field that submits, now wait until the field types have loaded and then run once, as "Next" in a form with steps. A reset or another form in the meantime gives them up.
+- On a narrow screen, the text about a locked step goes below the buttons instead of into a small column beside them.
 
 ## [1.5.0-beta.1] - 2026-12-30
 
