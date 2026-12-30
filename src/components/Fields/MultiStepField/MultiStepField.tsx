@@ -376,7 +376,13 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
         className={cn("stepNav")}
         style={
           hasLayout
-            ? { display: "flex", alignItems: "center", gap: "1rem" }
+            ? {
+                display: "flex",
+                // On a phone the text goes below the buttons.
+                flexWrap: isBlocked ? "wrap" : undefined,
+                alignItems: "center",
+                gap: "1rem",
+              }
             : undefined
         }
         onClickCapture={ignoreDoubleClick}

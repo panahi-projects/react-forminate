@@ -37,6 +37,11 @@ export type StepControls = {
   next?: () => Promise<null>;
   /** Set while a lock that is not passed yet is at or after the current step. */
   isHeld?: boolean;
+  /**
+   * Set while a field type is loading: keeps a submit, and the click of a button
+   * field that starts one, until all have loaded. Only the last of each runs.
+   */
+  hold?: (name: "submit" | "click", run: () => unknown) => void;
   /** How often the user pressed "Back". */
   backs?: number;
   /**

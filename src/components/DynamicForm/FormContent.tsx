@@ -2,7 +2,7 @@ import { useFormTheme } from "@/context/FormTheme";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { DynamicFormType } from "@/types";
-import React, { useMemo, useState, useRef } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import { DynamicFormField } from "../DynamicFormField";
 import { checkValues } from "./checkValues";
 import { useFieldComponents } from "../DynamicFormField/fieldRegistry";
@@ -77,11 +77,31 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     const submitKey = () =>
       `${store().resets}/${formId ?? formDataRef.current.formId}`;
 
-    const handleSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
+    // What came while a field type was loading: a field with steps could not
+    // take part in it yet. A reset or another form gives it up.
+    const held = useRef<{ click?(): unknown; submit?(): unknown }>({});
+    controls.hold = allFieldsLoaded
+      ? undefined
+      : (name, run) => {
+          const key = submitKey();
+          held.current[name] = () => key === submitKey() && run();
+        };
+    useEffect(() => {
+      if (!allFieldsLoaded) return;
+      const { click, submit } = held.current;
+      held.current = {};
+      click?.();
+      // Not run by itself: `onSubmit` can be new since then.
+      if (submit?.()) handleSubmit();
+    }, [allFieldsLoaded]);
+
+    const handleSubmit = async (e?: React.FormEvent) => {
+      e?.preventDefault();
       // A second submit is ignored, unless the form was reset or replaced by
       // another one (the next step, say) since the first.
       const submit = submitKey();
+      if (controls.hold && pendingSubmit.current !== submit)
+        return controls.hold("submit", () => true);
       const { next, backs, isGivenUp } = controls;
       const isDisabled = () =>
         isSubmitDisabled(formDataRef.current, store().getState().values);
