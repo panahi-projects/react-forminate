@@ -275,7 +275,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
             style={hasLayout ? { width: "auto" } : undefined}
             type="button"
             onClick={() => {
-              controls.wentBack = true;
+              controls.backs = (controls.backs ?? 0) + 1;
               goTo(steps[index - 1]);
             }}
           >

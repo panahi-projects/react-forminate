@@ -58,7 +58,7 @@ const CheckboxField: React.FC<CheckboxFieldType> = (props) => {
       style={{ ...inline.options, ...props.containerStyles }}
     >
       {options
-        ? asChoices(options).map(({ value, label }) => {
+        ? asChoices(options).map(({ value, label, disabled }) => {
             return renderOption(
               `${fieldId}-item-${value}`,
               {
@@ -67,6 +67,7 @@ const CheckboxField: React.FC<CheckboxFieldType> = (props) => {
                   Array.isArray(fieldValue) &&
                   fieldValue.some((item) => String(item) === String(value)),
                 "aria-label": undefined,
+                disabled: disabled || fieldParams.disabled,
               },
               label
             );
