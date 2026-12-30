@@ -82,12 +82,11 @@ const FormContent: React.FC<FormContentProps> = React.memo(
       // A second submit is ignored, unless the form was reset or replaced by
       // another one (the next step, say) since the first.
       const submit = submitKey();
-      const { next } = controls;
+      const { next, backs, isGivenUp } = controls;
       const isDisabled = () =>
         isSubmitDisabled(formDataRef.current, store().getState().values);
       if (pendingSubmit.current === submit || (!next && isDisabled())) return;
       pendingSubmit.current = submit;
-      controls.wentBack = false;
 
       try {
         const { isValid, values } = await checkValues(
@@ -95,7 +94,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           async () => {
             // Who went back to change something is not done, and a repeated
             // check must not move the step again.
-            if (controls.wentBack) return null;
+            if (controls.backs !== backs) return null;
             if (controls.next) return controls.next();
             // A "Next" must not submit, even if there is no further step by
             // now, and another value can disable the form.
@@ -106,7 +105,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
           },
           () => submitKey() !== submit
         );
-        if (isValid === null) return;
+        if (isValid === null || isGivenUp?.()) return;
         const { scrollOnErrorValidation, submit: button } =
           formDataRef.current.options || {};
         if (scrollOnErrorValidation)
@@ -196,11 +195,9 @@ const FormContent: React.FC<FormContentProps> = React.memo(
               ? undefined
               : {
                   display: layout?.layoutType || "block",
-                  columnGap: layout?.layoutConfig?.columnGap || "1rem",
-                  rowGap: layout?.layoutConfig?.rowGap || "0rem",
-                  gridTemplateColumns:
-                    layout?.layoutConfig?.gridTemplateColumns ||
-                    "repeat(12, 1fr)",
+                  columnGap: "1rem",
+                  rowGap: "0rem",
+                  gridTemplateColumns: "repeat(12, 1fr)",
                   ...asStyle(layout?.layoutConfig),
                 }
           }

@@ -81,6 +81,7 @@ When `buttonType="submit"` is set:
 2. **Form Values Access**: The onClick handler receives form values through a custom event
 3. **Natural Submission**: The form continues with its natural submission process
 4. **Integration**: Works seamlessly with the form's onSubmit callback
+5. **Giving up**: "Back" in a `multiStep` form, or a reset, while the validation is still running cancels the submit: neither `onClick` nor `onSubmit` is called
 
 ## Props
 

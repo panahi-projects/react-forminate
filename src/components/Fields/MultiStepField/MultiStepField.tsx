@@ -25,7 +25,7 @@ const idsIn = (step: FormFieldType) =>
   allFields([step]).map((field) => field.fieldId);
 
 const focusField = (fieldId: string) => {
-  // A group of checkboxes has no element with the id of the field.
+  // A registered type may have no element with the id of the field.
   const field =
     document.getElementById(fieldId) ??
     document.getElementById(`${fieldId}-error`)?.parentElement;
@@ -275,7 +275,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
             style={hasLayout ? { width: "auto" } : undefined}
             type="button"
             onClick={() => {
-              controls.wentBack = true;
+              controls.backs = (controls.backs ?? 0) + 1;
               goTo(steps[index - 1]);
             }}
           >

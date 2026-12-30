@@ -1,6 +1,8 @@
+import { checkValues } from "@/components/DynamicForm/checkValues";
 import {
   FormDataContext,
   isSubmitDisabled,
+  StepsContext,
 } from "@/components/DynamicForm/SubmitButton";
 import { Control } from "@/components/StyledElements";
 import { useFormActions, useFormValues, useOptimizedField } from "@/hooks";
@@ -8,7 +10,7 @@ import { useFormTheme } from "@/context/FormTheme";
 import { useFormStore } from "@/hooks/formStoreHooks";
 import { ButtonFieldType } from "@/types";
 import { asNode } from "@/utils";
-import React, { useCallback, useContext } from "react";
+import React, { useCallback, useContext, useRef } from "react";
 
 const ButtonField: React.FC<ButtonFieldType> = (props) => {
   const {
@@ -21,24 +23,56 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
   const { unstyled } = useFormTheme();
   const formValues = useFormValues();
   const { validateForm } = useFormActions();
-  const { formSchema } = useFormStore();
+  const { store, formSchema } = useFormStore();
   const formData = useContext(FormDataContext) ?? formSchema;
+  const controls = useContext(StepsContext)?.controls;
   const isBlocked = () =>
     fieldProps.buttonType === "submit" &&
     isSubmitDisabled(formData, formValues);
   const blocked = isBlocked();
+
+  // For a check that is still running when these are replaced.
+  const latest = useRef({ store, formData, formContext, validateForm });
+  latest.current = { store, formData, formContext, validateForm };
 
   // Handle submit button functionality
   const handleClick = useCallback(
     async (event: React.MouseEvent<HTMLButtonElement>) => {
       // If this is a submit button, handle form submission
       if (fieldProps.buttonType === "submit") {
+        const { store } = latest.current;
+        const { resets } = store;
+        const backs = controls?.backs;
+        const hasLeft = () =>
+          store.resets !== resets || controls?.backs !== backs;
+        // Asked before `onClick` and before the form's `onSubmit`. The first
+        // answer counts for both, as either of them may reset the form itself.
+        let givenUp: boolean | undefined;
+        const isGivenUp = () => (givenUp ??= hasLeft());
+        if (controls) {
+          controls.isGivenUp = isGivenUp;
+          // The click submits the form at once. Later submits are not its own.
+          setTimeout(() => (controls.isGivenUp = undefined));
+        }
         // Call the original onClick handler if provided
         if (props.onClick) {
-          // Create a custom event with form values attached
-          const isValid = await validateForm(formContext?.formSchema);
-
-          props.onClick(event, formValues, isValid);
+          const formKey = () =>
+            `${latest.current.store.resets}/${latest.current.formData?.formId}`;
+          const clickedIn = formKey();
+          const { isValid, values } = await checkValues(
+            () => latest.current.store,
+            async () => {
+              const { store, formData, formContext, validateForm } =
+                latest.current;
+              // Another value can disable the form.
+              if (isSubmitDisabled(formData, store.getState().values))
+                return null;
+              return validateForm(formContext?.formSchema);
+            },
+            () => formKey() !== clickedIn || hasLeft()
+          );
+          if (isValid !== null && !isGivenUp())
+            props.onClick(event, values, isValid);
         }
       } else if (fieldProps.buttonType === "reset") {
         // Reset form values to initial state
@@ -55,7 +89,7 @@ const ButtonField: React.FC<ButtonFieldType> = (props) => {
         }
       }
     },
-    [fieldProps.buttonType, props.onClick, formValues, props.fieldId]
+    [fieldProps.buttonType, props.onClick, formValues, props.fieldId, controls]
   );
 
   // Without events there is nothing to call, and a button takes no part in

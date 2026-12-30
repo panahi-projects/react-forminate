@@ -90,7 +90,7 @@ export const DEFAULT_DEBOUNCE = 500;
 /** The element itself, or the first one in it, that can take the focus. */
 export const focusableIn = (element: HTMLElement): HTMLElement | null => {
   const focusable =
-    'input, select, textarea, button, [tabindex]:not([tabindex="-1"])';
+    ':is(input, select, textarea, button, [tabindex]:not([tabindex="-1"])):not(:disabled)';
   return element.matches(focusable)
     ? element
     : element.querySelector(focusable);
@@ -107,8 +107,8 @@ export const scrollToFirstError = (errors: Record<string, string>): void => {
   );
 
   if (fieldElement) {
-    // Scroll to the field with smooth behavior
-    fieldElement.scrollIntoView({
+    // jsdom has no scrollIntoView, and this must not break an app's tests.
+    fieldElement.scrollIntoView?.({
       behavior: "smooth",
       block: "center",
     });

@@ -3,6 +3,16 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0-beta.5] - 2026-12-30
+
+### Fixed
+
+- **A `button` field with `buttonType: "submit"` could pass outdated values to `onClick`** (#71). If a value changed while a slow asynchronous rule was running, `onClick` got the values from before the change. It now gets the values on screen with their own `isValid`, as `onSubmit` does since 1.4.0-beta.4. It isn't called if the new values turn on `options.submit.disabled`.
+- **"Back" or a reset did not cancel a submit started by a `button` field** (#76) while a slow asynchronous rule was running. The submit is now given up, whether or not a value changed: neither `onClick` nor `onSubmit` is called. If one of the two has already been called, the other one still follows, so `onClick` can call `resetForm` as before. Nothing changes for the form's own submit button: it still submits what was entered before a `resetForm`, and "Back" gives its submit up only if a value changes afterwards.
+- **A `checkbox` group ignored `disabled` on a single option** (#77). The option can no longer be ticked or unticked, and the focus after a failed check skips it. If it is chosen by default, it stays chosen and is submitted, as in a `radio` group.
+- **The focus did not move to a radio group whose first option is disabled** (#62) after a failed "Next", or a failed submit with `scrollOnErrorValidation`. It now goes to the first option that is enabled.
+- `scrollOnErrorValidation` threw an error in jsdom, which has no `scrollIntoView`, so in an app's tests the field with the error, such as a checkbox group, did not get the focus (#72). The arrow keys in a `multiSelect` threw the same error.
+
 ## [1.4.0-beta.4] - 2026-12-30
 
 ### Fixed

@@ -122,6 +122,7 @@ export type OptionsType =
   | {
       value: string | number;
       label: string | number;
+      disabled?: boolean; // For radio and checkbox
     };
 export type ExtractFieldIds<T extends { fieldId: string }[]> =
   T[number]["fieldId"];

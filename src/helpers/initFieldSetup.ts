@@ -1,7 +1,6 @@
 import { FieldTypeType } from "@/types";
 import { getValidJSXProps } from "@/utils";
 
-const EXCLUDED_PROPS = ["required", "options", "labelClassName"];
 const TYPES_WITH_OWN_TEST_ID = [
   "email",
   "password",
@@ -25,7 +24,7 @@ export const initFieldSetup = (
   isTouched?: boolean,
   hasError?: boolean
 ): Partial<Record<string, any>> => ({
-  ...getValidJSXProps(props, EXCLUDED_PROPS),
+  ...getValidJSXProps(props, ["required"]),
   ...(props.styles && { style: { ...props.styles, ...props.style } }),
   id: props.fieldId || props.id || "",
   "data-testid": testIdOf(fieldType),
