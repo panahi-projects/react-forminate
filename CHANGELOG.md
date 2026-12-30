@@ -15,16 +15,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Limits from other fields**: `{ minDate: "{{startDate}}" }`, also in `maxDate`, `min`, `max`, `multipleOf`, `minLength`, `maxLength`, `minItems` and `maxItems`. While the other field is empty, there is no limit.
 - **`when`** on any built-in rule: the rule applies only while this condition holds, or if it is malformed.
 - **`dependsOn` on a `custom` rule** gives the function the values of the listed fields as its second argument. Without it, the function is called as before.
-- **The rules `notEqualTo`, `integer` and `multipleOf`.** Empty values pass.
+- **The rules `notEqualTo`, `integer` and `multipleOf`.** Empty values pass. For `notEqualTo`, the number 5 and the text "5" are equal.
 - A field that was checked before is checked again when a value changes that its rules use in one of these ways.
-- `validateSchema` checks all of this. It also reports limits that are neither a number nor a date, an `equalTo` that points at its own field, and rules that don't fit the field type, such as `minItems` on a `text` field.
+- `validateSchema` checks all of this. It also reports limits that are neither a number nor a date, an `equalTo` that points at its own field, and rules that don't fit the field type, such as `minItems` on a `text` field. A rule object checks one kind only, so it reports rules with more than one, such as `{ password: true, notEqualTo: "{{old}}" }`, and names the one that is checked.
 - The types `FieldValidationRule`, for the rules in a schema, and `FieldReference`. `ValidationRule`, which your own strategies get, keeps its number and date limits. In TypeScript, the `validation` of a field is now a list of `FieldValidationRule`, so a limit that you read from there can be a text.
 
 ### Changed
 
 - A rule or a computed `validation` that holds an object with the key `$fn` or `$host` lets no value pass, with a warning in the console, because nobody gave the schema to `parseSchema`. Such an object was ignored before. All others still are.
 - **The code of the length, number, date, array and `equalTo` rules (`minLength`, `maxLength`, `min`, `max`, `minDate`, `maxDate`, `minItems`, `maxItems`, `equalTo`) is loaded on demand**, together with the new rules. Every form loads about 0.3 KB less. A form with such a rule loads 1.9 KB more once the user focuses something in it, or together with its field types if it has some that are loaded on demand, such as `group` or `multiStep`. For a computed `validation` it is loaded at the first check. Schemas, messages and the order of errors stay the same.
-  - The names `notEqualTo`, `integer`, `multipleOf`, `when` and `dependsOn` in a rule had no effect until now. A rule that you registered yourself still wins, also under one of these names, and gets its options untouched.
+  - The names `notEqualTo`, `integer`, `multipleOf`, `when` and `dependsOn` in a rule had no effect until now. A rule that you registered yourself still wins, also under one of these names, and gets its options untouched. In a rule that also has an older option, such as `email` or `min`, the older one decides what is checked, as before.
   - A check waits for the code, so no value passes unchecked. If the download fails, the field is invalid with the rule's `message` or "Invalid value", the reason is in the console, and the next check tries again.
   - `validationEngine.strategyFor(rule).validate(...)` returns a promise for these rules. `validationEngine.validate` always did. A strategy of your own that calls a built-in one has to `await` it: `isValid` of a promise is `undefined`.
   - A test that reads such an error, or the step after "Next", right after an event can be too early, now also with `equalTo`. Wait for it, e.g. with `findByText`, or load the code in your setup file: `await validationEngine.validate("", [{ minLength: 0 }])`.

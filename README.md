@@ -439,9 +439,10 @@ With `dependsOn`, the function gets the values of the listed fields as its secon
 ]
 ```
 
-- **`"{{fieldId}}"` as a limit** works in `minLength`, `maxLength`, `min`, `max`, `multipleOf`, `minDate`, `maxDate`, `minItems` and `maxItems`. While the other field is empty, there is no limit. The placeholder has to be the whole text.
+- **One rule object checks one kind.** For a password that also differs from another field, write two: `[{ "password": true }, { "notEqualTo": "{{oldPassword}}" }]`. `validateSchema` reports a rule with more than one kind and says which one is checked.
+- **`"{{fieldId}}"` as a limit** works in `minLength`, `maxLength`, `min`, `max`, `multipleOf`, `minDate`, `maxDate`, `minItems` and `maxItems`. While the other field is empty, there is no limit. The placeholder has to be the whole text. The value of a hidden field still counts; if it shouldn't, add a `when` with the condition that shows the field.
 - **`when`** takes a condition, as `visibility` does, also with `and`, `or` and `not`. The rule applies only while the condition holds, and also if the condition is malformed. As everywhere, no condition on an empty field holds: for "unless the country is DE", write `{ "not": { … "equals", "value": "DE" } }` instead of `not_equals`.
-- **`equalTo`** and **`notEqualTo`** compare with another field or a fixed value.
+- **`equalTo`** and **`notEqualTo`** compare with another field or a fixed value. For `notEqualTo`, the number 5 and the text "5" are equal; for `equalTo` they are not.
 - **`integer: true`** and **`multipleOf: 0.1`** check numbers.
 - When a field changes, the fields whose rules use it are checked again, if they were checked before.
 - `when` and `dependsOn` work with the built-in rules. A rule that you registered gets them as they are, and the values of the form as the third argument of `validate`.

@@ -109,8 +109,10 @@ export const notEqualTo: Validate = (value, rule, context) => {
       ? rule.notEqualTo(context)
       : limitOf(rule.notEqualTo, context);
   if (isMarker(rule.notEqualTo) && !isEmpty(value)) return unbound(rule);
+  // A select stores the text of a number, a number field the number itself.
+  const isEqual = isSame(numberToText(value), numberToText(other), rule);
   return respond(
-    isEmpty(value) || other === undefined || !isSame(value, other, rule),
+    isEmpty(value) || other === undefined || !isEqual,
     rule,
     "Values must not match."
   );

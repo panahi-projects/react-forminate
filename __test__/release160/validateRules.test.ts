@@ -97,11 +97,7 @@ describe("validateSchema: rules that use other values", () => {
       { type: "required", when: is("b") },
       ["warning rule"],
     ],
-    [
-      "two kinds in one rule",
-      { minLength: 2, integer: true },
-      ["error rule.integer"],
-    ],
+    ["two kinds in one rule", { minLength: 2, integer: true }, ["error rule"]],
     [
       "a rule for lists",
       { minItems: 1 },
