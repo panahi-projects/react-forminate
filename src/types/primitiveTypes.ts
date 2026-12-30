@@ -99,6 +99,7 @@ export type FieldCheckboxType = "checkbox";
 export type FieldTextareaType = "textarea";
 export type FieldGroupType = "group";
 export type FieldMultiStepType = "multiStep";
+export type FieldStepperType = "stepper";
 export type FieldGridViewType = "gridview";
 export type FieldSpacerType = "spacer";
 export type FieldButtonType = "button";

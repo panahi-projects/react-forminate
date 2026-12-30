@@ -18,7 +18,7 @@ import "./FormStyle.css";
 import "./SubmitStyle.css";
 
 // Inline, so that it also works for forms that do not load the stylesheet.
-const SR_ONLY: React.CSSProperties = {
+export const SR_ONLY: React.CSSProperties = {
   position: "absolute",
   width: 1,
   height: 1,

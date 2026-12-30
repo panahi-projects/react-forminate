@@ -1,9 +1,12 @@
 /// <reference types="vitest" />
+import { readFile } from "fs/promises";
 import path from "path";
-import { defineConfig, Plugin } from "vite";
+import { defineConfig, Plugin, transformWithEsbuild } from "vite";
 import viteCompression from "vite-plugin-compression";
 import dts from "vite-plugin-dts";
 import { peerDependencies } from "./package.json";
+
+const inLayer = (css: string | Uint8Array) => `@layer react-forminate{${css}}`;
 
 // Ships the default styles a second time inside a cascade layer, for apps
 // (Tailwind v4 ones, say) whose own layers should be able to override them.
@@ -16,9 +19,27 @@ const layeredCss = (): Plugin => ({
         this.emitFile({
           type: "asset",
           fileName: "layered.css",
-          source: `@layer react-forminate{${asset.source}}`,
+          source: inLayer(asset.source),
         });
     }
+  },
+});
+
+// Styles that an app imports itself, both ways as well. If a component imported
+// them, Vite would add them to the main stylesheet, which every form loads.
+const separateCss = (name: string, file: string): Plugin => ({
+  name: "separate-css",
+  enforce: "post",
+  async generateBundle() {
+    const { code } = await transformWithEsbuild(
+      await readFile(path.resolve(__dirname, file), "utf8"),
+      file,
+      { loader: "css", minify: true, sourcemap: false }
+    );
+    const emit = (fileName: string, source: string) =>
+      this.emitFile({ type: "asset", fileName, source });
+    emit(`${name}.css`, code);
+    emit(`${name}-layered.css`, inLayer(code));
   },
 });
 
@@ -65,6 +86,7 @@ export default defineConfig({
   },
   plugins: [
     layeredCss(),
+    separateCss("extras", "src/components/Fields/extras.css"),
     dts(),
     viteCompression({
       algorithm: "gzip",

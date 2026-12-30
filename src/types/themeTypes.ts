@@ -14,6 +14,13 @@ export type FormSlot =
   | "stepProgress"
   | "stepNav"
   | "stepLocked"
+  // stepper
+  | "stepper"
+  | "stepperList"
+  | "stepperItem"
+  | "stepperButton"
+  | "stepperMarker"
+  | "stepperLabel"
   // every field
   | "container"
   | "label"

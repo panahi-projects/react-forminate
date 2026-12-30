@@ -14,6 +14,8 @@
     },
     "./styles.css": "./dist/react-forminate.css",
     "./layered.css": "./dist/layered.css",
+    "./extras.css": "./dist/extras.css",
+    "./extras-layered.css": "./dist/extras-layered.css",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },

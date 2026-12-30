@@ -43,6 +43,7 @@ const loaders = new Map<string, FieldLoader>([
   ["multiSelect", () => import("../Fields/MultiSelectField")],
   ["button", () => import("../Fields/ButtonField")],
   ["multiStep", () => import("../Fields/MultiStepField")],
+  ["stepper", () => import("../Fields/StepperField")],
 ]);
 
 const started = new Set<string>();
