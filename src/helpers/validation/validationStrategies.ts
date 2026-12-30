@@ -5,7 +5,7 @@ import {
   ValidationRule,
   ValidationStrategy,
 } from "@/types";
-import { allFields, asList } from "@/utils";
+import { allFields, asList, isMarker } from "@/utils";
 
 export const isEmpty = (value: any): boolean =>
   value === undefined || value === null || value === "";
@@ -136,7 +136,10 @@ export const rangeStrategies = {
   notEqualTo: onDemand(loadRangeRules, "notEqualTo"),
 };
 
-/** A built-in rule that looks at other values, through `when` or `dependsOn`. */
+/**
+ * A built-in rule that looks at other values, through `when` or `dependsOn`, or
+ * a stored function that nobody made one of.
+ */
 export const dependentRule = onDemand(loadRangeRules, "dependent");
 
 export const builtIn: Record<string, ValidationStrategy> = {
@@ -197,7 +200,7 @@ export class ValidationEngine {
     const type = this.determineRuleType(rule);
     const strategy = this.strategies[type];
     // An app's own strategy can have options of these names.
-    return (rule.when || rule.dependsOn) &&
+    return (rule.when || rule.dependsOn || isMarker(rule.custom)) &&
       strategy &&
       strategy === builtIn[type]
       ? dependentRule

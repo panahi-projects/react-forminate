@@ -46,6 +46,7 @@ React Forminate turns a JSON-like schema into a working form. Fields, validation
 - **Built-in rules**: required, email, URL, password strength, pattern, length, number, date, item count and field matching, with limits taken from other fields and conditions for each rule
 - **Custom rules**: synchronous or asynchronous, per field or registered globally
 - **Schema check**: `validateSchema` finds mistakes before you render
+- **Schemas from a database**: `stringifySchema` stores a schema with its functions as JSON, and `parseSchema` uses it without running code
 - **Your timing**: validate on blur or while typing, and scroll to the first error
 
 **Developer experience**
@@ -445,6 +446,68 @@ With `dependsOn`, the function gets the values of the listed fields as its secon
 - When a field changes, the fields whose rules use it are checked again, if they were checked before.
 - `when` and `dependsOn` work with the built-in rules. A rule that you registered gets them as they are, and the values of the form as the third argument of `validate`.
 
+### Storing a Schema with Its Functions
+
+`stringifySchema` turns a schema into JSON, functions included. `parseSchema` makes a schema for `DynamicForm` of it again:
+
+```tsx
+// Saving
+await save(stringifySchema(schema));
+
+// Showing. In Next.js, call it in a client component.
+const Form = ({ json }: { json: string }) => {
+  const schema = useMemo(() => parseSchema(json), [json]);
+  return <DynamicForm formData={schema} />;
+};
+```
+
+A function is stored as its text, which you can write by hand as well:
+
+```json
+{
+  "fieldId": "name",
+  "type": "text",
+  "label": {
+    "fn": { "$fn": "({ values }) => `${values.title || 'Your'} name`" },
+    "dependsOn": "title"
+  },
+  "validation": [
+    { "custom": { "$fn": "(value) => value.length > 2" }, "message": "Too short" }
+  ]
+}
+```
+
+The text is never run as JavaScript. The package reads it and computes the result itself, so it works under a strict Content Security Policy, and the function reaches nothing but its arguments. That works in every computed property, in `custom`, `equalTo` and `notEqualTo`, in `transformResponse` and in `options.submit.disabled`.
+
+**What such a function can use**
+
+- arrow functions and `function`, `const`, `let`, `var`, `if`, `switch`, `for`, `for…of`, `while`, destructuring, spread, templates, `?.`, `??` and all usual operators
+- the methods of texts, numbers, lists and dates that only compute, `Math`, `Object.keys`, `values`, `entries`, `fromEntries` and `assign`, `new Date()` and regular expressions
+- its arguments, but nothing from outside: no imports, no variables of the module, no `window`, no `fetch`
+
+`async`, `throw`, `try`, `class`, `this` and JSX are not supported. Look-behind and named groups in regular expressions are not, either. A function that runs too long, or makes too much text or too long lists, is stopped. A rule that fails or is stopped makes the field invalid.
+
+**When a function can't be stored**
+
+`stringifySchema` throws an error that names each such function, with its path and the reason. There are two ways out:
+
+```tsx
+// 1. Store the values it needs. They come after the first argument.
+{ custom: { $fn: "(value, args) => value >= args.min", args: { min: 18 } } }
+
+// 2. Keep it in your app, and store only its name.
+const host = { checkUsername, HelpIcon };
+const json = stringifySchema(schema, { host }); // { "$host": "checkUsername" }
+const schema = parseSchema(json, { host });
+```
+
+`{ $host }` also works for React elements and components, such as `icon`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
+
+- **Compiled code**: `stringifySchema` stores what your bundler made of a function. Removed types and a minifier do no harm. But if a compiler targets old browsers, it may call helpers outside of the function, which are reported as such, and so are calls that a coverage tool adds. Store from a build for current browsers, or write the text yourself.
+- **Checking**: `validateSchema(stored, { hostNames: Object.keys(host) })` reports texts that can't be used, unknown names and markers in the wrong place. Without this check, `parseSchema` warns in the console.
+- **Without `parseSchema`**, a rule that holds `{ "$fn" }` or `{ "$host" }` lets no value pass.
+- **Size**: `parseSchema` adds about 14 KB (gzip) to an app that uses it, and nothing to others.
+
 ### Auto-Scroll on Validation Errors
 
 ```tsx
@@ -504,6 +567,7 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 - `as` creates only harmless text and layout tags; anything else renders as a `div`. These elements and radio options take only known attributes, and a schema's theme can only use React components. Raw HTML from a schema is never rendered.
 - `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
 - A malformed `fields`, `options`, label or validation pattern does not crash the form.
+- A stored function, `{ "$fn" }`, can't reach your page, your code or the network, and is stopped if it runs too long. It never gets the value of a `password` field: reading one is an error, also for `equalTo` as a function and through `dependsOn`. Only the `custom` rule of the password field itself gets it.
 
 **What it does not prevent**
 
@@ -512,6 +576,7 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 - A form can ask for anything. A `text` field labelled "Password" is not a `password` field.
 - `styles` and `className` can cover the page or load images. A slow `pattern` can block the browser. With `form`, a field can join another form of your page, and a `button` can submit it to its own address.
 - A rule such as `{ "min": "{{password}}" }` shows a password in its message.
+- What a stored function gives back is used like any other value of the schema: a label can say anything, and `options` can carry what the user typed into a request of another field. Together, the stored functions of a page can also block it for a second or more at each keystroke. What you hand in as `host` can be used by the schema at any place that takes it, with any `args`, so check those in your function.
 - Your own components can get any prop. Don't pass props such as `href` on unchecked.
 - Other malformed values can still throw, so keep an error boundary around the form.
 

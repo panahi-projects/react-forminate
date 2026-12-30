@@ -14,6 +14,8 @@ import {
   asList,
   shallowEqual,
   isConvertableToNumber,
+  isMarker,
+  warnOnce,
 } from "@/utils/globalUtils";
 import { isInactive } from "./validation";
 import {
@@ -76,6 +78,14 @@ const isSame = (value: any, other: any, rule: ValidationRule) =>
     ? value === other
     : String(value).toLowerCase() === String(other).toLowerCase();
 
+/** The value must not pass because a function was never made. */
+const unbound = (rule: ValidationRule) => {
+  warnOnce(
+    "A rule holds a stored function, { $fn } or { $host }, so nothing passes it. Give the schema to parseSchema first."
+  );
+  return respond(false, rule, "Custom validation failed.");
+};
+
 // Its `{{fieldId}}` is already filled in, for strategies of the app as well.
 export const equalTo: Validate = (value, rule, context) => {
   if (isEmpty(value)) return VALID;
@@ -84,6 +94,7 @@ export const equalTo: Validate = (value, rule, context) => {
     typeof rule.equalTo === "function" ? rule.equalTo(context) : rule.equalTo;
 
   if (compareValue === undefined) return VALID;
+  if (isMarker(compareValue)) return unbound(rule);
 
   return respond(
     isSame(value, compareValue, rule),
@@ -97,6 +108,7 @@ export const notEqualTo: Validate = (value, rule, context) => {
     typeof rule.notEqualTo === "function"
       ? rule.notEqualTo(context)
       : limitOf(rule.notEqualTo, context);
+  if (isMarker(rule.notEqualTo) && !isEmpty(value)) return unbound(rule);
   return respond(
     isEmpty(value) || other === undefined || !isSame(value, other, rule),
     rule,
@@ -211,6 +223,7 @@ const withListed = (rule: ValidationRule, values: any): ValidationRule => {
 /** Checks a rule with `when` or `dependsOn`. */
 export const dependent: Validate = (value, { when, ...rule }, values) => {
   if (when && evaluateCondition(when, values) === false) return VALID;
+  if (isMarker(rule.custom)) return unbound(rule);
   const { dependsOn: _, ...plain } = withListed(rule, values);
   return validationEngine.strategyFor(plain)!.validate(value, plain, values);
 };

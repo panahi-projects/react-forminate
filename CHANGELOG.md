@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and are stopped if they run too long.
+  - They work in computed properties, `custom`, `equalTo`, `notEqualTo`, `transformResponse` and `options.submit.disabled`.
+  - What can't be stored, such as `async` functions, event handlers, React elements and components, is stored by its name, `{ "$host": "name" }`, and handed in as `host`. `stringifySchema` throws an error that names each function it can't store and why.
+  - `validateSchema` checks both, with the names of your app in the new option `hostNames`. This makes it about 14 KB (gzip) larger. `parseSchema` adds about 14 KB, once for both. An app that uses neither loads none of it.
+  - New types: `StoredFunction`, `HostReference`, `SchemaHost`, `ParseSchemaOptions` and `StringifySchemaOptions`.
 - **Limits from other fields**: `{ minDate: "{{startDate}}" }`, also in `maxDate`, `min`, `max`, `multipleOf`, `minLength`, `maxLength`, `minItems` and `maxItems`. While the other field is empty, there is no limit.
 - **`when`** on any built-in rule: the rule applies only while this condition holds, or if it is malformed.
 - **`dependsOn` on a `custom` rule** gives the function the values of the listed fields as its second argument. Without it, the function is called as before.
@@ -17,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A rule or a computed `validation` that holds an object with the key `$fn` or `$host` lets no value pass, with a warning in the console, because nobody gave the schema to `parseSchema`. Such an object was ignored before. All others still are.
 - **The code of the length, number, date, array and `equalTo` rules (`minLength`, `maxLength`, `min`, `max`, `minDate`, `maxDate`, `minItems`, `maxItems`, `equalTo`) is loaded on demand**, together with the new rules. Every form loads about 0.3 KB less. A form with such a rule loads 1.9 KB more once the user focuses something in it, or together with its field types if it has some that are loaded on demand, such as `group` or `multiStep`. For a computed `validation` it is loaded at the first check. Schemas, messages and the order of errors stay the same.
   - The names `notEqualTo`, `integer`, `multipleOf`, `when` and `dependsOn` in a rule had no effect until now. A rule that you registered yourself still wins, also under one of these names, and gets its options untouched.
   - A check waits for the code, so no value passes unchecked. If the download fails, the field is invalid with the rule's `message` or "Invalid value", the reason is in the console, and the next check tries again.

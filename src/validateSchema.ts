@@ -8,6 +8,8 @@ import { isAllowedElement } from "./components/Fields/safeElement";
 import { CHOICE_FIELD_TYPES, JSX_ATTRIBUTES } from "./constants";
 import { validationEngine } from "./helpers";
 import { builtIn } from "./helpers/validation/validationStrategies";
+import { bindMarkers, markerOf } from "./storedFunctions/bindMarkers";
+import { copyData, strayMarkers } from "./storedFunctions/places";
 import {
   APIPaginationType,
   dynamicOptionsType,
@@ -35,6 +37,11 @@ export interface ValidateSchemaOptions {
    * that are not registered where the schema is checked, e.g. on a server.
    */
   customTypes?: string[];
+  /**
+   * The names that the app hands to `parseSchema` in `host`. Without them,
+   * `{ $host }` is not checked against anything.
+   */
+  hostNames?: string[];
 }
 
 type Node = Record<string, any>;
@@ -425,6 +432,17 @@ const check = (
       .flat()
       .forEach((id) => checkReference(id, `${path}.dependsOn`));
 
+  /** A stored function asks for a value that it never gets. */
+  const checkHidden = (func: unknown, { dependsOn }: Node, path: string) => {
+    if (!markerOf(func)?.$fn) return;
+    for (const id of [dependsOn].flat())
+      if (passwordIds.has(show(id)))
+        error(
+          `${path}.dependsOn`,
+          `A stored function can't read the password "${show(id)}", so it fails. Use equalTo or notEqualTo to compare passwords.`
+        );
+  };
+
   const checkReference = (id: unknown, path: string, report = error) => {
     if (!pathOfField.has(show(id)))
       report(path, `There is no field "${show(id)}".`);
@@ -586,6 +604,7 @@ const check = (
 
     if (when !== undefined) checkCondition(when, `${path}.when`, "when");
     if (dependsOn !== undefined) {
+      checkHidden(rule.custom, rule, path);
       if (kind !== "custom")
         warn(
           `${path}.dependsOn`,
@@ -1048,6 +1067,7 @@ const check = (
           '"isAsync" has no effect: a promise is ignored, so return the value itself.'
         );
       if (value.dependsOn) checkDependsOn(value, `${path}.${name}`);
+      checkHidden(value.fn, value, `${path}.${name}`);
     }
     for (const name of ["visibility", "required", "disabled"])
       checkFlag(field[name], `${path}.${name}`, name);
@@ -1165,7 +1185,22 @@ export const validateSchema = (
 ): SchemaIssue[] => {
   const issues: SchemaIssue[] = [];
   try {
-    check(schema, listOf(options?.customTypes), issues);
+    // With functions in the places of stored ones, like the app has it.
+    const bound = copyData(schema);
+    const report = (path: string, message: string) =>
+      issues.push({ severity: "error", path, message });
+    const names = options?.hostNames;
+    bindMarkers(
+      bound,
+      (name) =>
+        !Array.isArray(names) || names.includes(name)
+          ? { value: () => undefined }
+          : undefined,
+      report
+    );
+    for (const path of strayMarkers(bound))
+      report(path, "{ $fn } and { $host } mean nothing here.");
+    check(bound, listOf(options?.customTypes), issues);
   } catch (e) {
     // e.g. a getter of the schema that throws
     issues.push({

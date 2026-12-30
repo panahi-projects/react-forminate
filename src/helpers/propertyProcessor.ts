@@ -8,7 +8,7 @@ import {
 import { resolveCondition } from "@/utils/conditionUtils";
 import { warnOnce } from "@/utils/globalUtils";
 
-const COMPUTED_PROPS = [
+export const COMPUTED_PROPS = [
   "label",
   "required",
   "disabled",

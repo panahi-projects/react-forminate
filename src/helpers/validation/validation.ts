@@ -90,9 +90,10 @@ const prepareValidationRules = (
       rules.push({ type: "file", maxSizeMB, minFiles, fileTypes });
   }
 
-  if (Array.isArray(field.validation)) {
+  const validation: any = field.validation;
+  if (Array.isArray(validation)) {
     rules.push(
-      ...field.validation.map((rule) => {
+      ...validation.map((rule) => {
         if (typeof rule.equalTo !== "string" || !rule.equalTo.startsWith("{{"))
           return rule;
         // The new check after a change of the other field is in there, which a
@@ -101,6 +102,9 @@ const prepareValidationRules = (
         return { ...rule, equalTo: values[rule.equalTo.replace(/[{}]/g, "")] };
       })
     );
+  } else if (validation) {
+    // Fails if it is a stored function; checks nothing if it is anything else.
+    rules.push({ custom: validation.fn ?? validation });
   }
 
   return rules;
