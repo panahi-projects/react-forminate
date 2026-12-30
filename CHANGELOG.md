@@ -3,6 +3,14 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0-beta.5] - 2026-12-30
+
+### Fixed
+
+- **A `button` field with `buttonType: "submit"` could pass outdated values to `onClick`** (#71). If a value changed while a slow asynchronous rule was running, `onClick` got the values from before the change. It now gets the values on screen with their own `isValid`, as `onSubmit` does since 1.4.0-beta.4. It isn't called if the new values turn on `options.submit.disabled`.
+- **The focus did not move to a radio group whose first option is disabled** (#62) after a failed "Next", or a failed submit with `scrollOnErrorValidation`. It now goes to the first option that is enabled.
+- `scrollOnErrorValidation` threw an error in jsdom, which has no `scrollIntoView`, so in an app's tests the field with the error, such as a checkbox group, did not get the focus (#72). The arrow keys in a `multiSelect` threw the same error.
+
 ## [1.4.0-beta.4] - 2026-12-30
 
 ### Fixed

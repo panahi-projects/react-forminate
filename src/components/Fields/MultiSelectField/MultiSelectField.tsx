@@ -101,7 +101,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
     if (focusedIndex >= 0 && dropdownRef.current) {
       const items = dropdownRef.current.querySelectorAll("[role=option]");
       if (items[focusedIndex]) {
-        items[focusedIndex].scrollIntoView({
+        items[focusedIndex].scrollIntoView?.({
           block: "nearest",
           behavior: "smooth",
         });
