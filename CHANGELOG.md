@@ -3,7 +3,19 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.4.0-beta.5] - 2026-12-30
+## [1.4.0] - 2026-12-30
+
+Forms with several steps, and more reliable submits when values change during a slow check. Schemas need no changes, and forms without steps load about as much as with 1.3.1. The details are in the beta versions below; new since beta.4 are the fixes listed here.
+
+### Added
+
+- **Multi-step forms** with the field type `multiStep`, and `onStepChange` to show the current step outside the form (#7).
+- `validateForm(form, fieldIds)` checks only the listed fields.
+
+### Changed
+
+- If values change while a submit or "Next" is still being checked, the form is checked again and goes on with the new values.
+- `scrollOnErrorValidation` scrolls once, when the check is complete.
 
 ### Fixed
 

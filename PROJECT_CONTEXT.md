@@ -1,7 +1,7 @@
 # Project Context — react-forminate
 
 > Auto-generated onboarding map for Claude. Human edits welcome — they're preserved on refresh.
-> Basis: npm · react-forminate@1.2.1 · react 19.0.0 (peer `>=18`) · vite ^6.2 · typescript ^5.8 · vitest ^3.0 · storybook ^8.6 · generated 2026-12-14 · refreshed 2026-12-27 for 1.4.0-beta.1
+> Basis: npm · react-forminate@1.2.1 · react 19.0.0 (peer `>=18`) · vite ^6.2 · typescript ^5.8 · vitest ^3.0 · storybook ^8.6 · generated 2026-12-14 · refreshed 2026-12-30 for 1.4.0
 
 ## What this is
 
