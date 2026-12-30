@@ -19,6 +19,7 @@ const FIELD_TYPES: [type: string, demo: string][] = [
   ["group", "layout"],
   ["container", "layout"],
   ["multiStep", "multi-step"],
+  ["stepper", "stepper"],
   ["spacer", "layout"],
   ["content", "layout"],
   ["gridview", "dynamic"],

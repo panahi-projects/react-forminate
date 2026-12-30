@@ -3,6 +3,24 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.5.0-beta.1] - 2026-12-30
+
+Shows the steps of a multi-step form and lets the user jump between them. Schemas need no changes.
+
+### Added
+
+- **The field type `stepper`** shows the steps of the form's `multiStep` field, with their state, and opens them on a click. It comes in the variants `numbers`, `dots`, `bar` and `tabs`, horizontal or vertical. `allow` says which steps a click opens. A jump forward checks the steps on the way, as "Next" does.
+- **`stepLocked`** on a step of a `multiStep` field, a `group` or `container`: "Next" stops before the step while the condition holds. `lockedText` on the `multiStep` field is what it says then. A lock is no protection, so a server has to check it too.
+- **`initialStep`** on a `multiStep` field: the step to start with, and to return to after a reset.
+- **`react-forminate/extras.css`** holds the styles of the optional fields, for now those of `stepper`. Import it if you use one of them. `react-forminate/extras-layered.css` is the same in a cascade layer, for Tailwind CSS v4. The main stylesheet has not changed.
+- Styling parts: `stepper`, `stepperList`, `stepperItem`, `stepperButton`, `stepperMarker`, `stepperLabel`, and `stepLocked` for the text beside "Next".
+- `validateSchema` reports a stepper without steps, unknown values of its properties, an unknown `initialStep` and malformed locks. It warns about a lock that starts open by mistake or has no effect.
+
+### Changed
+
+- The files in `dist` have no hash in their names any more, such as `dist/index4.js`. With everything above included, forms are about 0.15 KB smaller than with 1.4.0 in a Vite app. Only the documented entry points are meant to be imported.
+- A form with a `multiStep` field loads about 0.7 KB more, with or without a stepper.
+
 ## [1.4.0] - 2026-12-30
 
 Forms with several steps, and more reliable submits when values change during a slow check. Schemas need no changes, and forms without steps load about as much as with 1.3.1. The details are in the beta versions below; new since beta.4 are the fixes listed here.
