@@ -22,6 +22,19 @@ const layeredCss = (): Plugin => ({
   },
 });
 
+const output = (format: "es" | "cjs", chunkFileNames: string) => ({
+  format,
+  // Without a hash, which a file in a versioned package has no use for: Vite
+  // apps carry the name of each chunk in their own bundle.
+  chunkFileNames,
+  // Next.js App Router: importable from server components.
+  banner: '"use client";',
+  // validateSchema shares this with the layout fields. Without a chunk of
+  // its own it would end up in the entry, which every form loads.
+  manualChunks: (id: string) =>
+    id.endsWith("/safeElement.ts") ? "safeElement" : undefined,
+});
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -35,21 +48,13 @@ export default defineConfig({
       name: "react-forminate", // Sets the name of the generated library.
       // The package is an ES module, so Node reads CommonJS only from .cjs files.
       fileName: (format) => (format === "cjs" ? "index.cjs" : "index.es.js"),
-      formats: ["cjs", "es"], // Specifies the output formats (CommonJS and ES modules).
     },
     rollupOptions: {
       // react/jsx-runtime included, or CommonJS consumers get a second copy.
       external: Object.keys(peerDependencies).map(
         (name) => new RegExp(`^${name}(/.*)?$`)
       ),
-      // Next.js App Router: importable from server components.
-      output: {
-        banner: '"use client";',
-        // validateSchema shares this with the layout fields. Without a chunk of
-        // its own it would end up in the entry, which every form loads.
-        manualChunks: (id) =>
-          id.endsWith("/safeElement.ts") ? "safeElement" : undefined,
-      },
+      output: [output("cjs", "[name].cjs"), output("es", "[name].js")],
     },
     sourcemap: false, // Generates source maps for debugging if it is true.
     emptyOutDir: true, // Clears the output directory before building.
