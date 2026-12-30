@@ -2,14 +2,9 @@ import { useFormTheme } from "@/context/FormTheme";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { DynamicFormType } from "@/types";
-import React, {
-  useCallback,
-  useMemo,
-  useState,
-  useRef,
-  useEffect,
-} from "react";
+import React, { useMemo, useState, useRef } from "react";
 import { DynamicFormField } from "../DynamicFormField";
+import { checkValues } from "./checkValues";
 import { useFieldComponents } from "../DynamicFormField/fieldRegistry";
 import SubmitButton, {
   FormDataContext,
@@ -21,12 +16,6 @@ import { extractFieldTypes, scrollToFirstError } from "@/utils/fieldUtils";
 import { asNode, asStyle } from "@/utils/globalUtils";
 import "./FormStyle.css";
 import "./SubmitStyle.css";
-
-const DefaultLoadingSpinner = React.memo(() => (
-  <div className="form-loading-spinner">
-    <div className="spinner" />
-  </div>
-));
 
 // Inline, so that it also works for forms that do not load the stylesheet.
 const SR_ONLY: React.CSSProperties = {
@@ -50,43 +39,22 @@ interface FormContentProps extends DynamicFormType {
  */
 const FormContent: React.FC<FormContentProps> = React.memo(
   ({ formId, formData, onSubmit, isLoading }) => {
-    // Re-render for errors only; values are read when the form submits.
+    // Re-render for errors only, which a reset replaces too; values are read
+    // when the form submits.
     const watcher = useFormWatch();
     const { unstyled } = useFormTheme();
     const cn = useClassNames();
-    const errors = watcher.all("errors");
-    const { validateForm } = watcher.context.actions;
-    const [isValidating, setIsValidating] = useState(false);
+    watcher.watch("errors");
+    // For a submit that is still running when these are replaced.
     const formDataRef = useRef(formData);
-    const errorsRef = useRef(errors);
-
-    // Update errors ref when errors change
-    useEffect(() => {
-      errorsRef.current = errors;
-    }, [errors]);
-
-    // Use ref to avoid dependency changes in useCallback/useMemo
     formDataRef.current = formData;
+    const watcherRef = useRef(watcher);
+    watcherRef.current = watcher;
+    const store = () => watcherRef.current.store;
 
     // Memoize form options to prevent unnecessary recalculations
-    const { submit, loading, skeleton, scrollOnErrorValidation, layout } =
-      formData.options || {};
+    const { submit, loading, skeleton, layout } = formData.options || {};
     const CustomLoadingComponent = loading?.component;
-
-    // Auto-scroll to first error when errors appear and scrollOnErrorValidation is enabled
-    useEffect(() => {
-      if (
-        scrollOnErrorValidation &&
-        errors &&
-        Object.keys(errors).length > 0 &&
-        isValidating
-      ) {
-        // Wait for DOM to update with error messages
-        setTimeout(() => {
-          scrollToFirstError(errors);
-        }, 100);
-      }
-    }, [errors, scrollOnErrorValidation, isValidating]);
 
     // Every type in the schema, nested and hidden fields included, so a field
     // that appears later renders at once. A form made only of bundled types is
@@ -107,69 +75,54 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     // The one whose promise the submit button shows as pending.
     const [shownSubmit, setShownSubmit] = useState("");
     const submitKey = () =>
-      `${watcher.store.resets}/${formId ?? formDataRef.current.formId}`;
+      `${store().resets}/${formId ?? formDataRef.current.formId}`;
 
-    // Memoized submit handler with stable dependencies
-    const handleSubmit = useCallback(
-      async (e: React.FormEvent) => {
-        e.preventDefault();
-        // A second submit is ignored, unless the form was reset or replaced by
-        // another one (the next step, say) since the first.
-        const submit = submitKey();
-        const { getState, pending } = watcher.store;
-        const { next } = controls;
-        const isDisabled = () =>
-          !controls.next &&
-          isSubmitDisabled(formDataRef.current, getState().values);
-        if (pendingSubmit.current === submit || isDisabled()) return;
-        pendingSubmit.current = submit;
+    const handleSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      // A second submit is ignored, unless the form was reset or replaced by
+      // another one (the next step, say) since the first.
+      const submit = submitKey();
+      const { next } = controls;
+      const isDisabled = () =>
+        isSubmitDisabled(formDataRef.current, store().getState().values);
+      if (pendingSubmit.current === submit || (!next && isDisabled())) return;
+      pendingSubmit.current = submit;
 
-        const run = async () => {
-          if (pending?.size) {
-            // One update can cause another: a dropped choice is a change too.
-            while (pending.size) await pending.values().next().value!();
-            // The form may have been reset or disabled by now.
-            if (submitKey() !== submit || isDisabled()) return;
-          }
-          // A "Next" must not submit, even if there is no further step by now.
-          if (next || controls.next) return controls.next?.();
-          const { values } = getState();
-          setIsValidating(true);
-          try {
-            const isValid = await validateForm(formDataRef.current);
-            if (!isValid) controls.reveal?.();
-            const result: any = onSubmit?.(values, isValid);
-            if (
-              formDataRef.current.options?.submit?.loadingText &&
-              typeof result?.then === "function"
-            )
-              setShownSubmit(submit);
-            return result;
-          } finally {
-            setIsValidating(false);
-          }
-        };
-        try {
-          // A rejection of onSubmit goes on to the app's error reporting.
-          await run();
-        } finally {
-          if (pendingSubmit.current === submit) pendingSubmit.current = "";
-          setShownSubmit((shown) => (shown === submit ? "" : shown));
-        }
-      },
-      [formId, onSubmit, validateForm, watcher]
-    );
+      try {
+        const { isValid, values } = await checkValues(
+          store,
+          async () => {
+            if (controls.next) return controls.next(!next);
+            // A "Next" must not submit, even if there is no further step by
+            // now, and another value can disable the form.
+            if (next || isDisabled()) return null;
+            return watcherRef.current.context.actions.validateForm(
+              formDataRef.current
+            );
+          },
+          () => submitKey() !== submit
+        );
+        if (isValid === null) return;
+        const { scrollOnErrorValidation, submit: button } =
+          formDataRef.current.options || {};
+        if (scrollOnErrorValidation)
+          // Wait for DOM to update with error messages
+          setTimeout(() => scrollToFirstError(store().getState().errors), 100);
+        if (!isValid) controls.reveal?.();
+        const result: any = onSubmit?.(values, isValid!);
+        if (button?.loadingText && typeof result?.then === "function")
+          setShownSubmit(submit);
+        // A rejection of onSubmit goes on to the app's error reporting.
+        await result;
+      } finally {
+        if (pendingSubmit.current === submit) pendingSubmit.current = "";
+        setShownSubmit((shown) => (shown === submit ? "" : shown));
+      }
+    };
 
-    // Memoized loading overlay
-    const loadingOverlay = useMemo(() => {
-      if (
-        loading?.visible === false ||
-        allFieldsLoaded ||
-        (unstyled && !CustomLoadingComponent)
-      )
-        return null;
-
-      return (
+    const loadingOverlay = loading?.visible !== false &&
+      !allFieldsLoaded &&
+      (!unstyled || CustomLoadingComponent) && (
         <div className={unstyled ? undefined : "form-loading-overlay"}>
           {CustomLoadingComponent ? (
             React.isValidElement(CustomLoadingComponent) ? (
@@ -178,11 +131,12 @@ const FormContent: React.FC<FormContentProps> = React.memo(
               <CustomLoadingComponent />
             )
           ) : (
-            <DefaultLoadingSpinner />
+            <div className="form-loading-spinner">
+              <div className="spinner" />
+            </div>
           )}
         </div>
       );
-    }, [loading?.visible, allFieldsLoaded, CustomLoadingComponent, unstyled]);
 
     // Memoize fields rendering to prevent unnecessary re-renders
     const renderedFields = useMemo(() => {

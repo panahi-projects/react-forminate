@@ -3,6 +3,19 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0-beta.4] - 2026-12-30
+
+### Fixed
+
+- **A value that changed while a slow asynchronous rule was running could be skipped by a submit or "Next".** The form went ahead with the values from before the change, although the field already showed an error for the new one, or, if the user had never left the field, was not checked at all. If values change during the check, the form is now checked again before anything follows. So `onSubmit`, still called once per submit, gets the values on screen with their own `isValid`, and "Next" moves on only if they are valid.
+  - From the third check on, an asynchronous `custom` rule is not asked again about a value it has just answered for, so a clock or countdown in the form doesn't hold up the submit. A field with a slow rule that changes itself all the time is submitted with the values of the tenth check.
+  - If the new values turn on `options.submit.disabled`, nothing is submitted. If they add a further step, the submit goes on to that step. If the user went "Back" and changed something, the submit is given up.
+  - `resetForm` during the check still submits what was entered before it.
+
+### Changed
+
+- `scrollOnErrorValidation` scrolls once the check is complete. An error left from the submit before no longer takes the focus while a slow rule is still running.
+
 ## [1.4.0-beta.3] - 2026-12-27
 
 ### Fixed
