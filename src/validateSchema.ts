@@ -7,7 +7,7 @@ import {
 import { isAllowedElement } from "./components/Fields/safeElement";
 import { CHOICE_FIELD_TYPES, JSX_ATTRIBUTES } from "./constants";
 import { validationEngine } from "./helpers";
-import { builtIn } from "./helpers/validation/validationStrategies";
+import { builtIn, ruleKinds } from "./helpers/validation/validationStrategies";
 import {
   APIPaginationType,
   dynamicOptionsType,
@@ -599,17 +599,32 @@ const check = (
         `An empty field is not checked, so the rule has no effect. Give "required" of the field the condition.`
       );
 
-    const ownKinds: Record<string, string> = {
+    const kinds: Record<string, string> = {
+      ...ruleKinds,
       integer: "number",
       multipleOf: "number",
-      notEqualTo: "notEqualTo",
     };
-    for (const [name, ownKind] of Object.entries(ownKinds))
-      if (rule[name] !== undefined && kind !== ownKind)
-        error(
-          `${path}.${name}`,
-          `It has no effect, because this rule checks "${kind}". Use a rule of its own.`
-        );
+    const ignored = Object.keys(kinds).filter(
+      (name) =>
+        rule[name] !== undefined &&
+        kinds[name] !== kind &&
+        !(kind === "password" && name === "minLength") &&
+        // Switched off, unless it is a value to compare with.
+        (rule[name] !== false || /equalTo$/i.test(name))
+    );
+    if (ignored.length) {
+      // The new ones never had an effect here, so no existing form relies on
+      // the rest of such a rule.
+      const report = ignored.some((name) =>
+        ["integer", "multipleOf", "notEqualTo"].includes(name)
+      )
+        ? error
+        : warn;
+      report(
+        path,
+        `A rule checks one kind: this one checks only "${kind}", and ${ignored.map((name) => `"${name}"`).join(" and ")} ${ignored.length > 1 ? "have" : "has"} no effect. Write a rule for each.`
+      );
+    }
     if (rule.integer !== undefined && typeof rule.integer !== "boolean")
       error(`${path}.integer`, "It has to be true or false.");
     if (kind === "notEqualTo")

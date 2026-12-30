@@ -150,6 +150,32 @@ export const builtIn: Record<string, ValidationStrategy> = {
   file: onDemand(() => import("./fileValidation")),
 };
 
+/**
+ * What a rule without a `type` checks: the first of these that it has. New ones
+ * go last, or they would switch off the check of rules that exist already.
+ */
+export const ruleKinds: Record<string, string> = {
+  minLength: "length",
+  maxLength: "length",
+  min: "number",
+  max: "number",
+  minDate: "date",
+  maxDate: "date",
+  minItems: "array",
+  maxItems: "array",
+  pattern: "pattern",
+  custom: "custom",
+  equalTo: "equalTo",
+  email: "email",
+  url: "url",
+  password: "password",
+  required: "required",
+  maxSizeMB: "file",
+  minFiles: "file",
+  fileTypes: "file",
+  notEqualTo: "notEqualTo",
+};
+
 export class ValidationEngine {
   private static instance: ValidationEngine;
   private strategies = { ...builtIn };
@@ -159,32 +185,14 @@ export class ValidationEngine {
   private determineRuleType(rule: FieldValidationRule): string {
     if (rule.type) return rule.type;
 
-    const typeMappings: Record<string, string> = {
-      minLength: "length",
-      maxLength: "length",
-      min: "number",
-      max: "number",
-      minDate: "date",
-      maxDate: "date",
-      minItems: "array",
-      maxItems: "array",
-      pattern: "pattern",
-      custom: "custom",
-      equalTo: "equalTo",
-      notEqualTo: "notEqualTo",
-      integer: "number",
-      multipleOf: "number",
-      email: "email",
-      url: "url",
-      password: "password",
-      required: "required",
-      maxSizeMB: "file",
-      minFiles: "file",
-      fileTypes: "file",
-    };
-
-    for (const [key, strategy] of Object.entries(typeMappings)) {
+    for (const [key, strategy] of Object.entries(ruleKinds)) {
       if (rule[key as keyof ValidationRule] !== undefined) return strategy;
+    }
+
+    // The app can have a rule of this name.
+    for (const name of ["integer", "multipleOf"] as const) {
+      if (rule[name] !== undefined)
+        return this.strategies[name] ? name : "number";
     }
 
     return "type";
