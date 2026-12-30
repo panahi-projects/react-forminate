@@ -371,4 +371,12 @@ describe("scrollToFirstError", () => {
 
     expect(document.activeElement).toBe(wrapper.querySelector("input"));
   });
+
+  it("does nothing without errors, whatever ids there are", () => {
+    document.body.innerHTML = `<input id="undefined" />`;
+    const input = document.getElementById("undefined")!;
+    input.scrollIntoView = vi.fn();
+    scrollToFirstError({});
+    expect(input.scrollIntoView).not.toHaveBeenCalled();
+  });
 });

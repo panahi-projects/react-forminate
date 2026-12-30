@@ -101,8 +101,10 @@ export const focusableIn = (element: HTMLElement): HTMLElement | null => {
  * @param errors - Object containing field errors
  */
 export const scrollToFirstError = (errors: Record<string, string>): void => {
-  // Without errors there is no id, and so no element.
-  const fieldElement = document.getElementById(Object.keys(errors ?? {})[0]);
+  // No element has the id "", which is looked for without errors.
+  const fieldElement = document.getElementById(
+    Object.keys(errors ?? {})[0] ?? ""
+  );
 
   if (fieldElement) {
     // Scroll to the field with smooth behavior

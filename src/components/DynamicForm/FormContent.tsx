@@ -87,12 +87,16 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         isSubmitDisabled(formDataRef.current, store().getState().values);
       if (pendingSubmit.current === submit || (!next && isDisabled())) return;
       pendingSubmit.current = submit;
+      controls.wentBack = false;
 
       try {
         const { isValid, values } = await checkValues(
           store,
           async () => {
-            if (controls.next) return controls.next(!next);
+            // Who went back to change something is not done, and a repeated
+            // check must not move the step again.
+            if (controls.wentBack) return null;
+            if (controls.next) return controls.next();
             // A "Next" must not submit, even if there is no further step by
             // now, and another value can disable the form.
             if (next || isDisabled()) return null;

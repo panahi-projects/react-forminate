@@ -303,6 +303,59 @@ describe("a value that changes while Next is checked", () => {
     expect(onSubmit.mock.calls).toEqual([[{ a: "free", x: "new" }, true]]);
   });
 
+  // An earlier "Back" says nothing about the submit that runs now.
+  it.each(["Back", "Back and a reset"])(
+    "is a Next for a new step, even after an earlier %s",
+    async (how) => {
+      const { onSubmit } = await showSteps(
+        [
+          step("one", [text("b"), slow()]),
+          step("two", [text("c")], {
+            visibility: { dependsOn: "b", condition: "equals", value: "more" },
+          }),
+        ],
+        {
+          after: [
+            {
+              fieldId: "r",
+              type: "button",
+              text: "Reset",
+              buttonType: "reset",
+            },
+          ],
+        }
+      );
+      type("b", "more");
+      await click("Next");
+      await sleep(130);
+      await click("Back");
+      if (how === "Back") type("b", "");
+      else await click("Reset");
+      await click("Submit");
+      type("b", "more");
+      await sleep(350);
+      expect(progress()).toBe("Step 2 of 2");
+      expect(onSubmit).not.toHaveBeenCalled();
+    }
+  );
+
+  it("does not submit from an earlier step that became the last one", async () => {
+    const { onSubmit } = await showSteps([
+      step("one", [text("b", { _defaultValue: "more" })]),
+      step("two", [slow()], {
+        visibility: { dependsOn: "b", condition: "equals", value: "more" },
+      }),
+    ]);
+    await click("Next");
+    await click("Submit");
+    await click("Back");
+    type("b", "");
+    await sleep(350);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await click("Submit");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("is a Next if a further step appears during the submit", async () => {
     const { onSubmit } = await showSteps([
       step("one", [slow(), text("kind")]),

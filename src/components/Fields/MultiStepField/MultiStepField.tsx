@@ -100,10 +100,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
 
   const latest = useRef({ steps, index, watcher });
   const cancelNext = useRef<() => void>(undefined);
-  const wentBack = useRef(false);
-  const next = async (wasLast: boolean) => {
-    // A submit that the user left with "Back" must not move the step again.
-    if (wasLast && wentBack.current) return null;
+  const next = () => {
     cancelNext.current?.();
     let isCancelled = false;
     // Settles the promise at once: until then the form ignores other submits.
@@ -125,10 +122,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
       if (isCancelled) return null;
       const { steps, index } = latest.current;
       if (!isValid) setSearch({});
-      else if (steps[index + 1]) {
-        wentBack.current = false;
-        goTo(steps[index + 1]);
-      }
+      else if (steps[index + 1]) goTo(steps[index + 1]);
       return null;
     };
     return Promise.race([run(), cancelled]);
@@ -281,7 +275,7 @@ const MultiStepField: React.FC<MultiStepFieldType> = ({
             style={hasLayout ? { width: "auto" } : undefined}
             type="button"
             onClick={() => {
-              wentBack.current = true;
+              controls.wentBack = true;
               goTo(steps[index - 1]);
             }}
           >
