@@ -268,6 +268,11 @@ export interface GroupFieldType extends BaseField {
   legendClassName?: FieldClassNameType;
   legendStyles?: FieldStyleType;
   styles?: FieldStyleType;
+  /**
+   * Only for a step of a `multiStep` field: "Next" stops before the step while
+   * this holds. It is no protection, so a server has to check it too.
+   */
+  stepLocked?: FieldDisabledType;
 }
 
 /** Shows its `fields`, each a group or container, one after the other. */
@@ -283,6 +288,10 @@ export interface MultiStepFieldType extends BaseField {
    * step; an empty text hides the line.
    */
   progressText?: string;
+  /** The `fieldId` of the step to start with. Read once, and after a reset. */
+  initialStep?: FieldIdType;
+  /** Beside "Next" before a locked step. Default: "The next step is locked." */
+  lockedText?: string;
   /**
    * Called with the step on screen: when it is first shown, and whenever one of
    * these values changes. It can't change the step.
@@ -424,6 +433,11 @@ export interface BaseContainerField<T extends FormFieldType[]>
       [key: string]: any;
     };
   };
+  /**
+   * Only for a step of a `multiStep` field: "Next" stops before the step while
+   * this holds. It is no protection, so a server has to check it too.
+   */
+  stepLocked?: FieldDisabledType;
 }
 
 export type ContainerFieldType = BaseContainerField<FormFieldType[]>;

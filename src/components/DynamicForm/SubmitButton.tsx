@@ -3,7 +3,7 @@ import { useFormTheme } from "@/context/FormTheme";
 import { processProp } from "@/helpers/propertyProcessor";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
-import { FormDataCollectionType } from "@/types";
+import { FormDataCollectionType, FormFieldType } from "@/types";
 import { asNode, asStyle } from "@/utils/globalUtils";
 import { resolveCondition } from "@/utils/conditionUtils";
 import React, { createContext } from "react";
@@ -15,6 +15,22 @@ import React, { createContext } from "react";
 export const FormDataContext = createContext<FormDataCollectionType | null>(
   null
 );
+
+/** What a field with steps tells a `stepper` field. */
+export type StepsState = {
+  id: string;
+  currentId?: string;
+  steps: {
+    field: FormFieldType;
+    isDone: boolean;
+    isVisited: boolean;
+    isLocked: boolean;
+    /** Can be opened from the current step. */
+    isOpen: boolean;
+  }[];
+  /** Shows a step, after a check if it comes later. */
+  open: (stepId: string) => void;
+};
 
 export type StepControls = {
   /** Set while a step other than the last one is shown: a submit runs it. */
@@ -28,6 +44,8 @@ export type StepControls = {
   isGivenUp?: () => boolean;
   /** Shows the first field with an error, in whatever step it is. */
   reveal?: () => void;
+  /** Made by whichever of the two fields comes first. */
+  channel?: { state?: StepsState; listeners: Set<() => void> };
 };
 
 /** How a field with steps takes part in the submit of the form around it. */

@@ -13,6 +13,7 @@ export type FormSlot =
   // multiStep
   | "stepProgress"
   | "stepNav"
+  | "stepLocked"
   // every field
   | "container"
   | "label"

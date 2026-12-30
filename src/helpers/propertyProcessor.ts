@@ -22,6 +22,7 @@ const COMPUTED_PROPS = [
   "text",
   "description",
   "labelClassName",
+  "stepLocked",
 ];
 
 // A computed prop that throws, or returns a promise (they are synchronous),
@@ -33,6 +34,7 @@ const FALLBACKS: Record<string, unknown> = {
   required: true,
   visibility: true,
   "submit.disabled": true,
+  stepLocked: true,
   options: [],
 };
 
