@@ -3,7 +3,9 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.6.0-beta.1] - 2026-12-31
+
+Schemas that come from a server: functions stored with the schema, requests on field events and more validation rules. A beta: names and behaviour can still change.
 
 ### Added
 
