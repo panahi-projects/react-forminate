@@ -2,6 +2,7 @@ import { conditionalDemo } from "./conditional";
 import { conditionsDemo } from "./conditions";
 import { controlDemo } from "./control";
 import { dynamicDemo } from "./dynamic";
+import { eventsDemo } from "./events";
 import { extensibilityDemo } from "./extensibility";
 import { filesDemo } from "./files";
 import { inputsDemo } from "./inputs";
@@ -30,6 +31,7 @@ export const demos: Demo[] = [
   stepperDemo,
   dynamicDemo,
   optionStatesDemo,
+  eventsDemo,
   controlDemo,
   extensibilityDemo,
   storedDemo,
