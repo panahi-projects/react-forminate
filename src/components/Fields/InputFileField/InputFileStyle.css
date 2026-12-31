@@ -22,7 +22,10 @@
   overflow-wrap: anywhere;
 }
 
+/* Beside the input, also if a reset makes an svg or img a block. */
 .file-upload-icon {
+  display: inline-flex;
+  vertical-align: middle;
   margin-inline-end: 0.5rem;
 }
 

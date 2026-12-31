@@ -49,13 +49,11 @@ const ContentField: React.FC<ContentFieldType> = (props) => {
   // On its own it is the element that the styles are for.
   if (image && content == null && !as)
     return (
-      <img
-        {...image}
-        className={className}
-        // Or it is stretched to the width of the form. An inline style would
-        // win over the classes.
-        style={className ? style : { alignSelf: "flex-start", ...style }}
-      />
+      // The wrapper of a field stretches what is in it, a grid leaves an image as
+      // it is. An inline style on the image itself would win over its classes.
+      <div style={{ display: "grid" }}>
+        <img {...image} className={className} style={style} />
+      </div>
     );
 
   const Component = safeElement(as, content != null || !!image);

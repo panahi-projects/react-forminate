@@ -44,14 +44,17 @@ describe("an image in a content field (#73)", () => {
     expect(img.outerHTML).toBe(
       '<img alt="A paper plane" width="96" height="50%" class="art" style="opacity: 0.5;" src="/plane.svg">'
     );
-    expect(img.parentElement!.dataset.field).toBe("content");
+    expect(img.closest("[data-field]")).toHaveAttribute(
+      "data-field",
+      "content"
+    );
   });
 
-  it("keeps its own width, unless classes or styles say otherwise", async () => {
-    expect((await show())!.style.alignSelf).toBe("flex-start");
-    cleanup();
-    const styles = { alignSelf: "center" };
-    expect((await show({ styles }))!.style.alignSelf).toBe("center");
+  it("isn't stretched by the field, and no inline style wins over its classes", async () => {
+    const img = (await show({ className: "art" }))!;
+    // The place of the field is a flex column, which would stretch it.
+    expect(img.parentElement!.style.display).toBe("grid");
+    expect(img).not.toHaveAttribute("style");
   });
 
   it("stands before the content, in the element of the field", async () => {
@@ -99,7 +102,7 @@ describe("an image in a content field (#73)", () => {
   it("survives data where text belongs", async () => {
     const odd = { toString: 1, valueOf: 1 };
     const img = (await show({ alt: odd, width: odd, height: odd }))!;
-    expect(img.getAttributeNames()).toEqual(["style", "src"]);
+    expect(img.getAttributeNames()).toEqual(["src"]);
   });
 });
 
