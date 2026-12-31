@@ -13,7 +13,7 @@ import {
   pickProps,
   withBaseUrl,
 } from "@/utils";
-import { formOf } from "@/utils/links";
+import { shownOf } from "@/utils/links";
 import { useContext, useRef, useState } from "react";
 
 // A whole address in front is left alone; anywhere else a value is one part of
@@ -69,15 +69,20 @@ export const useDynamicOptions = (
     const controller = new AbortController();
     abortControllers.current[fieldId] = controller;
 
+    // For all values together: one can be long, and many places can use it.
+    let left = 100_000;
     const valueOf = (key: unknown) => {
       // A list with one id would be read as that id.
       if (typeof key !== "string") return;
       if (
         !isPasswordField(key, formSchema.fields) &&
         // One of another form with the same provider.
-        !formOf.get(formSchema)?.shown.has(`password/${key}`)
-      )
-        return allValues[key];
+        !shownOf.get(formSchema)?.has(`password/${key}`)
+      ) {
+        const value = allValues[key];
+        left -= String(value ?? "").length;
+        return left < 0 ? undefined : value;
+      }
       console.warn(`react-forminate: the password "${key}" is not sent.`);
     };
 
@@ -138,6 +143,7 @@ export const useDynamicOptions = (
     };
 
     try {
+      if (left < 0) throw new Error("Its address is too long");
       // As the browser reads it: "//host" looks like an address of the page's
       // own site, and the app may add a token for that.
       if (onRequest) address = new URL(finalUrl, document.baseURI).href;

@@ -223,7 +223,10 @@ export const runActions = async (
   const place = () => forms.places.get(fieldId);
   const context = () => place()?.context ?? firstContext;
   const values = () => forms.valuesOf(context());
-  const { store, latest, shown } = forms.internals;
+  const { store, latest } = forms.internals;
+  /** Whether a form with this state has rendered such a field. */
+  const wasShown = (type: string, id: string) =>
+    forms.internals.shown.has(`${type}/${id}`);
   const isGone = () => {
     const form = place()?.form;
     return form
@@ -247,14 +250,14 @@ export const runActions = async (
   const fitAll = (field: FormFieldType, value: unknown) => {
     const { fieldId: id } = field;
     // One of another form with the same provider.
-    if (shown.has(`file/${id}`)) fitValue({ type: "file" } as any, value);
+    if (wasShown("file", id)) fitValue({ type: "file" } as any, value);
     for (const schema of schemas())
       for (const other of allFields(schema?.fields))
         if (String(other.fieldId) === String(id)) fitValue(other, value);
     return fitValue(field, value);
   };
   const isPassword = (id: string) =>
-    shown.has(`password/${id}`) ||
+    wasShown("password", id) ||
     schemas().some((schema) =>
       allFields(schema?.fields).some(
         // An id written as a number is the same key as its text.

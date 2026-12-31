@@ -55,9 +55,10 @@ const prepare = (
     const params = fill(query);
     if (!isPlain(params)) throw new Error("Its query has to be an object.");
     const added = new URLSearchParams();
+    // The name is in the address once per item, so it is paid each time.
     for (const [name, value] of Object.entries(params))
       for (const item of [value].flat())
-        if (item != null) added.append(name, toText(item, left));
+        if (item != null) added.append(toText(name, left), toText(item, left));
     // What is there already stays as it is written.
     url.search = [url.search.slice(1), `${added}`].filter(Boolean).join("&");
   }

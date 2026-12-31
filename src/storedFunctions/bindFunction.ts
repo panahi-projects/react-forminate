@@ -4,7 +4,7 @@ import {
   FormDataCollectionType,
 } from "@/types";
 import { shallowEqual, warnOnce } from "@/utils/globalUtils";
-import { formOf, schemaOf } from "@/utils/links";
+import { formOf, schemaOf, shownOf } from "@/utils/links";
 import { AnyFunction, Binding, failingRules, withArgs } from "./bindMarkers";
 import { createCompiler, Terms } from "./compile";
 import {
@@ -74,7 +74,7 @@ const withoutStyles = (options: unknown) =>
 /** The ids of the passwords in the values that come with a schema. */
 const idsFor = (schema?: FormDataCollectionType) => [
   passwordIds(schema),
-  shownPasswords(schema && formOf.get(schema)?.shown),
+  shownPasswords(schema && shownOf.get(schema)),
 ];
 
 /** For what may take its time: it waits until there are steps again. */

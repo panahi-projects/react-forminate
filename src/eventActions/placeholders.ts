@@ -33,6 +33,29 @@ export const createBudget = () => ({
 });
 type Budget = ReturnType<typeof createBudget>;
 
+const payPart = (left: Budget) => {
+  if (--left.parts < 0) throw new Error(`it has more than ${MAX_PARTS} parts`);
+};
+/** For each time that a text is used, also if it is the same one. */
+const payCharacters = (text: string, left: Budget) => {
+  if ((left.characters -= text.length) < 0)
+    throw new Error(`it has more than ${MAX_CHARACTERS} characters`);
+};
+/** A copy of an object, with what `copy` makes of its values. */
+const copyOf = (
+  value: Plain,
+  left: Budget,
+  copy: (part: unknown) => unknown
+): Plain =>
+  Object.fromEntries(
+    Object.keys(value)
+      .filter((key) => key !== "__proto__")
+      .map((key) => {
+        payCharacters(key, left);
+        return [key, copy(value[key])];
+      })
+  );
+
 /**
  * A copy that holds only what JSON can. Leaves out `__proto__`, which is a key
  * like any other in the answer of a server.
@@ -42,20 +65,15 @@ export const toData = (
   depth = 0,
   left = createBudget()
 ): unknown => {
-  if (--left.parts < 0) throw new Error(`it has more than ${MAX_PARTS} parts`);
-  if (typeof value === "string" && (left.characters -= value.length) < 0)
-    throw new Error(`it has more than ${MAX_CHARACTERS} characters`);
+  payPart(left);
+  if (typeof value === "string") payCharacters(value, left);
   if (isPrimitive(value)) return value;
   if (value instanceof Date) return value.toISOString();
   if (depth < MAX_DEPTH) {
     if (Array.isArray(value))
       return value.map((item) => toData(item, depth + 1, left));
     if (isPlain(value))
-      return Object.fromEntries(
-        Object.keys(value)
-          .filter((key) => key !== "__proto__")
-          .map((key) => [key, toData(value[key], depth + 1, left)])
-      );
+      return copyOf(value, left, (part) => toData(part, depth + 1, left));
   }
   throw new Error("only text, numbers, lists and plain objects can be used");
 };
@@ -105,19 +123,18 @@ export const createReader = (
     if (typeof template === "string") {
       const whole = /^\{\{([^{}]*)\}\}$/.exec(template);
       if (whole) return toData(valueOf(whole[1]), depth, left);
+      payPart(left);
+      payCharacters(template, left);
       return template.replace(PLACEHOLDER, (_, name) =>
         toText(valueOf(name), left)
       );
     }
-    if (depth < MAX_DEPTH) {
+    if (depth < MAX_DEPTH && template && typeof template === "object") {
+      payPart(left);
       if (Array.isArray(template))
         return template.map((item) => fill(item, depth + 1, left));
       if (isPlain(template))
-        return Object.fromEntries(
-          Object.entries(template)
-            .filter(([key]) => key !== "__proto__")
-            .map(([key, item]) => [key, fill(item, depth + 1, left)])
-        );
+        return copyOf(template, left, (part) => fill(part, depth + 1, left));
     }
     return toData(template, depth, left);
   };

@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createReader } from "@/eventActions/placeholders";
 import { sendRequest } from "@/eventActions/sendRequest";
 
@@ -38,4 +38,30 @@ it("an address below the limit is sent", async () => {
     "a".repeat(9_000)
   );
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("a name is paid for each item of its list", async () => {
+  const query = { ["n".repeat(2_500)]: Array(2_500).fill(1) };
+  const { error, fetchMock } = await send("/a", query, "");
+  expect(error).toContain("longer than 100000 characters");
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+describe("the size of a body", () => {
+  const key = { ["k".repeat(100_000)]: 1 };
+  const { fill } = createReader({ response: key }, () => key);
+
+  it.each([
+    ["the names in an answer", Array(300).fill("{{$response}}")],
+    ["names in what a function gives back", Array(300).fill(key)],
+    ["texts in it", Array(300).fill("k".repeat(100_000))],
+  ])("counts %s, also those used again", (_, body) => {
+    expect(() => fill(body)).toThrow("more than 20000000 characters");
+    expect(fill(body.slice(0, 100))).toHaveLength(100);
+  });
+
+  it("counts lists and texts of the schema as parts", () => {
+    const list = Array(1_000).fill("a");
+    expect(() => fill(Array(101).fill(list))).toThrow("more than 100000 parts");
+  });
 });
