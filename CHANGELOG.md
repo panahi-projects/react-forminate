@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-31
+
+Schemas from a server, with functions stored in them, requests on field events, more validation rules, images and your own icons. Stored functions, requests and rules are listed under the beta version below; new since then is listed here. If you set `allowedOrigins`, `allowedEndpoints` or `onRequest`, or check rules outside a form, read "Changed" here and below first.
+
 ### Added
 
 - **Images** (#73): a `content` field takes `src`, `alt`, `width` and `height`. `src` is a web address, a relative one or `data:image/…`; it is used as it is, without placeholders. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only the sites that `dynamicOptions` may use work. `validateSchema` checks the address and asks for `alt`, and `stringifySchema` refuses `blob:` addresses.
