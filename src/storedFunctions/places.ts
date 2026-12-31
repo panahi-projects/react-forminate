@@ -71,8 +71,13 @@ export const forEachPlace = (schema: any, visit: (place: Place) => void) => {
     path: string,
     isRules?: boolean
   ) => {
-    look(holder, key, path, { gets: "context", isRules });
-    look(holder?.[key], "fn", `${path}.${key}`, { gets: "context", isRules });
+    const rest = {
+      gets: "context" as const,
+      isRules,
+      field: isRules ? holder : undefined,
+    };
+    look(holder, key, path, rest);
+    look(holder?.[key], "fn", `${path}.${key}`, rest);
   };
   const lookAll = (holder: any, path: string) => {
     if (isPlain(holder))

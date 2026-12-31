@@ -1,4 +1,4 @@
-import { RequestAccessContext } from "@/context/formStore";
+import { RequestAccess, RequestAccessContext } from "@/context/formStore";
 import {
   DynamicOptionsStateType,
   FormDataCollectionType,
@@ -8,6 +8,7 @@ import {
 } from "@/types";
 import {
   findFieldById,
+  isAllowedUrl,
   isPasswordField,
   pickProps,
   withBaseUrl,
@@ -22,28 +23,12 @@ const fillEndpoint = (endpoint: string, valueOf: (key: string) => unknown) =>
     return position ? encodeURIComponent(value) : value;
   });
 
-// Resolved as fetch does it, so "//host", "/\\host" and a URL typed into a
-// {{placeholder}} are judged by where they really lead.
-const isAllowedUrl = (url: string, allowedOrigins: string[]) => {
-  const originOf = (address: string) =>
-    new URL(address, document.baseURI).origin;
-  try {
-    const origin = originOf(url);
-    return (
-      origin === location.origin ||
-      allowedOrigins.some((allowed) => originOf(allowed) === origin)
-    );
-  } catch {
-    return false;
-  }
-};
-
 export const useDynamicOptions = (
   formSchema: FormDataCollectionType,
   ownAllowedOrigins?: string[],
   ownAccess?: RequestAccessProps
 ) => {
-  const access: RequestAccessProps = {
+  const access: RequestAccess = {
     ...useContext(RequestAccessContext),
     // One that is not set must not take away what is.
     ...pickProps(
@@ -52,10 +37,10 @@ export const useDynamicOptions = (
     ),
   };
   const { allowedEndpoints, onRequest } = access;
-  // Otherwise a schema could have the headers of onRequest, or the answer to an
-  // event, sent to any site.
-  const allowedOrigins =
-    access.allowedOrigins ?? allowedEndpoints ?? (onRequest && []);
+  // Without the last two, the headers of onRequest or the answer to an event
+  // could go to any site.
+  const sites = (access.sites =
+    access.allowedOrigins ?? allowedEndpoints ?? (onRequest && []));
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
   );
@@ -132,13 +117,13 @@ export const useDynamicOptions = (
     };
     const attemptFetch = async (): Promise<any> => {
       if (maxPage && page > maxPage) {
-        throw new Error("Max page limit reached");
+        throw new Error("maxPage is reached");
       }
       const response = await fetch(finalUrl, {
         ...init,
         signal: controller.signal,
-        // It would take the headers of onRequest along.
-        redirect: onRequest && "error",
+        // It could take the headers of onRequest, or an answer, anywhere.
+        redirect: (allowedEndpoints || onRequest) && "error",
       });
       if (response.ok === false)
         throw new Error(`The server answered with status ${response.status}`);
@@ -146,8 +131,10 @@ export const useDynamicOptions = (
     };
 
     try {
-      if (allowedOrigins && !isAllowedUrl(finalUrl, allowedOrigins))
-        throw new Error(`"${config.endpoint}" is not in allowedOrigins`);
+      if (!isAllowedUrl(finalUrl, sites))
+        throw new Error(
+          `"${config.endpoint}" is not in allowedOrigins or allowedEndpoints`
+        );
       // Without it, nothing may delay the request.
       const changes = onRequest && (await onRequest(finalUrl, init));
       if (changes === false) throw new Error("onRequest refused it");
@@ -170,9 +157,7 @@ export const useDynamicOptions = (
         ? config.transformResponse(data)
         : data;
       if (!Array.isArray(transformed))
-        throw new Error(
-          "The options are no list. Check resultPath and transformResponse."
-        );
+        throw new Error("No list. Check resultPath and transformResponse.");
 
       setDynamicOptions((prev) => ({
         ...prev,

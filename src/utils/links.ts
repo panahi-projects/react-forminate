@@ -1,4 +1,4 @@
-import type { FormStore } from "@/context/formStore";
+import type { FormInternals } from "@/context/formStore";
 import type { FormDataCollectionType } from "@/types";
 
 // For stored functions, which don't get these: a rule gets only values, and
@@ -6,5 +6,5 @@ import type { FormDataCollectionType } from "@/types";
 
 /** The schema that the values of a form were checked with. */
 export const schemaOf = new WeakMap<object, FormDataCollectionType>();
-/** The state of the form that showed a schema last. */
-export const storeOf = new WeakMap<object, FormStore>();
+/** The form that showed a schema last. */
+export const formOf = new WeakMap<object, FormInternals>();

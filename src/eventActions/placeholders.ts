@@ -21,10 +21,17 @@ const isPrimitive = (value: unknown) =>
   value == null || ["string", "number", "boolean"].includes(typeof value);
 
 const MAX_DEPTH = 50;
-// Without them, a value that is set to twice itself soon fills the memory.
+// Without them, a value that is set to twice itself soon fills the memory. For
+// all that is filled in at once; a value on its own can be a file.
 const MAX_TEXT = 100_000;
 const MAX_PARTS = 100_000;
-type Budget = { parts: number };
+const MAX_CHARACTERS = 20_000_000;
+export const createBudget = () => ({
+  text: MAX_TEXT,
+  parts: MAX_PARTS,
+  characters: MAX_CHARACTERS,
+});
+type Budget = ReturnType<typeof createBudget>;
 
 /**
  * A copy that holds only what JSON can. Leaves out `__proto__`, which is a key
@@ -33,9 +40,11 @@ type Budget = { parts: number };
 export const toData = (
   value: unknown,
   depth = 0,
-  left: Budget = { parts: MAX_PARTS }
+  left = createBudget()
 ): unknown => {
   if (--left.parts < 0) throw new Error(`it has more than ${MAX_PARTS} parts`);
+  if (typeof value === "string" && (left.characters -= value.length) < 0)
+    throw new Error(`it has more than ${MAX_CHARACTERS} characters`);
   if (isPrimitive(value)) return value;
   if (value instanceof Date) return value.toISOString();
   if (depth < MAX_DEPTH) {
@@ -51,12 +60,19 @@ export const toData = (
   throw new Error("only text, numbers, lists and plain objects can be used");
 };
 
-export const toText = (value: unknown): string => {
-  if (value == null) return "";
-  if (Array.isArray(value)) return value.map(toText).join(",");
+export const toText = (value: unknown, left = createBudget()): string => {
+  // Paid for each item before the next one, and not once all are joined.
+  const pay = (text: string) => {
+    if ((left.text -= text.length + 1) < 0)
+      throw new Error(`a text would get longer than ${MAX_TEXT} characters`);
+    return text;
+  };
+  if (value == null) return pay("");
+  if (Array.isArray(value))
+    return value.map((item) => toText(item, left)).join(",");
   // `String` would call what is in an object, or throw.
-  const data = toData(value);
-  if (isPrimitive(data)) return String(data);
+  const data = toData(value, 0, left);
+  if (isPrimitive(data)) return pay(String(data));
   throw new Error("an object can't be a part of a text");
 };
 
@@ -84,21 +100,14 @@ export const createReader = (
   const fill = (
     template: unknown,
     depth = 0,
-    left: Budget = { parts: MAX_PARTS }
+    left: Budget = createBudget()
   ): unknown => {
     if (typeof template === "string") {
       const whole = /^\{\{([^{}]*)\}\}$/.exec(template);
       if (whole) return toData(valueOf(whole[1]), depth, left);
-      let { length } = template;
-      return template.replace(PLACEHOLDER, (_, name) => {
-        const text = toText(valueOf(name));
-        length += text.length;
-        if (length > MAX_TEXT)
-          throw new Error(
-            `a text would get longer than ${MAX_TEXT} characters`
-          );
-        return text;
-      });
+      return template.replace(PLACEHOLDER, (_, name) =>
+        toText(valueOf(name), left)
+      );
     }
     if (depth < MAX_DEPTH) {
       if (Array.isArray(template))

@@ -5,7 +5,13 @@ import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useFormStore } from "@/hooks/formStoreHooks";
 import { loadOptionsStatus, useFieldStatus } from "@/hooks/useFieldStatus";
 import { GridViewFieldType } from "@/types";
-import { debounceOf, DEFAULT_DEBOUNCE, findFieldById } from "@/utils";
+import {
+  debounceOf,
+  DEFAULT_DEBOUNCE,
+  findFieldById,
+  isAllowedUrl,
+  warnOnce,
+} from "@/utils";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./GridViewStyle.css";
 
@@ -27,7 +33,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
 
   // Recursive: a gridview can sit inside a group or container.
   const field = findFieldById(fieldId, formSchema.fields);
-  const { endpoint, pagination, dependsOn, fetchOnInit } =
+  const { endpoint, pagination, dependsOn, fetchOnInit, transformResponse } =
     (field as GridViewFieldType | null)?.dynamicOptions ?? {};
   const StatusView = useFieldStatus(loadOptionsStatus)[0]?.OptionsStatusView;
   const limit = pagination?.limit || 10;
@@ -55,7 +61,10 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   // The choice made among the items of the previous dependencies. A value set
   // along with them or later, as resetForm does, can be on another page.
   const oldChoice = useRef<unknown>(undefined);
-  const { pending } = useFormStore().store;
+  const { store, actions } = useFormStore();
+  const { pending } = store;
+  // Missing if a provider without ours loads the options with its own code.
+  const sites = actions.observer?.form?.latest.current.access.sites;
   const finishUpdate = useRef(() => {});
 
   const items: GridItem[] = (failed ? [] : (dynamicOptions[fieldId] ?? [])).map(
@@ -147,6 +156,20 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
     };
   }, [dependencies, isDebounced, pending]);
 
+  // A stored function could put the answer of the server into the address.
+  const isBlocked = (image: unknown) => {
+    if (
+      !(transformResponse as { isStored?: boolean })?.isStored ||
+      (typeof image === "string" &&
+        (/^data:/i.test(image) || isAllowedUrl(image, sites)))
+    )
+      return false;
+    warnOnce(
+      `The images of "${fieldId}" are not shown: their site is not in allowedOrigins or allowedEndpoints.`
+    );
+    return true;
+  };
+
   const handleSelect = (item: GridItem) => {
     if (disabled) return;
     if (dependencies !== shownDependencies.current)
@@ -200,7 +223,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
               onClick={() => handleSelect(item)}
               onKeyDown={(e) => handleItemKeyDown(e, item)}
             >
-              {item.image && (
+              {item.image && !isBlocked(item.image) && (
                 <img
                   src={item.image}
                   alt={item.label}

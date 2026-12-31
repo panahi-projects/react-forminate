@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validateForm } from "@/helpers";
 import {
   DynamicForm,
+  FormProvider,
   parseSchema,
   stringifySchema,
   validateSchema,
@@ -483,5 +484,96 @@ describe("rules that make no sense let nothing pass", () => {
       true,
       false,
     ]);
+  });
+});
+
+describe("after the second review", () => {
+  it("recomputes at most three times until a value changes", async () => {
+    // Each time one function less lacks steps, which would go on for long.
+    let round = 0;
+    const { fields } = parsed([...endless(40), text("a")]);
+    const label = vi.fn(fields[39].label);
+    fields[39].label = label;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => round);
+    const slower = parsed([
+      ...endless(18),
+      ...Array.from({ length: 60 }, (_, i) =>
+        text(`m${i}`, {
+          label: $fn(
+            `() => { if (Date.now() > ${i}) return "ok"; let n = 0; while (n < 1500) n++; return "late" }`
+          ),
+        })
+      ),
+      text("a"),
+    ]).fields;
+    const last = slower.length - 2;
+    const calls = vi.fn(slower[last].label);
+    slower[last].label = (context: any) => {
+      round++;
+      return calls(context);
+    };
+    await renderForm(slower);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    const before = calls.mock.calls.length;
+    // The first render, which React may repeat, and three more.
+    expect(before).toBeLessThanOrEqual(6);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(calls.mock.calls.length).toBe(before);
+    type("a", "x");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(calls.mock.calls.length).toBeGreaterThan(before);
+    now.mockRestore();
+  });
+
+  it("a form can't read the password of another one with the same provider", async () => {
+    const pw = { fieldId: "pw", type: "password", label: "Password" };
+    const provider = parsed([]);
+    const login = parsed([pw]);
+    const hostile = parsed([
+      text("t", {
+        label: $fn("({ values }) => 'read: ' + values['p' + 'w']"),
+      }),
+      text("all", {
+        label: $fn("({ values }) => 'all: ' + Object.values(values).join()"),
+      }),
+    ]);
+    const { container } = render(
+      <FormProvider formSchema={provider}>
+        <DynamicForm formData={login} />
+        <DynamicForm formData={{ ...hostile, formId: "h" }} />
+      </FormProvider>
+    );
+    await waitFor(() => expect(byId("pw")).toBeTruthy());
+    type("pw", SECRET);
+    type("t", "x");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(container.textContent).toContain("all: ");
+    expect(container.innerHTML.replace(/value="[^"]*"/g, "")).not.toContain(
+      SECRET
+    );
+  });
+
+  it("a rule on a field that shares the id of a password is as secret as its own", async () => {
+    // It uses up steps depending on the password, which others would notice.
+    const burn =
+      "(value) => { if (value === 'hunter2!') for (;;) {} return true }";
+    const slow = "() => { let i = 0; while (i < 1500) i++; return 'done' }";
+    for (const validation of [
+      Array.from({ length: 30 }, () => ({ custom: $fn(burn) })),
+      $fn(`() => [${Array(30).fill(`{ custom: ${burn} }`).join()}]`),
+    ])
+      for (const fieldType of ["password", "text"]) {
+        await breathe();
+        const form = parsed([
+          { fieldId: "pw", type: fieldType, validation },
+          { fieldId: "pw", type: "password" },
+          text("n", { label: $fn(slow) }),
+        ]);
+        const rules = process(form, 0, { pw: SECRET }).validation;
+        const results = rules.map(async (rule: any) => rule.custom(SECRET, {}));
+        expect(process(form, 2).label).toBe("done");
+        // They take too long.
+        await Promise.allSettled(results);
+      }
   });
 });

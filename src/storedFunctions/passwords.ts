@@ -8,6 +8,26 @@ import { isPlain } from "./values";
 
 let known: WeakMap<object, Set<string>> | undefined;
 
+let shownIds: WeakMap<object, { size: number; ids: Set<string> }> | undefined;
+
+/**
+ * The ids of the password fields that any form with the same state has shown:
+ * several can share one provider, whose schema then lacks some of them.
+ */
+export const shownPasswords = (shown?: Set<string>): Set<string> => {
+  if (!shown) return new Set();
+  const last = (shownIds ??= new WeakMap()).get(shown);
+  // Nothing is ever taken out of it.
+  if (last?.size === shown.size) return last.ids;
+  const ids = new Set(
+    [...shown]
+      .filter((key) => key.startsWith("password/"))
+      .map((key) => key.slice("password/".length))
+  );
+  shownIds.set(shown, { size: shown.size, ids });
+  return ids;
+};
+
 /** The ids of the password fields, as keys of the values. */
 export const passwordIds = (
   schema: FormDataCollectionType | undefined

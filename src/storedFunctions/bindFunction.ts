@@ -3,8 +3,8 @@ import {
   FieldValidationRule,
   FormDataCollectionType,
 } from "@/types";
-import { warnOnce } from "@/utils/globalUtils";
-import { schemaOf, storeOf } from "@/utils/links";
+import { shallowEqual, warnOnce } from "@/utils/globalUtils";
+import { formOf, schemaOf } from "@/utils/links";
 import { AnyFunction, Binding, failingRules, withArgs } from "./bindMarkers";
 import { createCompiler, Terms } from "./compile";
 import {
@@ -16,7 +16,7 @@ import {
   Kind,
   Problem,
 } from "./limits";
-import { passwordIds } from "./passwords";
+import { passwordIds, shownPasswords } from "./passwords";
 import { valuesAt } from "./places";
 import { hasOwn, isPlain } from "./values";
 
@@ -57,6 +57,26 @@ export const guardRules = (compute: AnyFunction, path: string): AnyFunction => {
 // form does, about so many bytes of it.
 const MAX_HELD = 50_000_000;
 
+// How often the results that lacked steps are computed again with the same
+// values. More would keep the browser busy for longer than a form is worth.
+const MAX_REFRESHES = 3;
+
+/** What an image in a style loads could tell another site what is in it. */
+const withoutStyles = (options: unknown) =>
+  Array.isArray(options)
+    ? options.map((option) => {
+        if (!isPlain(option) || !("style" in option)) return option;
+        const { style: _, ...rest } = option;
+        return rest;
+      })
+    : options;
+
+/** The ids of the passwords in the values that come with a schema. */
+const idsFor = (schema?: FormDataCollectionType) => [
+  passwordIds(schema),
+  shownPasswords(schema && formOf.get(schema)?.shown),
+];
+
 /** For what may take its time: it waits until there are steps again. */
 const patient = (attempt: (args: any[]) => unknown): AnyFunction => {
   const run = (...args: unknown[]): unknown => {
@@ -86,14 +106,22 @@ export const createBinder = (
 
   // The schemas of the forms that lack a result.
   const stopped = new Set<FormDataCollectionType>();
+  const refreshed = new WeakMap<
+    object,
+    { values: Record<string, unknown>; count: number }
+  >();
   budgets.open.refresh = () => {
-    const schemas = [...stopped];
+    const stores = new Set([...stopped].map((s) => formOf.get(s)?.store));
     stopped.clear();
-    for (const schema of schemas) {
-      const store = storeOf.get(schema);
+    for (const store of stores) {
       if (!store) continue;
-      // New values that are the same. Not a reset, so it must not count as one.
       const state = store.getState();
+      const last = refreshed.get(store);
+      const count =
+        last && shallowEqual(last.values, state.values) ? last.count + 1 : 1;
+      if (count > MAX_REFRESHES) continue;
+      refreshed.set(store, { values: state.values, count });
+      // New values that are the same. Not a reset, so it must not count as one.
       store.resets!--;
       store.reset({ ...state, values: { ...state.values } });
     }
@@ -129,12 +157,15 @@ export const createBinder = (
     ): AnyFunction => {
       const isCustom = kind === "custom";
       const budget =
-        budgets[isCustom && field?.type === "password" ? "secret" : "open"];
+        budgets[
+          // By its id: a field of another type can share the value.
+          isCustom && ids.has(String(field?.fieldId)) ? "secret" : "open"
+        ];
       const attempt = (args: unknown[]) => {
         const values: any = args[isCustom ? 1 : 0];
         const hidden: Hidden = new Map([
           // The app may have added a password since.
-          [values, [ids, passwordIds(schemaOf.get(values))]],
+          [values, [ids, ...idsFor(schemaOf.get(values))]],
         ]);
         const result = run(args, budget, hidden);
         // Every value would pass it.
@@ -159,10 +190,16 @@ export const createBinder = (
         )(context)
       );
     if (gets === "response")
-      return withArgs(
-        (...args) =>
-          call(args, { budget: budgets.open, hidden: new Map() }).data,
-        marker
+      return Object.assign(
+        withArgs(
+          (...args) =>
+            withoutStyles(
+              call(args, { budget: budgets.open, hidden: new Map() }).data
+            ),
+          marker
+        ),
+        // For a grid, which shows images.
+        { isStored: true }
       );
     if (gets !== "context")
       return forRule(key, path, (args, budget, hidden) =>
@@ -173,10 +210,11 @@ export const createBinder = (
       );
 
     let size = 0;
+    const isOptions = /\.options(\.fn)?$/.test(path);
     const compute = withArgs((context: FieldPropContext, ...rest) => {
       const args = [context, ...rest];
       const { values, formSchema } = context;
-      const hide = () => [ids, passwordIds(formSchema)];
+      const hide = () => [ids, ...idsFor(formSchema)];
       // Computed rules can hold functions, which use what surrounds them. So
       // each call of one computes the rules again, with the same values.
       const keep = (at: string) => {
@@ -213,7 +251,7 @@ export const createBinder = (
           size = 0;
           fail(`${path}: the functions of the form give back too much`);
         }
-        return result.data;
+        return isOptions ? withoutStyles(result.data) : result.data;
       } catch (error) {
         if (error instanceof Problem && error.isShortage && formSchema)
           stopped.add(formSchema);

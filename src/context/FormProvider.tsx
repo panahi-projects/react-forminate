@@ -32,7 +32,7 @@ import {
   pickProps,
   withValidFields,
 } from "@/utils";
-import { storeOf } from "@/utils/links";
+import { formOf } from "@/utils/links";
 import {
   ReactNode,
   useContext,
@@ -654,7 +654,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
     };
   }, [formId, store, controller]);
 
-  storeOf.set(formSchema, store);
+  formOf.set(formSchema, observer.form!);
   const storeContext = useMemo(
     () => ({
       store,

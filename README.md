@@ -470,7 +470,7 @@ A `request` has an `endpoint` and optionally `method`, `query`, `body` (sent as 
 - **Headers**: a schema can set only `Accept`, `Accept-Language` and `Content-Type` (JSON). Add others in `onRequest`, which wins over the schema.
 - **Cookies** go only to the page's own site. `onRequest` can return other `credentials`.
 - **Limits**: an event sends at most 10 requests, and starts its actions at most 20 times without any input by the user, so an endless chain ends. A text put together from placeholders has at most 100,000 characters, and a list of options 5,000 items.
-- `onRequest` turns off redirects for `dynamicOptions` too.
+- **`dynamicOptions` follow**: when `set` changes a value that the `dynamicOptions` of a field depend on, they load again, with the new value in their request. `onRequest` and `allowedEndpoints` turn off redirects for them.
 
 A `multiSelect` calls `onCustomChangeItems` and `onCustomSearch` when it appears too, so a request there is sent without the user.
 
@@ -555,7 +555,7 @@ The text is never run as JavaScript. The package reads it and computes the resul
 
 **Limits**
 
-- Each call has a limited number of steps, a few hundredths of a second of work, which also limits the text and the lists it makes. The functions of one schema share another limit, about a second at a time, and those of the whole page a third one.
+- Each call has a limited number of steps, a few hundredths of a second of work, which also limits the text and the lists it makes. The functions of one schema share another limit, up to about two seconds at a time, and those of the whole page a third one.
 - A function that goes beyond its own limit is stopped and fails. One that only lacked steps because others had used them up is computed again a moment later.
 - All functions of a schema together can have up to 500,000 characters, and what they give back may take about 50 MB.
 - A rule that fails or is stopped makes the field invalid. So does a computed `validation` that gives back anything but a list of rule objects (return `[]` for none), and an `equalTo` that gives back `undefined`.
@@ -642,21 +642,23 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 **What the library prevents**
 
 - `as` creates only harmless text and layout tags; anything else renders as a `div`. These elements and radio options take only known attributes, and a schema's theme can only use React components. Raw HTML from a schema is never rendered.
-- `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
+- `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The images that a stored `transformResponse` gives to a `gridview` have to come from there as well, or be `data:` addresses. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
 - An event sends a request only to addresses in `allowedEndpoints`. The address is checked after the values are filled in, so nothing that a user types or a server answers can change the site or leave the folder. Redirects are refused, `password` fields are never sent, and what an answer holds can only become a value, an option or plain text.
 - A malformed `fields`, `options`, label or validation pattern does not crash the form.
-- A stored function, `{ "$fn" }`, can't reach your page, your code or the network. It never gets the value of a `password` field: reading one is an error, also for `equalTo` as a function and through `dependsOn`, and for a field that your app added later. Only the `custom` rule of the password field itself gets it, and only whether that passes is used.
+- A stored function, `{ "$fn" }`, can't reach your page, your code or the network. It never gets the value of a `password` field: reading one is an error, also for `equalTo` as a function and through `dependsOn`, and for a field that your app added later. Only the `custom` rule of the password field itself gets it, and only whether that passes is used. If several forms share a `FormProvider`, the password fields of all of them count once they were shown, except in the rules of a form: put them into the schema of the provider too.
+- The `style` of options that a stored function gives back is left out, because it could load an image from any address.
 - Each stored function is stopped after a limited amount of work and memory, and the ones of one schema don't use up what those of another need.
 
 **What it does not prevent**
 
-- Without `allowedOrigins`, a schema can send what the user types to any site. With it, or with `allowedEndpoints` or `onRequest`, `dynamicOptions` can still ask your own server for anything, with any method and with what `onRequest` adds, and without a click. Refuse in `onRequest` what a form must not do. Without `onRequest`, a server you allow can redirect elsewhere. A `customProvider` that loads options with its own code is not covered.
+- Without `allowedOrigins`, a schema can send what the user types to any site. With it, or with `allowedEndpoints` or `onRequest`, `dynamicOptions` can still ask your own server for anything, with any method and with what `onRequest` adds, and without a click. Refuse in `onRequest` what a form must not do. With `allowedOrigins` alone, a server you allow can redirect elsewhere, and an image can always be redirected. A `customProvider` that loads options with its own code is not covered.
+- An event can `set` a value, also one from an answer, that the `endpoint` or `params` of a `dynamicOptions` contain, which then send it. Without any of the three props, they can send it to any site.
 - A schema can send every other value to the addresses in `allowedEndpoints`, with any of the methods GET, POST, PUT, PATCH and DELETE, and without a click, e.g. on focus. List only what a form may do, and let your server check the rights of the user. `onRequest` can refuse single requests.
 - A `visibility` condition can depend on a password, so a request can still give something about it away. Set `allowedOrigins` to keep such requests from other sites.
 - A form can ask for anything. A `text` field labelled "Password" is not a `password` field.
-- `styles` and `className` can cover the page or load images. A slow `pattern` can block the browser. With `form`, a field can join another form of your page, and a `button` can submit it to its own address.
+- `styles` and `className` can cover the page or load images. With a `visibility` condition, such an image tells its site yes or no about any value of the form. A slow `pattern` can block the browser. With `form`, a field can join another form of your page, and a `button` can submit it to its own address.
 - A rule such as `{ "min": "{{password}}" }` shows a password in its message.
-- What a stored function gives back is used like any other value of the schema: a label can say anything, and `options` can carry what the user typed into a request of another field. The limits keep the page from hanging, but not from being slow: the functions of a hostile schema can block it for about a second at each keystroke, those of several schemas for a few seconds, and hold about 50 MB each. Only if many hostile forms use up the limit of the whole page do others lack steps too, until the next task. What you hand in as `host` can be used by the schema at any place that takes it, with any `args`, so check those in your function.
+- What a stored function gives back is used like any other value of the schema: a label can say anything, and `options` can carry what the user typed into a request of another field. The limits keep the page from hanging, but not from being slow: the functions of a hostile schema can block it for up to about two seconds at each keystroke, those of several schemas for longer, and hold about 50 MB each. Many hostile forms on one page can use up the limit of the whole page again and again, and then the functions of the others lack steps as well, for as long as those forms are there. What you hand in as `host` can be used by the schema at any place that takes it, with any `args`, so check those in your function.
 - Your own components can get any prop. Don't pass props such as `href` on unchecked.
 - Other malformed values can still throw, so keep an error boundary around the form.
 

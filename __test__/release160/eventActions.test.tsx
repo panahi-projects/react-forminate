@@ -1023,6 +1023,61 @@ describe("set", () => {
     unregisterField("own");
   });
 
+  it("counts the texts of one action together, and stops in the middle", async () => {
+    let read = 0;
+    const list = Array.from({ length: 1000 }, () => "x".repeat(1000));
+    const counted = new Proxy(list, {
+      get: (target, key) => {
+        if (typeof key === "string" && /^\d+$/.test(key)) read++;
+        return Reflect.get(target, key);
+      },
+    });
+    await eventForm([
+      text("a", { _defaultValue: "x".repeat(60_000) }),
+      {
+        fieldId: "l",
+        type: "multiSelect",
+        options: ["a"],
+        visibility: false,
+        _defaultValue: counted,
+      },
+      button({
+        request: {
+          method: "POST",
+          endpoint: "/api/a",
+          body: ["-{{a}}", "-{{a}}"],
+        },
+      }),
+      button({ message: "{{l}}!" }, { fieldId: "go2", text: "Go2" }),
+      button(
+        { request: { endpoint: "/api/{{a}}/{{a}}" } },
+        { fieldId: "go3", text: "Go3" }
+      ),
+      button(
+        {
+          request: {
+            method: "POST",
+            endpoint: "/api/file",
+            body: { a: "{{a}}", b: "{{a}}" },
+          },
+        },
+        { fieldId: "go4", text: "Go4" }
+      ),
+    ]);
+    await click();
+    await click("go3");
+    expect(sent).toHaveLength(0);
+    read = 0;
+    await click("go2");
+    expect(read).toBeLessThan(400);
+    expect(
+      errors().filter((e) => e.includes("longer than 100000"))
+    ).toHaveLength(2);
+    // Values on their own can be files.
+    await click("go4");
+    expect(sent).toHaveLength(1);
+  });
+
   it("doesn't fire the change event of the field", async () => {
     const onCustomChange = vi.fn();
     await eventForm([

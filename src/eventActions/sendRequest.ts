@@ -1,6 +1,6 @@
 import { EventRequest, RequestAccessProps } from "@/types";
 import { withBaseUrl } from "@/utils";
-import { Answer, isPlain, Reader, toText } from "./placeholders";
+import { Answer, createBudget, isPlain, Reader, toText } from "./placeholders";
 import { checkAddress, METHODS, problemWithHeader } from "./requestAccess";
 
 const MAX_TIME = 30_000;
@@ -37,9 +37,10 @@ const prepare = (
   if (typeof endpoint !== "string" || !endpoint)
     throw new Error("It has no endpoint.");
   const address = withBaseUrl(endpoint, baseUrl);
+  const left = createBudget();
   const checked = checkAddress(
     address,
-    (name) => toText(valueOf(name)),
+    (name) => toText(valueOf(name), left),
     access,
     {
       base: document.baseURI,

@@ -61,7 +61,7 @@ const withValidStyles = <T extends object>(field: T): T => {
     // e.g. `condition && { ... }` is meant to be nothing.
     if (value)
       warnOnce(
-        `"${name}" of the field "${(field as FormFieldType).fieldId}" is no object of CSS properties and is ignored.`
+        `"${name}" of the field "${(field as FormFieldType).fieldId}" is no object, which is ignored.`
       );
   });
   return pickProps(

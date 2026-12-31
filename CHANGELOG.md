@@ -9,8 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Requests on field events** (#69). An entry of `events` can be data instead of a function: `request`, with `onSuccess` and `onError`, `set`, `setOptions`, `message`, `if` with `then` and `else`, and `run`. Values of fields and of the answer are filled in as `"{{fieldId}}"`, `"{{$response.name}}"` and `"{{$status}}"`. Functions work as before.
   - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing.
-  - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it. Redirects are then refused.
-  - With `allowedEndpoints` or `onRequest`, and without `allowedOrigins`, `dynamicOptions` reach only the page's own site and the sites in `allowedEndpoints`. Without these props they work as before.
+  - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it.
+  - With `allowedEndpoints` or `onRequest`, and without `allowedOrigins`, `dynamicOptions` reach only the page's own site and the sites in `allowedEndpoints`, and follow no redirects. Without these props they work as before.
   - An event starts its actions at most 20 times without any input by the user, so an endless chain ends.
   - A request ends with a newer event, a reset, the removal of the form, or a change of a value that was sent. Redirects are refused, and passwords are never sent.
   - `run` can be a stored function, `{ "$fn" }`, or a name, `{ "$host" }`.

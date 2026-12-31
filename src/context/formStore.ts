@@ -4,7 +4,7 @@ import type {
   FieldIdType,
   FormContextType,
   FormDataCollectionType,
-  RequestAccessProps as RequestAccess,
+  RequestAccessProps,
   SupportedTypes,
 } from "@/types";
 import { shallowEqual } from "@/utils/globalUtils";
@@ -180,6 +180,11 @@ export const createFormRegistry = (): FormRegistry => {
 export const FormRegistryStoreContext = createContext<FormRegistry | null>(
   null
 );
+
+export type RequestAccess = RequestAccessProps & {
+  /** The sites that dynamicOptions and images may use; any, if not set. */
+  sites?: string[];
+};
 
 /** Set by DynamicForm, read by the FormProvider that sends the requests. */
 export const RequestAccessContext = createContext<RequestAccess>({});
