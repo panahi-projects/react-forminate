@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Images** (#73): a `content` field takes `src`, `alt`, `width` and `height`. `src` is a web address, a relative one or `data:image/…`; it is used as it is, without placeholders. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only the sites that `dynamicOptions` may use work. `validateSchema` checks the address and asks for `alt`, and `stringifySchema` refuses `blob:` addresses.
+
+### Changed
+
+- Every form loads about 0.1 KB less.
+
 ### Fixed
 
 - **The preview of a `file` field could send an answer to any site.** With `storageFormat` `blobUrl` or `base64`, the value was loaded as an image. A text field or an option with the same id, also in another form with the same `FormProvider`, could put an address with private data there. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only `blob:` and `data:` addresses and the sites that `dynamicOptions` may use are now loaded; any other address is shown as text. `set` in a field event now refuses a value that does not fit every field with that id.

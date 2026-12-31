@@ -477,6 +477,17 @@ export interface ContentFieldType extends BaseField {
   type: FieldContentType;
   as?: React.ElementType;
   content?: FunctionalChildrenType;
+  /**
+   * Shows an image: an address with http or https, a relative one, or a
+   * `data:image/…` one. It is used as it is, without placeholders. With
+   * `allowedOrigins`, `allowedEndpoints` or `onRequest`, only the sites that
+   * `dynamicOptions` may use work.
+   */
+  src?: string;
+  /** What the image says, for who can't see it; "" if it only decorates. */
+  alt?: string;
+  width?: WidthType;
+  height?: HeightType;
 }
 
 type WithComputedOptions<T extends { options?: unknown }> = Omit<

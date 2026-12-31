@@ -393,6 +393,40 @@ New in 1.5.0. While the condition of `stepLocked` holds, the step stops the user
 }
 ```
 
+### Images
+
+A `content` field shows an image, e.g. beside the title of a form:
+
+```json
+{
+  "fieldId": "plane",
+  "type": "content",
+  "src": "https://cdn.example.com/plane.svg",
+  "alt": "",
+  "width": 96,
+  "height": 96,
+  "gridColumn": 3,
+  "styles": { "marginInlineStart": "auto" }
+}
+```
+
+- **`src`** is an address with `http` or `https`, a relative one, or the image itself as `data:image/…`. It is used as it is written: no `{{placeholder}}` is filled in, and it can't be computed, so no value of the form can leave through it.
+- **`alt`** says what the image shows, for people who can't see it. Use `""` if it only decorates. `validateSchema` warns if it is missing.
+- **`width`** and **`height`** are pixels or percentages. To let a large image shrink on a phone, add `"styles": { "maxWidth": "100%", "height": "auto" }`.
+- **Position**: `className` and `styles` apply to the image. `marginInlineStart: "auto"` moves it to the end of its place, also in right-to-left forms; `gridColumn` puts it beside other fields.
+- **With `content`** or `as`, both stand in one element, the image first, and `className` and `styles` apply to that element.
+- **Sites**: with `allowedOrigins`, `allowedEndpoints` or `onRequest`, only images from the sites that `dynamicOptions` may use are shown, and `data:` ones. Without these props, any site works.
+
+An image from the author's computer can be stored in the schema as text:
+
+```ts
+const reader = new FileReader();
+reader.onload = () => setField({ ...field, src: reader.result as string });
+reader.readAsDataURL(file); // of an <input type="file">
+```
+
+`stringifySchema` refuses a `blob:` address, which is gone once the page is closed. A strict Content Security Policy has to allow `img-src data:` for such images.
+
 ### API-Driven Options
 
 For `select`, `multiSelect`, `radio`, `checkbox` and `gridview`. The user sees when options are loading, when there are none, and can try again after a failed request. Set the texts in `options.dynamicOptionsStatus`.
@@ -642,7 +676,7 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 **What the library prevents**
 
 - `as` creates only harmless text and layout tags; anything else renders as a `div`. These elements and radio options take only known attributes, and a schema's theme can only use React components. Raw HTML from a schema is never rendered.
-- `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The images that a stored `transformResponse` gives to a `gridview` have to come from there as well, or be `data:` addresses. So do the previews of a `file` field, whose value another field with the same id can set; any other address is shown as text. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
+- `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The images that a stored `transformResponse` gives to a `gridview` have to come from there as well, or be `data:` addresses. So do the images of `content` fields, and the previews of a `file` field, whose value another field with the same id can set; any other address is shown as text. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
 - An event sends a request only to addresses in `allowedEndpoints`. The address is checked after the values are filled in, so nothing that a user types or a server answers can change the site or leave the folder. Redirects are refused, `password` fields are never sent, and what an answer holds can only become a value, an option or plain text.
 - A malformed `fields`, `options`, label or validation pattern does not crash the form.
 - A stored function, `{ "$fn" }`, can't reach your page, your code or the network. It never gets the value of a `password` field: reading one is an error, also for `equalTo` as a function and through `dependsOn`, and for a field that your app added later. Only the `custom` rule of the password field itself gets it, and only whether that passes is used. If several forms share a `FormProvider`, the password fields of all of them count once they were shown, except in the rules of a form: put them into the schema of the provider too.
@@ -705,7 +739,7 @@ An empty result of `validateSchema` means that nothing was found, not that the s
 | Type     | Description               | Content Flexibility          |
 | -------- | ------------------------- | ---------------------------- |
 | gridview | Data grid with pagination | API-driven tables            |
-| content  | Custom HTML/JSX content   | Terms, rich text, components |
+| content  | Text, image, JSX content  | Terms, artwork, components   |
 | button   | Submit, reset or custom   | Variants, sizes, loading     |
 
 ## Hooks for Control 🎣

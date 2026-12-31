@@ -106,6 +106,7 @@ const knownNames = () => ({
     ...names<FieldKeyOf<FormFieldType>>({
       _defaultValue: 1,
       allow: 1,
+      alt: 1,
       ariaDescribedby: 1,
       ariaDisabled: 1,
       ariaHidden: 1,
@@ -198,6 +199,7 @@ const knownNames = () => ({
       singleNegativeAnswerValue: 1,
       singlePositiveAnswerValue: 1,
       size: 1,
+      src: 1,
       stepLocked: 1,
       storageFormat: 1,
       storeLocally: 1,
@@ -1306,6 +1308,42 @@ const check = (
         );
   };
 
+  const checkImage = ({ src, alt, width, height }: Node, path: string) => {
+    if (src == null) return;
+    const at = `${path}.src`;
+    // Browsers skip these characters.
+    const address =
+      typeof src === "string" ? src.replace(/^[\0- ]+|[\t\n\r]/g, "") : "";
+    if (!address)
+      error(
+        at,
+        "No image is shown: the address has to be text. It can't be computed."
+      );
+    else if (placeholdersOf(address).length)
+      error(at, "An address of an image takes no placeholders.");
+    else if (
+      /^[a-z][a-z\d+.-]*:/i.test(address) &&
+      !/^(https?:|blob:|data:image\/)/i.test(address)
+    )
+      error(
+        at,
+        "No image is shown: use an address with http or https, a relative one or a data:image/ one."
+      );
+    if (alt === undefined)
+      warn(
+        `${path}.alt`,
+        'Say what the image shows, for people who can\'t see it, or use "" if it only decorates.'
+      );
+    else if (typeof alt !== "string")
+      error(`${path}.alt`, "It has to be text.");
+    for (const [name, size] of Object.entries({ width, height }))
+      if (size !== undefined && !/^\d+(\.\d+)?%?$/.test(show(size)))
+        warn(
+          `${path}.${name}`,
+          "It has to be a number of pixels or a percentage. For other units, use styles."
+        );
+  };
+
   const isCustomType = (type: string) =>
     customTypes.includes(type) || isRegisteredField(type);
 
@@ -1345,7 +1383,9 @@ const check = (
         checkNames(field, path, known.field);
       if (["group", "container", "spacer", "content"].includes(type)) {
         const hasChildren =
-          isParent || (field.content ?? field.children) != null;
+          isParent ||
+          (field.content ?? field.children) != null ||
+          (type === "content" && !!field.src);
         if (field.as && !isAllowedElement(field.as, hasChildren))
           error(
             `${path}.as`,
@@ -1373,6 +1413,7 @@ const check = (
           checkNode(option?.label, `${path}.options[${i}].label`);
         });
       }
+      if (type === "content") checkImage(field, path);
       if (hasSteps) checkSteps(field, path);
       if (type === "stepper") checkStepper(field, path);
       if (isInStep && type === "button" && field.buttonType === "submit")
