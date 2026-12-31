@@ -115,11 +115,12 @@ export const useDynamicOptions = (
       method: config.method || "GET",
       headers: config.headers || {},
     };
+    let address = finalUrl;
     const attemptFetch = async (): Promise<any> => {
       if (maxPage && page > maxPage) {
         throw new Error("maxPage is reached");
       }
-      const response = await fetch(finalUrl, {
+      const response = await fetch(address, {
         ...init,
         signal: controller.signal,
         // It could take the headers of onRequest, or an answer, anywhere.
@@ -131,12 +132,15 @@ export const useDynamicOptions = (
     };
 
     try {
-      if (!isAllowedUrl(finalUrl, sites))
+      // As the browser reads it: "//host" looks like an address of the page's
+      // own site, and the app may add a token for that.
+      if (onRequest) address = new URL(finalUrl, document.baseURI).href;
+      if (!isAllowedUrl(address, sites))
         throw new Error(
           `"${config.endpoint}" is not in allowedOrigins or allowedEndpoints`
         );
       // Without it, nothing may delay the request.
-      const changes = onRequest && (await onRequest(finalUrl, init));
+      const changes = onRequest && (await onRequest(address, init));
       if (changes === false) throw new Error("onRequest refused it");
       Object.assign(init, changes);
       let data = await attemptFetch().catch((error) => {
