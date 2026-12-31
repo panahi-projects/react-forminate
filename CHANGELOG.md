@@ -9,7 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Requests on field events** (#69). An entry of `events` can be data instead of a function: `request`, with `onSuccess` and `onError`, `set`, `setOptions`, `message`, `if` with `then` and `else`, and `run`. Values of fields and of the answer are filled in as `"{{fieldId}}"`, `"{{$response.name}}"` and `"{{$status}}"`. Functions work as before.
   - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing.
-  - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it. Without this prop, `dynamicOptions` work as before.
+  - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it. Redirects are then refused.
+  - With `allowedEndpoints` or `onRequest`, and without `allowedOrigins`, `dynamicOptions` reach only the page's own site and the sites in `allowedEndpoints`. Without these props they work as before.
+  - An event starts its actions at most 20 times without any input by the user, so an endless chain ends.
   - A request ends with a newer event, a reset, the removal of the form, or a change of a value that was sent. Redirects are refused, and passwords are never sent.
   - `run` can be a stored function, `{ "$fn" }`, or a name, `{ "$host" }`.
   - `validateSchema` checks all of this, and with the option `allowedEndpoints` also the addresses. It warns about events that a field type never has, such as `onCustomClick` on a `group`, also if they hold functions.
@@ -18,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and have limits for their work and memory, which each schema has for itself.
   - They work in computed properties, `custom`, `equalTo`, `notEqualTo`, `transformResponse` and `options.submit.disabled`.
   - What can't be stored, such as `async` functions, event handlers, React elements and components, is stored by its name, `{ "$host": "name" }`, and handed in as `host`. `stringifySchema` throws an error that names each function it can't store and why.
-  - `validateSchema` checks where both are and what they hold, and the names if you pass those of your app as `hostNames`. It checks the texts of the functions only with `validateSchema(json, { parseSchema })`, and otherwise says in one warning that it didn't.
+  - `validateSchema` checks where both are and what they hold, and the names if you pass those of your app as `hostNames`. It checks the texts of the functions only with `validateSchema(JSON.parse(json), { parseSchema })`, which takes the parsed object and not the text, and otherwise says in one warning that it didn't.
   - `parseSchema` reports what it can't use in the console, or to the option `onProblem`.
   - `parseSchema` adds about 16 KB (gzip) to an app. Without it, an app loads none of that, also if it calls `validateSchema`.
   - New types: `StoredFunction`, `HostReference`, `SchemaHost`, `ParseSchemaOptions` and `StringifySchemaOptions`.

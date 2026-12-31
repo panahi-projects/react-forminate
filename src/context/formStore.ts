@@ -193,7 +193,7 @@ export const warnUnusedAccess = ({
 }: RequestAccess) =>
   (allowedOrigins || onRequest) &&
   console.error(
-    "react-forminate: allowedOrigins only works on the outermost FormProvider, like onRequest."
+    "react-forminate: allowedOrigins only works on the outermost FormProvider, onRequest too."
   );
 
 /** What the code for the actions of events, a chunk of its own, works with. */

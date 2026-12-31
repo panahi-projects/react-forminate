@@ -24,13 +24,14 @@ const fillEndpoint = (endpoint: string, valueOf: (key: string) => unknown) =>
 
 // Resolved as fetch does it, so "//host", "/\\host" and a URL typed into a
 // {{placeholder}} are judged by where they really lead.
-const isAllowedUrl = (url: string, allowedOrigins?: string[]) => {
-  if (!allowedOrigins) return true;
+const isAllowedUrl = (url: string, allowedOrigins: string[]) => {
+  const originOf = (address: string) =>
+    new URL(address, document.baseURI).origin;
   try {
-    const { origin } = new URL(url, document.baseURI);
+    const origin = originOf(url);
     return (
       origin === location.origin ||
-      allowedOrigins.some((allowed) => new URL(allowed).origin === origin)
+      allowedOrigins.some((allowed) => originOf(allowed) === origin)
     );
   } catch {
     return false;
@@ -50,7 +51,11 @@ export const useDynamicOptions = (
       (_, value) => value
     ),
   };
-  const { allowedOrigins, onRequest } = access;
+  const { allowedEndpoints, onRequest } = access;
+  // Otherwise a schema could have the headers of onRequest, or the answer to an
+  // event, sent to any site.
+  const allowedOrigins =
+    access.allowedOrigins ?? allowedEndpoints ?? (onRequest && []);
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
   );
@@ -132,6 +137,8 @@ export const useDynamicOptions = (
       const response = await fetch(finalUrl, {
         ...init,
         signal: controller.signal,
+        // It would take the headers of onRequest along.
+        redirect: onRequest && "error",
       });
       if (response.ok === false)
         throw new Error(`The server answered with status ${response.status}`);
@@ -139,16 +146,16 @@ export const useDynamicOptions = (
     };
 
     try {
-      if (!isAllowedUrl(finalUrl, allowedOrigins))
-        throw new Error(`"${config.endpoint}" is not in allowedOrigins.`);
+      if (allowedOrigins && !isAllowedUrl(finalUrl, allowedOrigins))
+        throw new Error(`"${config.endpoint}" is not in allowedOrigins`);
       // Without it, nothing may delay the request.
       const changes = onRequest && (await onRequest(finalUrl, init));
-      if (changes === false) throw new Error("onRequest refused it.");
+      if (changes === false) throw new Error("onRequest refused it");
       Object.assign(init, changes);
       let data = await attemptFetch().catch((error) => {
         // Replaced by a newer request, not failed.
         if (controller.signal.aborted) throw error;
-        console.warn(`[Retry] Failed fetching ${fieldId}, retrying...`);
+        console.warn(`Failed to fetch dynamicOptions for ${fieldId}, retrying`);
         return attemptFetch();
       });
       // Not every wrapper around fetch heeds the signal.
@@ -164,7 +171,7 @@ export const useDynamicOptions = (
         : data;
       if (!Array.isArray(transformed))
         throw new Error(
-          "The options are not a list. Check resultPath and transformResponse."
+          "The options are no list. Check resultPath and transformResponse."
         );
 
       setDynamicOptions((prev) => ({

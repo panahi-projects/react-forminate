@@ -46,7 +46,7 @@ export type Page = { base: string; origin: string };
 const decoded = (text: string): string | undefined => {
   for (let i = 0; i < 5; i++) {
     // Never valid in UTF-8, but once a way to write "." and "/".
-    if (/%c[01]/i.test(text)) return undefined;
+    if (/%(c[01]|e0%[89]|f0%8|f[89a-f])/i.test(text)) return undefined;
     const next = text.replace(/%(?:u00)?([\da-f]{2})/gi, (_, hex) =>
       String.fromCharCode(parseInt(hex, 16))
     );
@@ -60,8 +60,8 @@ const problemWithPath = (path: string): string | undefined => {
   // Browsers drop some of them, so ".\t." would become "..".
   if (text === undefined || /[^ -~\u0080-\uffff]/.test(text))
     return "its path holds characters that don't belong there";
-  // Some servers ignore what follows a semicolon.
-  if (/(^|[\\/])\.\.?($|[\\/;])/.test(text))
+  // Some servers ignore what follows these marks, or spaces at the end.
+  if (/(^|[\\/])\.\.? *($|[\\/;?#])/.test(text))
     return 'its path holds "." or ".." as a part';
 };
 
@@ -126,7 +126,7 @@ export const checkAddress = (
           !search &&
           !hash &&
           (url.pathname === pathname ||
-            (pathname.endsWith("/") && url.pathname.startsWith(pathname)))
+            (entry.endsWith("/") && url.pathname.startsWith(pathname)))
       )
     );
   if (!isListed) {

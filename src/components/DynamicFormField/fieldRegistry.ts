@@ -34,16 +34,16 @@ const components = new Map<string, FieldComponent>([
   ["textarea", TextareaField],
 ]);
 
-const layoutFields = () => import("../Fields/layoutFields");
+const smallFields = () => import("../Fields/smallFields");
 const loaders = new Map<string, FieldLoader>([
-  ["group", layoutFields],
-  ["container", layoutFields],
+  ["group", smallFields],
+  ["container", smallFields],
   ["gridview", () => import("../Fields/GridViewField")],
-  ["spacer", layoutFields],
+  ["spacer", smallFields],
   ["file", () => import("../Fields/InputFileField")],
-  ["content", layoutFields],
+  ["content", smallFields],
   ["multiSelect", () => import("../Fields/MultiSelectField")],
-  ["button", () => import("../Fields/ButtonField")],
+  ["button", smallFields],
   ["multiStep", () => import("../Fields/MultiStepField")],
   ["stepper", () => import("../Fields/StepperField")],
 ]);

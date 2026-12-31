@@ -1,5 +1,13 @@
 import { cleanup } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { parseSchema, stringifySchema } from "@/index";
 import { byId, schema, text } from "../hotfix111/helpers";
 import {
@@ -15,6 +23,8 @@ let sent: Sent[];
 let error: ReturnType<typeof vi.spyOn>;
 const errors = () =>
   error.mock.calls.map((call: any[]) => call.map(String).join(" ")).join("\n");
+// On a busy machine, the first event would wait longer for it than `settle`.
+beforeAll(async () => void (await import("@/eventActions")));
 beforeEach(() => {
   sent = server();
   error = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -558,7 +558,6 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   children,
   formId: ownFormId,
   formSchema: givenSchema,
-  allowedOrigins,
   ...ownAccess
 }) => {
   const formSchema = useMemo(
@@ -580,7 +579,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   );
   const [observer] = useState(() => new Observer());
   const { dynamicOptions, dynamicOptionsState, ...requests } =
-    useDynamicOptions(formSchema, allowedOrigins, ownAccess);
+    useDynamicOptions(formSchema, undefined, ownAccess);
   // Published after the commit, as the contexts did before the store: code
   // that awaits fetchDynamicOptions and then sets state from a stale closure
   // relies on an effect correcting it afterwards (GridViewField does).
