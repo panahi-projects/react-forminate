@@ -280,6 +280,16 @@ describe("the answer", () => {
     expect(statusOf()).toHaveAttribute("role", "status");
   });
 
+  it("is explained in the console if it is no JSON, but not a status with onError", async () => {
+    await eventForm([button(all)]);
+    await click();
+    await sent[0].answer({ why: "gone" }, 404);
+    expect(errors()).toEqual([]);
+    await click();
+    await sent[1].answer("<h1>x</h1>");
+    expect(errors().join()).toContain("The answer is not JSON.");
+  });
+
   it("that followed a redirect is refused", async () => {
     await eventForm([button(all)]);
     const answer = new Response("{}");

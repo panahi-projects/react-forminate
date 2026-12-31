@@ -467,7 +467,7 @@ export const runActions = async (
         if (signal.aborted) return;
         stopWaiting();
         // A status such as 404 can be an answer like any other.
-        if (error && !(next.status && action.onError))
+        if (error && !(next.status! >= 300 && action.onError))
           explain(["The request failed.", error].join(" "));
         await perform(
           error ? (action.onError ?? DEFAULT_ON_ERROR) : action.onSuccess,

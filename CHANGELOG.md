@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Requests on field events** (#69). An entry of `events` can be data instead of a function: `request`, with `onSuccess` and `onError`, `set`, `setOptions`, `message`, `if` with `then` and `else`, and `run`. Values of fields and of the answer are filled in as `"{{fieldId}}"`, `"{{$response.name}}"` and `"{{$status}}"`. Functions work as before.
+  - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing.
+  - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it. Without this prop, `dynamicOptions` work as before.
+  - A request ends with a newer event, a reset, the removal of the form, or a change of a value that was sent. Redirects are refused, and passwords are never sent.
+  - `run` can be a stored function, `{ "$fn" }`, or a name, `{ "$host" }`.
+  - `validateSchema` checks all of this, and with the option `allowedEndpoints` also the addresses. It warns about events that a field type never has, such as `onCustomClick` on a `group`, also if they hold functions.
+  - Every form loads about 0.2 KB more. The rest, about 7.5 KB, is loaded at the first such event. If that fails, the field shows the message of a failed request.
+  - The styling part `eventMessage`, and the types `EventAction`, `EventActions`, `EventRequest`, `EventRunContext` and `OnRequestType`.
 - **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and are stopped if they run too long.
   - They work in computed properties, `custom`, `equalTo`, `notEqualTo`, `transformResponse` and `options.submit.disabled`.
   - What can't be stored, such as `async` functions, event handlers, React elements and components, is stored by its name, `{ "$host": "name" }`, and handed in as `host`. `stringifySchema` throws an error that names each function it can't store and why.
@@ -24,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- An object or text in `events` caused an error in the browser at each event until now. It is now read as actions. If it holds none, the console says so and nothing happens.
+- In TypeScript, a handler in `events` is now a function or `EventActions`. A component of your own that reads `events` and calls a handler itself needs a check for a function. At run time, components get only functions.
 - A rule or a computed `validation` that holds an object with the key `$fn` or `$host` lets no value pass, with a warning in the console, because nobody gave the schema to `parseSchema`. Such an object was ignored before. All others still are.
 - **The code of the length, number, date, array and `equalTo` rules (`minLength`, `maxLength`, `min`, `max`, `minDate`, `maxDate`, `minItems`, `maxItems`, `equalTo`) is loaded on demand**, together with the new rules. Every form loads about 0.3 KB less. A form with such a rule loads 1.9 KB more once the user focuses something in it, or together with its field types if it has some that are loaded on demand, such as `group` or `multiStep`. For a computed `validation` it is loaded at the first check. Schemas, messages and the order of errors stay the same.
   - The names `notEqualTo`, `integer`, `multipleOf`, `when` and `dependsOn` in a rule had no effect until now. A rule that you registered yourself still wins, also under one of these names, and gets its options untouched. In a rule that also has an older option, such as `email` or `min`, the older one decides what is checked, as before.
