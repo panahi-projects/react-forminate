@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The preview of a `file` field could send an answer to any site.** With `storageFormat` `blobUrl` or `base64`, the value was loaded as an image. A text field or an option with the same id, also in another form with the same `FormProvider`, could put an address with private data there. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only `blob:` and `data:` addresses and the sites that `dynamicOptions` may use are now loaded; any other address is shown as text. `set` in a field event now refuses a value that does not fit every field with that id.
 - **`onRequest` got the address of `dynamicOptions` as the schema wrote it**, such as `//partner.example/items`, which an app could take for one of its own site and add a token to. It now gets the full address, `https://partner.example/items`, as it does for requests of events, and exactly that one is requested. If your `onRequest` compares with a relative address, compare with `location.origin` instead: `new URL(url).origin === location.origin`.
+- **`dynamicOptions` could send the password of another form** with the same `FormProvider`. Now no password field that was shown in any of these forms is sent.
 <!--next-->
 ## [1.6.0-beta.1] - 2026-12-31
 

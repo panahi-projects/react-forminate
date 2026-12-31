@@ -13,6 +13,7 @@ import {
   pickProps,
   withBaseUrl,
 } from "@/utils";
+import { formOf } from "@/utils/links";
 import { useContext, useRef, useState } from "react";
 
 // A whole address in front is left alone; anywhere else a value is one part of
@@ -71,7 +72,12 @@ export const useDynamicOptions = (
     const valueOf = (key: unknown) => {
       // A list with one id would be read as that id.
       if (typeof key !== "string") return;
-      if (!isPasswordField(key, formSchema.fields)) return allValues[key];
+      if (
+        !isPasswordField(key, formSchema.fields) &&
+        // One of another form with the same provider.
+        !formOf.get(formSchema)?.shown.has(`password/${key}`)
+      )
+        return allValues[key];
       console.warn(`react-forminate: the password "${key}" is not sent.`);
     };
 
