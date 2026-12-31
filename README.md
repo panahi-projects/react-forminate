@@ -501,7 +501,7 @@ What happens on an event of a field can be a function, or data that describes it
 
 <DynamicForm
   formData={schema}
-  allowedOrigins={[]} // Sites that dynamicOptions may use, besides your own
+  allowedOrigins={[]} // No other site than your own, for any request
   allowedEndpoints={["/api/customers/"]}
   onRequest={() => ({ headers: { Authorization: `Bearer ${token}` } })}
 />
@@ -510,6 +510,8 @@ What happens on an event of a field can be a function, or data that describes it
 **`allowedEndpoints` is required.** Without it, no event sends anything, and the console says what to add. An entry that ends in `/` allows everything below it, any other entry only that address. So `https://api.example.com/` allows a whole site, and `https://api.example.com` only its first page. Entries without a site mean the page's own.
 
 The addresses count for events only. `dynamicOptions` can reach every site as long as you set none of these props. With `allowedEndpoints` or `onRequest`, they reach only your own site and the sites in `allowedEndpoints`, at any path. `allowedOrigins` replaces that list of sites.
+
+`allowedOrigins` limits events as well: if it is set, a request to another site needs its site there and its address in `allowedEndpoints`. With `allowedOrigins={[]}`, events reach only your own site, whatever `allowedEndpoints` lists.
 
 An event takes one object or a list, which is done in order. An object can hold these actions, and does them in this order:
 
@@ -525,6 +527,7 @@ An event takes one object or a list, which is done in order. An object can hold 
 A `request` has an `endpoint` and optionally `method`, `query`, `body` (sent as JSON), `headers`, `delay`, `timeout` (30 seconds at most) and `loadingText`.
 
 - **Placeholders**: `"{{fieldId}}"` is the value of a field, `"{{$response.a.b}}"` a part of the answer, `"{{$status}}"` its status. A value that is only a placeholder keeps its type: `"{{age}}"` sends `42`, not `"42"`. It is the value that `onSubmit` gets: a single checkbox sends the text `"true"` or `""`, and an empty number field `""`. In `if`, write the names without braces.
+- **`onSuccess`** follows a status from 200 to 299 with JSON, or with an empty answer, such as 204. `$response` is then empty.
 - **`onError`** follows a network error, a status other than 200 to 299, a timeout, a redirect, a refused address and an answer that is no JSON. Without it, the field shows "The request failed. Please try again."
 - **While typing**: `delay` waits, and each new event starts over. A newer event, a reset, a removed form or a change of a value that was sent cancels the request. The same event again, with nothing changed, is ignored while the first one is at work.
 - **`onRequest(url, init)`** is called before every request of the schema, also those of `dynamicOptions`. What it returns is added to `init`; `false` refuses the request. `url` is always a full address, with the site. If you allow several sites, look at it before you add a token, e.g. `new URL(url).origin === location.origin`.
@@ -567,7 +570,7 @@ With `dependsOn`, the function gets the values of the listed fields as its secon
 
 - **One rule object checks one kind.** For a password that also differs from another field, write two: `[{ "password": true }, { "notEqualTo": "{{oldPassword}}" }]`. `validateSchema` reports a rule with more than one kind and says which one is checked.
 - **`"{{fieldId}}"` as a limit** works in `minLength`, `maxLength`, `min`, `max`, `multipleOf`, `minDate`, `maxDate`, `minItems` and `maxItems`. While the other field is empty, there is no limit. The placeholder has to be the whole text. The value of a hidden field still counts; if it shouldn't, add a `when` with the condition that shows the field.
-- **`when`** takes a condition, as `visibility` does, also with `and`, `or` and `not`. The rule applies only while the condition holds, and also if the condition is malformed. As everywhere, no condition on an empty field holds: for "unless the country is DE", write `{ "not": { … "equals", "value": "DE" } }` instead of `not_equals`.
+- **`when`** takes a condition, as `visibility` does, also with `and`, `or` and `not`. The rule applies only while the condition holds, and also if the condition is malformed. As everywhere, no condition holds for a field that has no value yet, not even `not_equals`; once the user has entered and removed a value, `not_equals` holds. For "unless the country is DE", write `{ "not": { … "equals", "value": "DE" } }`, which holds in both cases.
 - **`equalTo`** and **`notEqualTo`** compare with another field or a fixed value. For `notEqualTo`, the number 5 and the text "5" are equal; for `equalTo` they are not.
 - **`integer: true`** and **`multipleOf: 0.1`** check numbers.
 - When a field changes, the fields whose rules use it are checked again, if they were checked before.
@@ -638,6 +641,7 @@ const schema = parseSchema(json, { host });
 `{ $host }` also works for React elements and components, such as `icon`, `icons`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
 
 - **Compiled code**: `stringifySchema` stores what your bundler made of a function. Removed types and a minifier do no harm. But if a compiler targets old browsers, it may call helpers outside of the function, which are reported as such, and so are calls that a coverage tool adds. Store from a build for current browsers, or write the text yourself.
+- **Patterns**: a `pattern` that is a regular expression is stored as its text. One with flags, such as `/^a/i`, can't be stored; write `^[aA]`, or use a `custom` function.
 - **Passwords**: a stored function never gets the value of a `password` field, only that field's own `custom` rule does. One that reads it by its name can't be stored. To compare with a password, use `equalTo: "{{password}}"`.
 - **Next.js**: the package is client code, so its functions can't be called in server components, route handlers or server actions. Call `stringifySchema`, `parseSchema` and `validateSchema` in a client component, or in a script or server that Next.js doesn't build.
 - **Checking**: `validateSchema(JSON.parse(json), { parseSchema, hostNames: Object.keys(host) })` takes the object, not its JSON. It reports texts that can't be used, unknown names and markers in the wrong place. Without `parseSchema` as an option it doesn't check the texts, and says so in one warning. That keeps the code for them out of apps that have no stored functions.

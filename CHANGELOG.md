@@ -29,14 +29,14 @@ Schemas that come from a server: functions stored with the schema, requests on f
 ### Added
 
 - **Requests on field events** (#69). An entry of `events` can be data instead of a function: `request`, with `onSuccess` and `onError`, `set`, `setOptions`, `message`, `if` with `then` and `else`, and `run`. Values of fields and of the answer are filled in as `"{{fieldId}}"`, `"{{$response.name}}"` and `"{{$status}}"`. Functions work as before.
-  - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing.
+  - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing. If `allowedOrigins` is set, it limits the sites for events as well.
   - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it.
   - With `allowedEndpoints` or `onRequest`, and without `allowedOrigins`, `dynamicOptions` reach only the page's own site and the sites in `allowedEndpoints`, and follow no redirects. Without these props they work as before.
   - An event starts its actions at most 20 times without any input by the user, so an endless chain ends.
   - A request ends with a newer event, a reset, the removal of the form, or a change of a value that was sent. Redirects are refused, and passwords are never sent.
   - `run` can be a stored function, `{ "$fn" }`, or a name, `{ "$host" }`.
   - `validateSchema` checks all of this, and with the option `allowedEndpoints` also the addresses. It warns about events that a field type never has, such as `onCustomClick` on a `group`, also if they hold functions.
-  - Every form loads about 0.2 KB more. The rest, about 7.5 KB, is loaded at the first such event. If that fails, the field shows the message of a failed request.
+  - Every form loads about 0.2 KB more. The rest, about 7.5 KB, is loaded as soon as a field with actions is shown. If that fails, it is tried again at the event, and if it fails again, the field shows the message of a failed request.
   - The styling part `eventMessage`, and the types `EventAction`, `EventActions`, `EventRequest`, `EventRunContext` and `OnRequestType`.
 - **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and have limits for their work and memory, which each schema has for itself.
   - They work in computed properties, `custom`, `equalTo`, `notEqualTo`, `transformResponse` and `options.submit.disabled`.
