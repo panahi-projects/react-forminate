@@ -24,15 +24,14 @@ const fillEndpoint = (endpoint: string, valueOf: (key: string) => unknown) =>
 
 // Resolved as fetch does it, so "//host", "/\\host" and a URL typed into a
 // {{placeholder}} are judged by where they really lead.
-const isAllowedUrl = (url: string, allowedOrigins?: string[]) => {
-  if (!allowedOrigins) return true;
+const isAllowedUrl = (url: string, allowedOrigins: string[]) => {
+  const originOf = (address: string) =>
+    new URL(address, document.baseURI).origin;
   try {
-    const { origin } = new URL(url, document.baseURI);
+    const origin = originOf(url);
     return (
       origin === location.origin ||
-      allowedOrigins.some(
-        (allowed) => new URL(allowed, document.baseURI).origin === origin
-      )
+      allowedOrigins.some((allowed) => originOf(allowed) === origin)
     );
   } catch {
     return false;
@@ -147,16 +146,16 @@ export const useDynamicOptions = (
     };
 
     try {
-      if (!isAllowedUrl(finalUrl, allowedOrigins))
-        throw new Error(`"${config.endpoint}" is not in allowedOrigins.`);
+      if (allowedOrigins && !isAllowedUrl(finalUrl, allowedOrigins))
+        throw new Error(`"${config.endpoint}" is not in allowedOrigins`);
       // Without it, nothing may delay the request.
       const changes = onRequest && (await onRequest(finalUrl, init));
-      if (changes === false) throw new Error("onRequest refused it.");
+      if (changes === false) throw new Error("onRequest refused it");
       Object.assign(init, changes);
       let data = await attemptFetch().catch((error) => {
         // Replaced by a newer request, not failed.
         if (controller.signal.aborted) throw error;
-        console.warn(`[Retry] Failed fetching ${fieldId}, retrying...`);
+        console.warn(`Failed to fetch dynamicOptions for ${fieldId}, retrying`);
         return attemptFetch();
       });
       // Not every wrapper around fetch heeds the signal.
@@ -172,7 +171,7 @@ export const useDynamicOptions = (
         : data;
       if (!Array.isArray(transformed))
         throw new Error(
-          "The options are not a list. Check resultPath and transformResponse."
+          "The options are no list. Check resultPath and transformResponse."
         );
 
       setDynamicOptions((prev) => ({
