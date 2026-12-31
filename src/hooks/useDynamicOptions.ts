@@ -73,7 +73,7 @@ export const useDynamicOptions = (
     let left = 100_000;
     const valueOf = (key: unknown) => {
       // A list with one id would be read as that id.
-      if (typeof key !== "string") return;
+      if (typeof key !== "string" || left < 0) return;
       if (
         !isPasswordField(key, formSchema.fields) &&
         // One of another form with the same provider.
