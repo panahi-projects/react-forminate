@@ -17,6 +17,7 @@ import {
   isMarker,
   warnOnce,
 } from "@/utils/globalUtils";
+import { schemaOf } from "@/utils/links";
 import { isInactive } from "./validation";
 import {
   dependentRule,
@@ -81,9 +82,13 @@ const isSame = (value: any, other: any, rule: ValidationRule) =>
 /** The value must not pass because a function was never made. */
 const unbound = (rule: ValidationRule) => {
   warnOnce(
-    "A rule holds a stored function, { $fn } or { $host }, so nothing passes it. Give the schema to parseSchema first."
+    "A rule holds { $fn } or { $host } where nothing replaced it, so nothing passes it. Give the schema to parseSchema first. It takes functions in custom, equalTo and notEqualTo."
   );
-  return respond(false, rule, "Custom validation failed.");
+  const { message } = rule;
+  return {
+    isValid: false,
+    message: (!isMarker(message) && message) || "Custom validation failed.",
+  };
 };
 
 // Its `{{fieldId}}` is already filled in, for strategies of the app as well.
@@ -94,7 +99,6 @@ export const equalTo: Validate = (value, rule, context) => {
     typeof rule.equalTo === "function" ? rule.equalTo(context) : rule.equalTo;
 
   if (compareValue === undefined) return VALID;
-  if (isMarker(compareValue)) return unbound(rule);
 
   return respond(
     isSame(value, compareValue, rule),
@@ -108,7 +112,6 @@ export const notEqualTo: Validate = (value, rule, context) => {
     typeof rule.notEqualTo === "function"
       ? rule.notEqualTo(context)
       : limitOf(rule.notEqualTo, context);
-  if (isMarker(rule.notEqualTo) && !isEmpty(value)) return unbound(rule);
   // A select stores the text of a number, a number field the number itself.
   const isEqual = isSame(numberToText(value), numberToText(other), rule);
   return respond(
@@ -205,7 +208,11 @@ export const array: Validate = (value, rule, context) => {
 // got: the results of slow rules are kept per function.
 const bound = new WeakMap<
   object,
-  { listed: Record<string, any>; custom: Validate }
+  {
+    listed: Record<string, any>;
+    custom: Validate;
+    schema?: FormDataCollectionType;
+  }
 >();
 
 const withListed = (rule: ValidationRule, values: any): ValidationRule => {
@@ -216,16 +223,25 @@ const withListed = (rule: ValidationRule, values: any): ValidationRule => {
   );
   let last = bound.get(custom);
   if (!last || !shallowEqual(last.listed, listed)) {
-    last = { listed, custom: (value) => custom(value, { ...listed }) };
-    bound.set(custom, last);
+    const next: NonNullable<typeof last> = {
+      listed,
+      custom: (value) => {
+        const given = { ...listed };
+        if (next.schema) schemaOf.set(given, next.schema);
+        return custom(value, given);
+      },
+    };
+    bound.set(custom, (last = next));
   }
+  last.schema = values && schemaOf.get(values);
   return { ...rule, custom: last.custom };
 };
 
 /** Checks a rule with `when` or `dependsOn`. */
-export const dependent: Validate = (value, { when, ...rule }, values) => {
+export const dependent: Validate = (value, given, values) => {
+  if ([given, ...Object.values(given)].some(isMarker)) return unbound(given);
+  const { when, ...rule } = given;
   if (when && evaluateCondition(when, values) === false) return VALID;
-  if (isMarker(rule.custom)) return unbound(rule);
   const { dependsOn: _, ...plain } = withListed(rule, values);
   return validationEngine.strategyFor(plain)!.validate(value, plain, values);
 };

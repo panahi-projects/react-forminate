@@ -314,6 +314,7 @@ export class Pattern {
       index <= text.length;
       index += charAt(text, index, this.isUnicode).length || 1
     ) {
+      charge(this.groupCount >> 3);
       const none: Groups = Array(this.groupCount + 1).fill(undefined);
       const way = this.follow(this.node, text, index, none);
       if (way) {

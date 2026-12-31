@@ -492,14 +492,14 @@ describe("passwords", () => {
       () => same.equalTo(values),
       () => other.notEqualTo(values),
     ])
-      expect(read).toThrow("can't read the password");
+      expect(read).toThrow("the password");
   });
 
   it("so do the rules that a function computes", () => {
     const form = withField({
       validation: {
         fn: $fn(
-          "() => [{ custom: (v, values) => v === values.pw }, { equalTo: (values) => values.nested }]"
+          "() => [{ custom: (v, values) => v === values['p' + 'w'] }, { equalTo: (values) => values['nes' + 'ted'] }]"
         ),
       },
     });

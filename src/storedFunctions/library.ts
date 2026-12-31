@@ -1,13 +1,15 @@
 import {
   charge,
+  chargeText,
   checkItems,
-  checkText,
+  checkPart,
   fail,
   isOwn,
   MAX_ITEMS,
-  MAX_TEXT,
+  newText,
   own,
   ownList,
+  show,
 } from "./limits";
 import type { Match } from "./pattern";
 import {
@@ -59,6 +61,16 @@ const convert = (args: unknown[], params: Params): any[] =>
 // Building the formatter of a language takes that long, each time.
 const LOCALE_COST = 100;
 
+/** The name of a language. Reading a long one takes the browser very long. */
+const localeFrom = (value: unknown) => {
+  charge(LOCALE_COST);
+  if (value === undefined) return value;
+  const name = toText(value);
+  return name.length > 100
+    ? fail("the name of the language is too long")
+    : name;
+};
+
 /** `[locales, options]`, of which only plain values get through. */
 const localeArgs = ([locales, options]: unknown[]): any[] => {
   charge(LOCALE_COST);
@@ -66,10 +78,7 @@ const localeArgs = ([locales, options]: unknown[]): any[] => {
   if (options !== undefined)
     for (const key of keysOf(options))
       setKey(plain, key, toPrimitive(getValue(options, key)));
-  const names = (Array.isArray(locales) ? locales : [locales]).map((locale) => {
-    charge(LOCALE_COST);
-    return locale === undefined ? locale : toText(locale);
-  });
+  const names = (Array.isArray(locales) ? locales : [locales]).map(localeFrom);
   return [Array.isArray(locales) ? names : names[0], plain];
 };
 
@@ -109,10 +118,10 @@ const expand = (
       else part = whole.slice(0, length);
     }
     all += template.slice(at, found.index) + part;
-    checkText(all);
+    checkPart(all);
     at = found.index + length;
   }
-  return checkText(all + template.slice(at));
+  return newText(all + template.slice(at));
 };
 
 const replace = (text: string, find: unknown, by: unknown, isAll: boolean) => {
@@ -126,6 +135,7 @@ const replace = (text: string, find: unknown, by: unknown, isAll: boolean) => {
   } else {
     const part = toText(find);
     matches = [];
+    charge(searchCost(text, part));
     let index = text.indexOf(part);
     while (index >= 0) {
       charge(1 + searchCost(text, part));
@@ -146,19 +156,21 @@ const replace = (text: string, find: unknown, by: unknown, isAll: boolean) => {
       template === undefined
         ? toText(callValue(by, [...groups, index, text]))
         : expand(template, match, text);
-    checkText(all);
+    checkPart(all);
     at = end;
   }
-  return checkText(all + text.slice(at));
+  return newText(all + text.slice(at));
 };
 
 const split = (text: string, separator: unknown, limit: unknown) => {
   charge(text.length >> 4);
   const max = limit === undefined ? Infinity : toNumber(limit) >>> 0;
-  if (!(separator instanceof PatternValue))
-    return separator === undefined
-      ? [text]
-      : text.split(toText(separator), Math.min(max, MAX_ITEMS + 1));
+  if (!(separator instanceof PatternValue)) {
+    if (separator === undefined) return [text];
+    const part = toText(separator);
+    charge(searchCost(text, part));
+    return text.split(part, Math.min(max, MAX_ITEMS + 1));
+  }
   const { pattern } = separator;
   if (!text) return pattern.find(text) ? [] : [text];
   const parts: unknown[] = [];
@@ -194,37 +206,47 @@ const textMethods = (): Methods => {
         const given = convert(args, params);
         charge(cost(text, given));
         const result = (String.prototype as any)[name].apply(text, given);
-        return typeof result === "string" ? checkText(result) : result;
+        // The others give a part of the text, which takes no new memory.
+        return /Case|normalize/.test(name) ? newText(result) : result;
       });
   };
   add("at charAt charCodeAt codePointAt", "n", () => 1);
   add("slice substring substr", "nn", () => 1);
-  add("startsWith endsWith", "tn", () => 1);
-  add("includes indexOf lastIndexOf", "tn", (text, [part = ""]) =>
-    searchCost(text, part)
+  add("startsWith endsWith", "tn", (_, [part = ""]) => 1 + (part.length >> 6));
+  add("includes indexOf", "tn", (text, [part = ""]) => searchCost(text, part));
+  // The browser has no fast way for this one.
+  add(
+    "lastIndexOf",
+    "tn",
+    (text, [part = ""]) => 1 + ((text.length * (part.length + 8)) >> 9)
   );
   add("trim trimStart trimEnd", "", (text) => text.length >> 8);
   // Far more work for letters outside of English.
-  add("toLowerCase toUpperCase", "", (text) => text.length >> 4);
-  add(
-    "toLocaleLowerCase toLocaleUpperCase",
-    "t",
-    (text) => 1 + (text.length >> 4)
-  );
+  add("toLowerCase toUpperCase", "", (text) => 1 + (text.length >> 4));
+  for (const name of ["toLocaleLowerCase", "toLocaleUpperCase"] as const)
+    methods.set(name, (text: string, [locale]) => {
+      charge(text.length >> 4);
+      return newText(text[name](localeFrom(locale)));
+    });
   // Sorting the accents of a letter takes the square of their number.
   add(
     "normalize",
     "t",
     ({ length }) => (length >> 2) + (length * length) / 4096
   );
-  add("padStart padEnd", "nt", (_, [length]) =>
-    length > MAX_TEXT ? fail("it makes a text that is too long") : 1
-  );
-  add("repeat", "n", (text, [count]) =>
-    text.length * count > MAX_TEXT
-      ? fail("it makes a text that is too long")
-      : 1
-  );
+  for (const name of ["padStart", "padEnd"] as const)
+    methods.set(name, (text: string, args) => {
+      const [length, by] = convert(args, "nt");
+      if (length > text.length) chargeText(length);
+      return text[name](length, by);
+    });
+  methods.set("repeat", (text: string, [times]) => {
+    const count = Math.trunc(toNumber(times)) || 0;
+    if (count < 0) fail('"repeat" needs a count');
+    chargeText(text.length * count);
+    // Of an empty one the browser makes nothing, but as often as asked for.
+    return text && text.repeat(count);
+  });
   methods.set("localeCompare", (text: string, [other, ...rest]) => {
     const given = toText(other);
     charge((text.length + given.length) * 2);
@@ -234,7 +256,9 @@ const textMethods = (): Methods => {
       : text.localeCompare(given, ...localeArgs(rest));
   });
   methods.set("concat", (text: string, args) =>
-    args.reduce((all: string, arg) => checkText(all + toText(arg)), text)
+    newText(
+      args.reduce((all: string, arg) => checkPart(all + toText(arg)), text)
+    )
   );
   methods.set("split", (text: string, [by, limit]) =>
     ownList(split(text, by, limit))
@@ -419,9 +443,10 @@ const listMethods = (): Methods => {
 const numberMethods = (): Methods => {
   const methods: Methods = new Map();
   for (const name of ["toFixed", "toPrecision", "toString"])
-    methods.set(name, (value: number, args) =>
-      (Number.prototype as any)[name].apply(value, convert(args, "n"))
-    );
+    methods.set(name, (value: number, args) => {
+      charge(4);
+      return (Number.prototype as any)[name].apply(value, convert(args, "n"));
+    });
   methods.set("toLocaleString", (value: number, args) =>
     value.toLocaleString(...localeArgs(args))
   );
@@ -513,6 +538,7 @@ const plain = (call: (...args: unknown[]) => unknown) =>
 const itemsFrom = (from: unknown): unknown[] => {
   if (typeof from === "string" || Array.isArray(from)) {
     checkItems(from.length);
+    charge(from.length >> 4);
     return [...from];
   }
   // { length: 5 }
@@ -567,6 +593,9 @@ const createGlobals = (): Map<string, unknown> => {
               "MIN_SAFE_INTEGER",
               "MAX_VALUE",
               "MIN_VALUE",
+              "NaN",
+              "NEGATIVE_INFINITY",
+              "POSITIVE_INFINITY",
             ],
             ""
           )
@@ -574,12 +603,7 @@ const createGlobals = (): Map<string, unknown> => {
         (args) => (args.length ? toNumber(args[0]) : 0)
       ),
     ],
-    [
-      "String",
-      new Builtin({}, (args) =>
-        args.length ? checkText(toText(args[0])) : ""
-      ),
-    ],
+    ["String", new Builtin({}, (args) => (args.length ? toText(args[0]) : ""))],
     ["Boolean", plain((value) => !!value)],
     [
       "Date",
@@ -668,5 +692,5 @@ export const invoke = (
   const method = getLibrary().methods[kind].get(key);
   if (method) return method(object, args);
   if (key === "toString") return toText(object);
-  return fail(`"${key}" is not supported for a ${kind}`);
+  return fail(`${show(key)} is not supported for a ${kind}`);
 };

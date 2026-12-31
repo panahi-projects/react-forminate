@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { compile } from "@/storedFunctions/compile";
+import { evaluate as run } from "./evaluate";
 import { ESCAPES, HARMLESS } from "./interpreterAttacks";
 import { show } from "./random";
 
-const run = (source: string, ...args: unknown[]) => compile(source)(args);
 /** Lets the browser "do something else", which renews the shared budget. */
 const breathe = () => new Promise((resolve) => setTimeout(resolve));
 

@@ -404,7 +404,10 @@ const check = (
     issues.push({ severity: "warning", path, message });
 
   if (!isObject(schema)) {
-    error("", "The schema has to be an object.");
+    error(
+      "",
+      `The schema has to be an object.${typeof schema === "string" ? " Give JSON to JSON.parse first." : ""}`
+    );
     return;
   }
 
@@ -1147,6 +1150,11 @@ const check = (
       if (!isObject(field)) return;
       const fieldPath = `${path}[${i}]`;
       const id = show(field.fieldId);
+      if (id === "$$typeof" || id === "__proto__")
+        error(
+          `${fieldPath}.fieldId`,
+          `"${id}" can't be the id of a field. The values of the form can't be read with it.`
+        );
       if (!pathOfField.has(id)) pathOfField.set(id, fieldPath);
       if (field.type === "password") passwordIds.add(id);
       if (field._defaultValue != null) idsWithDefault.add(id);
@@ -1220,7 +1228,7 @@ export const validateSchema = (
       },
       findHost: (name) =>
         !Array.isArray(names) || names.includes(name)
-          ? { value: () => undefined }
+          ? () => undefined
           : undefined,
       report,
     });

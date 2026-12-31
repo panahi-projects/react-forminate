@@ -17,7 +17,21 @@ export type Place = {
   gets?: "context" | "value" | "values" | "response";
   /** The rules of a field, which must not be missing after an error. */
   isRules?: boolean;
+  /** A whole rule, which can't be either of the two. */
+  isRule?: boolean;
+  /** For a function in a rule: the field that it belongs to. */
+  field?: Record<string, any>;
 };
+
+/** Which parameter of a function in a rule holds the values of the form. */
+export const valuesAt = ({ gets }: Place, { args }: Marker) =>
+  gets === "values"
+    ? 0
+    : gets === "value"
+      ? args === undefined
+        ? 1
+        : 2
+      : undefined;
 
 const HOST_PROPS = [
   "as",
@@ -42,7 +56,7 @@ export const forEachPlace = (schema: any, visit: (place: Place) => void) => {
     holder: any,
     key: string,
     path: string,
-    rest?: Pick<Place, "gets" | "isRules">
+    rest?: Pick<Place, "gets" | "isRules" | "field">
   ) => {
     if (isPlain(holder) && holder[key] != null)
       visit({ holder, key, path: path ? `${path}.${key}` : key, ...rest });
@@ -70,9 +84,16 @@ export const forEachPlace = (schema: any, visit: (place: Place) => void) => {
         lookComputed(field, key, at, key === "validation");
       listOf(field.validation).forEach((rule, j) => {
         const rulePath = `${at}.validation[${j}]`;
-        look(rule, "custom", rulePath, { gets: "value" });
-        look(rule, "equalTo", rulePath, { gets: "values" });
-        look(rule, "notEqualTo", rulePath, { gets: "values" });
+        if (isMarker(rule))
+          visit({
+            holder: field.validation as any,
+            key: String(j),
+            path: rulePath,
+            isRule: true,
+          });
+        look(rule, "custom", rulePath, { gets: "value", field });
+        look(rule, "equalTo", rulePath, { gets: "values", field });
+        look(rule, "notEqualTo", rulePath, { gets: "values", field });
       });
       look(field.dynamicOptions, "transformResponse", `${at}.dynamicOptions`, {
         gets: "response",

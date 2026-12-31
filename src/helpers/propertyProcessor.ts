@@ -6,7 +6,7 @@ import {
   ProcessedFieldProps,
 } from "@/types";
 import { resolveCondition } from "@/utils/conditionUtils";
-import { warnOnce } from "@/utils/globalUtils";
+import { isMarker, warnOnce } from "@/utils/globalUtils";
 
 export const COMPUTED_PROPS = [
   "label",
@@ -45,6 +45,10 @@ const IF_MALFORMED: Record<string, boolean> = {
   disabled: false,
 };
 
+// Rules say themselves that nobody gave them to parseSchema. The others are data
+// that can hold anything.
+const MAY_HOLD_MARKERS = /^(validation|_|meta|params|extra)/;
+
 type Reads = Set<string | undefined>;
 
 // Records which values a computed prop reads; undefined stands for all.
@@ -71,7 +75,10 @@ export function processProp<
   const isFunction = typeof prop === "function";
   const isComputed =
     typeof (prop as Partial<ComputedValue<T, C>> | null)?.fn === "function";
-  if (!isFunction && !isComputed) return prop as T;
+  const isUnbound =
+    !MAY_HOLD_MARKERS.test(name) &&
+    [prop, (prop as Partial<ComputedValue<T, C>> | null)?.fn].some(isMarker);
+  if (!isFunction && !isComputed && !isUnbound) return prop as T;
 
   const { fn, dependsOn, defaultValue } = (
     isFunction ? { fn: prop } : prop
@@ -83,6 +90,7 @@ export function processProp<
     );
     return defaultValue !== undefined ? defaultValue : (FALLBACKS[name] as T);
   };
+  if (isUnbound) return ignore("needs parseSchema");
   const run = (values: FieldPropContext["values"]): T => {
     const result: any = fn({ ...context, values });
     if (typeof result?.then !== "function") return result;
@@ -96,7 +104,9 @@ export function processProp<
     if (declared.length) return run(context.values);
     try {
       return run(trackReads(context.values, reads));
-    } catch {
+    } catch (error: any) {
+      // A stored function would only fail again, after as much work.
+      if (error?.isFinal) throw error;
       // Not everything accepts a proxy (structuredClone does not).
       reads.add(undefined);
       return run(context.values);
@@ -114,16 +124,15 @@ export function processFieldProps(
   reads: Reads
 ): ProcessedFieldProps<FormFieldType> {
   const processed: any = { ...field };
-  for (const key of COMPUTED_PROPS) {
-    if (key in processed)
+  for (const key in processed)
+    if (COMPUTED_PROPS.includes(key) || isMarker(processed[key]))
       processed[key] = processProp(processed[key], context, reads, key);
-    if (key in IF_MALFORMED)
-      processed[key] = resolveCondition(
-        processed[key],
-        context.values,
-        reads,
-        IF_MALFORMED[key]
-      );
-  }
+  for (const key in IF_MALFORMED)
+    processed[key] = resolveCondition(
+      processed[key],
+      context.values,
+      reads,
+      IF_MALFORMED[key]
+    );
   return processed;
 }

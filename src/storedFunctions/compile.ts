@@ -1,16 +1,21 @@
 import { copyKeys, globalNamed, invoke, isMethod, newDate } from "./library";
 import {
   charge,
+  Budget,
   checkItems,
-  checkText,
+  checkPart,
   fail,
+  Hidden,
   isOwn,
   MAX_ITEMS,
   nestedCall,
+  newText,
   own,
   ownList,
+  show,
   startRun,
 } from "./limits";
+import { passwordReadIn } from "./passwordReads";
 import { Pattern } from "./pattern";
 import { Token, tokenize } from "./tokens";
 import {
@@ -24,6 +29,7 @@ import {
   isPlain,
   listFrom,
   PatternValue,
+  Result,
   setKey,
   toData,
   toKey,
@@ -82,10 +88,11 @@ const compute =
     run(toPrimitive(a), toPrimitive(b));
 
 const add = (a: unknown, b: unknown) => {
-  const left: any = toPrimitive(a, true);
-  const right: any = toPrimitive(b, true);
-  const sum = left + right;
-  return typeof sum === "string" ? checkText(sum) : sum;
+  // Texts are paid for once, by the new one.
+  const part = (value: unknown): any =>
+    typeof value === "string" ? value : toPrimitive(value, true);
+  const sum = part(a) + part(b);
+  return typeof sum === "string" ? newText(sum) : sum;
 };
 
 const isSame = (a: unknown, b: unknown) => {
@@ -141,9 +148,8 @@ const store = (scope: Scope, name: string, value: unknown) => {
   scope[name] = value;
 };
 
-const parse = (source: string): Evaluate => {
+const parse = (tokens: Token[]): Evaluate => {
   const operators = createOperators();
-  const tokens = tokenize(source);
   let position = 0;
   let token = tokens[0];
   let nesting = 0;
@@ -158,9 +164,9 @@ const parse = (source: string): Evaluate => {
   let hasComputedKeys = false;
 
   // ---- Reading tokens
-  const show = ({ kind, value }: Token) =>
+  const textOf = ({ kind, value }: Token) =>
     kind === "template" ? "`" : `"${String(value).slice(0, 30)}"`;
-  const refuse = (what = show(token), { start, kind } = token) =>
+  const refuse = (what = textOf(token), { start, kind } = token) =>
     fail(
       kind === "end"
         ? "its text ends too early"
@@ -275,11 +281,22 @@ const parse = (source: string): Evaluate => {
       if (!is("]")) need(",");
     }
     return (scope, value) => {
-      const list = typeof value === "string" ? [...value] : listFrom(value);
+      let list = value;
+      if (typeof value === "string") {
+        const hasRest = parts.some((part) => part?.isRest);
+        // By whole characters, and no more of them than needed.
+        list = [];
+        for (const char of value) {
+          if (!hasRest && (list as string[]).length >= parts.length) break;
+          checkItems((list as string[]).push(char));
+        }
+        charge((list as string[]).length >> 4);
+      }
+      const items = listFrom(list);
       parts.forEach((part, i) =>
         part?.fill(
           scope,
-          part.isRest ? ownList(list.slice(i)) : getValue(list, i)
+          part.isRest ? ownList(items.slice(i)) : getValue(items, i)
         )
       );
     };
@@ -499,7 +516,30 @@ const parse = (source: string): Evaluate => {
       if (token.kind !== "template") refuse();
     }
     return (scope) =>
-      parts.reduce((text, part) => checkText(text + toText(part(scope))), "");
+      newText(
+        parts.reduce((text, part) => checkPart(text + toText(part(scope))), "")
+      );
+  };
+
+  /** RegExp("^a", "i"), which is the same as /^a/i. */
+  const patternFromTexts = (): Expression => {
+    next();
+    const texts: string[] = [];
+    if (eat("("))
+      while (!eat(")")) {
+        const { kind, value, isLast } = token;
+        if (kind !== "text" && !(kind === "template" && isLast)) break;
+        texts.push(String(value));
+        next();
+        if (!is(")") && !eat(",")) break;
+      }
+    const [source, flags = ""] = texts;
+    if (!is(")", tokens[position - 1]) || !texts.length || texts.length > 2)
+      fail(
+        `"RegExp" takes only a pattern that is written out, such as /^a/i or RegExp("^a", "i")`
+      );
+    const pattern = new Pattern(source, flags);
+    return () => new PatternValue(pattern);
   };
 
   const primary = (): Expression => {
@@ -530,7 +570,11 @@ const parse = (source: string): Evaluate => {
     if (eat("false")) return constant(false);
     if (eat("null")) return constant(null);
     if (eat("function")) return functionExpression();
+    // A bundler makes this of a pattern that some older browsers can't read.
+    const after = tokens[position + 1];
+    if (is("RegExp") && is("(", after)) return patternFromTexts();
     if (eat("new")) {
+      if (is("RegExp")) return patternFromTexts();
       if (!is("Date")) refuse(`"new ${token.value}"`);
       next();
       const args = eat("(") ? listItems(")") : () => [];
@@ -563,7 +607,7 @@ const parse = (source: string): Evaluate => {
         );
       if (Array.isArray(target)) {
         if (!Number.isInteger(name) || +name < 0 || +name >= MAX_ITEMS)
-          fail(`it can't set "${name}" of a list`);
+          fail(`it can't set ${show(name)} of a list`);
       } else if (!isPlain(target)) fail("it can't change this value");
       setKey(target as object, name, value);
     };
@@ -1027,31 +1071,68 @@ const parse = (source: string): Evaluate => {
   return whole;
 };
 
-/**
- * Computes the function. `keep` can put something callable in the place of a
- * function in the result, given a way to compute that one.
- */
-export type Compiled = (
-  args: unknown[],
-  keep?: (path: string, func: Compiled) => unknown
-) => unknown;
+/** What a function that is called from the outside may use and see. */
+export type Terms = {
+  budget: Budget;
+  hidden: Hidden;
+  /** See `toData`. */
+  keep?: (path: string) => unknown;
+  /** Calls a function in the result instead of giving the result back. */
+  inner?: { index: number; key: string; args: unknown[] };
+};
+export type Compiled = (args: unknown[], terms: Terms) => Result;
 
 /** Throws for a text that is no function of the supported subset. */
 export const compile = (source: string): Compiled => {
-  const callable =
-    (find: () => Closure): Compiled =>
-    (args, keep) =>
-      startRun(() =>
-        toData(
-          find().call(args),
-          keep &&
-            ((func, path) =>
-              keep(
-                path,
-                callable(() => func)
-              ))
-        )
+  const tokens = tokenize(source);
+  const names = new Set<unknown>(tokens.map(({ value }) => value));
+  const create = parse(tokens);
+  return (args, { budget, hidden, keep, inner }) =>
+    startRun(budget, names, hidden, () => {
+      // From the start each time, so that a call leaves nothing behind.
+      const result = callValue(create(Object.create(null)), args);
+      return toData(
+        inner
+          ? callValue(
+              getValue(getValue(result, inner.index), inner.key),
+              inner.args
+            )
+          : result,
+        keep
       );
-  const create = parse(source);
-  return callable(() => create(Object.create(null)) as Closure);
+    });
+};
+
+// Reading that much takes about as long as the browser may be busy at once.
+const MAX_SOURCES = 500_000;
+
+/**
+ * Compiles the functions of one schema, each text only once. `ids` are those of
+ * the passwords, `valuesAt` is explained in `passwordReadIn`.
+ */
+export const createCompiler = (ids: Set<string>) => {
+  const known = new Map<string, Compiled>();
+  const checked = new Set<string>();
+  let length = 0;
+  return (source: string, valuesAt?: number): Compiled => {
+    let compiled = known.get(source);
+    if (!compiled) {
+      // Counts also if it fails, which takes as long.
+      length += source.length;
+      if (length > MAX_SOURCES)
+        fail("the functions of the schema are too long together");
+      compiled = compile(source);
+      known.set(source, compiled);
+    }
+    const use = `${valuesAt} ${source}`;
+    if (ids.size && !checked.has(use)) {
+      const id = passwordReadIn(tokenize(source), ids, valuesAt);
+      if (id !== undefined)
+        fail(
+          `it reads the password "${id}", which stored functions never get${valuesAt === undefined ? "" : `. A rule can compare with it: { equalTo: "{{${id}}}" }`}`
+        );
+      checked.add(use);
+    }
+    return compiled;
+  };
 };

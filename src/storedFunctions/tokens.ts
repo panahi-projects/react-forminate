@@ -9,6 +9,8 @@ export type Token = {
   isFresh: boolean;
   /** Of an opening bracket: the index of the closing one. */
   close?: number;
+  /** Of a closing bracket: the index of the opening one. */
+  open?: number;
   /** Of a part of a template: nothing in ${} follows. */
   isLast?: boolean;
   flags?: string;
@@ -74,13 +76,16 @@ export const tokenize = (source: string): Token[] => {
     if (last.kind === "name") return BEFORE_VALUE.test(String(last.value));
     if (last.kind === "template") return !last.isLast;
     if (last.kind !== "mark") return false;
-    if (last.value === ")") {
-      const opening = tokens.findIndex(
-        ({ close }) => close === tokens.length - 1
-      );
-      return /^(if|while|for)$/.test(String(tokens[opening - 1]?.value));
-    }
+    if (last.value === ")")
+      return /^(if|while|for)$/.test(String(tokens[last.open! - 1]?.value));
     return !/^([\]}]|\+\+|--)$/.test(String(last.value));
+  };
+
+  // Each one without an end is looked for up to the end of the line.
+  let misses = 0;
+  const readPattern = () => {
+    const found = read(PATTERN);
+    return found || ++misses < 100 ? found : fail("a pattern has no end");
   };
 
   const readTemplate = (start: number) => {
@@ -106,10 +111,11 @@ export const tokenize = (source: string): Token[] => {
       add({ kind: "number", value: Number(found[0].replace(/_/g, "")) }, start);
     else if ((found = read(TEXT)))
       add({ kind: "text", value: unescape(found[1] ?? found[2]) }, start);
-    else if (char === "/" && startsPattern() && (found = read(PATTERN)))
+    else if (char === "/" && startsPattern() && (found = readPattern()))
       add({ kind: "pattern", value: found[1], flags: found[2] }, start);
     else if ((found = read(MARK))) {
       const [value] = found;
+      let opening: number | undefined;
       if (CLOSING[value]) open.push({ index: tokens.length, bracket: value });
       else if (/^[)\]}]$/.test(value)) {
         const last = open.pop();
@@ -120,8 +126,9 @@ export const tokenize = (source: string): Token[] => {
         if (!last || CLOSING[last.bracket] !== value)
           fail(`"${value}" closes nothing (at ${start})`);
         tokens[last!.index].close = tokens.length;
+        opening = last!.index;
       }
-      add({ kind: "mark", value }, start);
+      add({ kind: "mark", value, open: opening }, start);
     } else fail(`"${char}" is not supported (at ${start})`);
   }
   const last = open.pop();

@@ -28,6 +28,8 @@ export type FormStoreReader = {
   subscribe: (listener: () => void) => () => void;
   /** How often the form was reset; unknown for an overridden form. */
   resets?: number;
+  /** Computes again what depends on all values, as if one had changed. */
+  refresh?: () => void;
   /**
    * What still has to follow a change of a value with a `debounce`, as `run`
    * per source. A submit runs it first, or it could send a choice that is no
@@ -61,6 +63,7 @@ export const createFormStore = (initial: FormState): FormStore => {
     resets: 0,
     pending: new Map(),
     getState: () => state,
+    refresh: () => commit({ ...state, values: { ...state.values } }),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

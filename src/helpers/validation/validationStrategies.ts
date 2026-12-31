@@ -207,10 +207,11 @@ export class ValidationEngine {
   ): ValidationStrategy | undefined {
     const type = this.determineRuleType(rule);
     const strategy = this.strategies[type];
+    // The schema was not given to parseSchema.
+    const isUnbound = [rule, ...Object.values(rule)].some(isMarker);
     // An app's own strategy can have options of these names.
-    return (rule.when || rule.dependsOn || isMarker(rule.custom)) &&
-      strategy &&
-      strategy === builtIn[type]
+    return strategy === builtIn[type] &&
+      (isUnbound || (strategy && (rule.when || rule.dependsOn)))
       ? dependentRule
       : strategy;
   }

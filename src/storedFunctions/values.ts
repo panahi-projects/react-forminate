@@ -1,4 +1,14 @@
-import { charge, checkText, fail } from "./limits";
+import {
+  charge,
+  chargeText,
+  checkPart,
+  fail,
+  isOwn,
+  isSecret,
+  newText,
+  show,
+  textMade,
+} from "./limits";
 import type { Pattern } from "./pattern";
 
 // Everything that a stored function does with a value goes through this file.
@@ -53,9 +63,9 @@ export const joinList = (list: unknown[], separator: string, depth = 0) => {
     charge(1);
     if (i) all += separator;
     if (list[i] != null) all += toText(list[i], depth + 1);
-    checkText(all);
+    checkPart(all);
   }
-  return all;
+  return newText(all);
 };
 
 export const toText = (value: unknown, depth = 0): string => {
@@ -98,42 +108,59 @@ export const toKey = (value: unknown): string | number => {
 
 const FILE_KEYS = ["name", "size", "type", "lastModified"];
 
+/** The keys of a password field that could hold a password. */
+const isDefault = (object: object, key: string | number) =>
+  /^(_defaultValue|value|defaultValue)$/.test(String(key)) &&
+  hasOwn(object, "fieldId") &&
+  (object as Plain).type === "password" &&
+  !isOwn(object);
+
+/** Not just `undefined`, with which a rule could wrongly pass. */
+const checkSecret = (object: unknown, key: unknown) => {
+  if (isSecret(object, key)) fail(`it can't read the password "${key}"`);
+};
+
 export const getValue = (object: unknown, name: unknown): unknown => {
   const key = toKey(name);
-  if (object == null) return fail(`it can't read "${key}" of ${object}`);
+  if (object == null) return fail(`it can't read ${show(key)} of ${object}`);
   if (typeof object === "string")
     return key === "length" || /^\d+$/.test(String(key))
       ? object[key as number]
       : undefined;
   if (Array.isArray(object) || isPlain(object)) {
+    checkSecret(object, key);
+    if (isDefault(object, key)) return undefined;
     // Asks with "in" first, which tells the form that the function depends on
     // this value even if there is none yet.
     const property =
       key in object ? Object.getOwnPropertyDescriptor(object, key) : undefined;
     if (!property) return undefined;
     if (property.get || property.set)
-      fail(`it can't read "${key}", which code of the app computes`);
+      fail(`it can't read ${show(key)}, which code of the app computes`);
     const value = (object as Plain)[key];
-    return typeof value === "symbol" ? fail(`it can't read "${key}"`) : value;
+    return typeof value === "symbol"
+      ? fail(`it can't read ${show(key)}`)
+      : value;
   }
   if (isPrimitive(object)) return undefined;
   if (object instanceof Builtin)
     return hasOwn(object.members, key)
       ? object.members[key]
-      : fail(`"${key}" is not supported`);
+      : fail(`${show(key)} is not supported`);
   if (
     typeof Blob !== "undefined" &&
     object instanceof Blob &&
     FILE_KEYS.includes(String(key))
   )
     return (object as unknown as Plain)[key];
-  return fail(`it can't read "${key}" of this value`);
+  return fail(`it can't read ${show(key)} of this value`);
 };
 
 export const hasKey = (name: unknown, object: unknown): boolean => {
   const key = toKey(name);
+  checkSecret(object, key);
   return Array.isArray(object) || isPlain(object)
-    ? key in object && hasOwn(object, key)
+    ? key in object && hasOwn(object, key) && !isDefault(object, key)
     : fail('it needs an object after "in"');
 };
 
@@ -141,14 +168,15 @@ export const setKey = (object: object, name: unknown, value: unknown) => {
   (object as Plain)[toKey(name)] = value;
 };
 
+/** Without those of passwords. */
 export const keysOf = (object: unknown): string[] => {
-  const keys = Object.keys(
-    Array.isArray(object) || isPlain(object)
-      ? object
-      : fail("it needs an object or a list")
-  );
+  if (!Array.isArray(object) && !isPlain(object))
+    return fail("it needs an object or a list");
+  const keys = Object.keys(object);
   charge(keys.length);
-  return keys;
+  return keys.filter(
+    (key) => !isSecret(object, key) && !isDefault(object, key)
+  );
 };
 
 export const listFrom = (value: unknown): unknown[] =>
@@ -168,8 +196,24 @@ export const callValue = (value: unknown, args: unknown[]): unknown => {
       );
 };
 
+/**
+ * Dates, files and elements, which pass as they are. Nothing else may: other
+ * objects could hold what was hidden. JSON can't fake an element, as it has no
+ * symbols.
+ */
+const isOfApp = (value: any) =>
+  isDate(value) ||
+  (typeof Blob !== "undefined" && value instanceof Blob) ||
+  (typeof value === "object" && typeof value.$$typeof === "symbol");
+
 const MAX_RESULT_NODES = 10_000;
-const MAX_RESULT_TEXT = 1_000_000;
+const MAX_RESULT_TEXT = 200_000;
+
+/**
+ * What a function gives back, and about how many bytes that keeps in memory: a
+ * part of a text can keep the whole text, so all that were made count.
+ */
+export type Result = { data: unknown; size: number };
 
 /**
  * A copy of what a function gives back, which can only be data. `keep` turns a
@@ -177,27 +221,28 @@ const MAX_RESULT_TEXT = 1_000_000;
  */
 export const toData = (
   value: unknown,
-  keep?: (func: Closure, path: string) => unknown
-): unknown => {
+  keep?: (path: string) => unknown
+): Result => {
   let nodes = 0;
   let textLength = 0;
   const copy = (value: unknown, path: string, depth: number): unknown => {
     if (++nodes > MAX_RESULT_NODES || depth > MAX_DEPTH)
       fail("it gives back too much");
     if (typeof value === "string") {
-      textLength += checkText(value).length;
+      textLength += value.length;
       if (textLength > MAX_RESULT_TEXT) fail("it gives back too much text");
+      chargeText(value.length);
       return value;
     }
     if (Array.isArray(value)) {
       const list: unknown[] = [];
       for (let i = 0; i < value.length; i++)
-        list.push(copy(getValue(value, i), `${path}[]`, depth + 1));
+        list.push(copy(getValue(value, i), `${path}[${i}]`, depth + 1));
       return list;
     }
     if (isPlain(value)) {
       const object = {};
-      for (const key of Object.keys(value))
+      for (const key of keysOf(value))
         setKey(
           object,
           key,
@@ -206,19 +251,12 @@ export const toData = (
       return object;
     }
     if (isCallable(value) && keep) {
-      const kept = keep(value, path);
+      const kept = keep(path);
       if (kept) return kept;
     }
-    // Files, dates and elements of the app pass; they can't be made in here.
-    if (
-      typeof value === "function" ||
-      typeof value === "symbol" ||
-      value instanceof Closure ||
-      value instanceof Builtin ||
-      value instanceof PatternValue
-    )
-      fail("it gives back something other than data");
-    return value;
+    return isPrimitive(value) || typeof value === "bigint" || isOfApp(value)
+      ? value
+      : fail("it gives back something other than data");
   };
-  return copy(value, "", 0);
+  return { data: copy(value, "", 0), size: textMade() * 2 + nodes * 50 };
 };

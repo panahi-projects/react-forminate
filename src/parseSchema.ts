@@ -1,6 +1,6 @@
-import { bindFunction } from "./storedFunctions/bindFunction";
+import { createBinder, guardRules } from "./storedFunctions/bindFunction";
 import { bindMarkers } from "./storedFunctions/bindMarkers";
-import { copyData } from "./storedFunctions/places";
+import { copyData, strayMarkers } from "./storedFunctions/places";
 import { hasOwn } from "./storedFunctions/values";
 import { FormDataCollectionType, ParseSchemaOptions } from "./types";
 import { warnOnce } from "./utils";
@@ -25,10 +25,13 @@ export const parseSchema = (
     typeof schema === "string" ? JSON.parse(schema) : schema
   );
   bindMarkers(copy, {
-    bindFunction,
-    findHost: (name) =>
-      hasOwn(host, name) ? { value: host[name] } : undefined,
+    bindFunction: createBinder(copy),
+    guardRules,
+    findHost: (name) => (hasOwn(host, name) ? host[name] : undefined),
     report: onProblem,
   });
+  // Left where they mean nothing, e.g. in the pattern of a rule.
+  for (const path of strayMarkers(copy))
+    onProblem(path, "{ $fn } and { $host } mean nothing here.");
   return copy;
 };

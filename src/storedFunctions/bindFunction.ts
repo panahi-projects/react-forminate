@@ -1,19 +1,49 @@
-import { FieldPropContext, FormDataCollectionType } from "@/types";
+import {
+  FieldPropContext,
+  FieldValidationRule,
+  FormDataCollectionType,
+} from "@/types";
 import { warnOnce } from "@/utils/globalUtils";
-import { AnyFunction, failingRules, withArgs } from "./bindMarkers";
-import { compile, Compiled } from "./compile";
-import { hideDefaults, hidePasswords, passwordIds } from "./passwords";
-import { Marker, Place } from "./places";
+import { schemaOf, storeOf } from "@/utils/links";
+import { AnyFunction, Binding, failingRules, withArgs } from "./bindMarkers";
+import { createCompiler, Terms } from "./compile";
+import {
+  afterTask,
+  Budget,
+  createBudget,
+  fail,
+  Hidden,
+  Kind,
+  Problem,
+} from "./limits";
+import { passwordIds } from "./passwords";
+import { valuesAt } from "./places";
+import { hasOwn, isPlain } from "./values";
+
+/** What a computed `validation` gave back, if it can be used as rules. */
+const asRules = (result: unknown): FieldValidationRule[] => {
+  if (!Array.isArray(result))
+    return fail("it has to give back a list of rules, [] for none");
+  // [condition && rule]
+  const rules = result.filter(Boolean);
+  for (const rule of rules) {
+    if (!isPlain(rule)) fail("each rule has to be an object");
+    // Ignored otherwise, so that every value would pass.
+    if (hasOwn(rule, "custom") && typeof rule.custom !== "function")
+      fail('"custom" has to be a function');
+  }
+  return rules;
+};
 
 /**
  * Rules that can't be computed must not let everything through, as no rules
  * would do.
  */
-const withFailingRules = (compute: AnyFunction, path: string): AnyFunction => {
+export const guardRules = (compute: AnyFunction, path: string): AnyFunction => {
   const failing = failingRules();
   return (context: FieldPropContext) => {
     try {
-      return compute(context);
+      return asRules(compute(context));
     } catch (error) {
       // Counts as reading every value, so that the next change tries again.
       Object.keys(context.values);
@@ -23,68 +53,150 @@ const withFailingRules = (compute: AnyFunction, path: string): AnyFunction => {
   };
 };
 
-/** Makes a function of a stored one. Throws if its text can't be used. */
-export const bindFunction = (
-  text: string,
-  marker: Marker,
-  { gets, isRules, path }: Place,
-  schema: FormDataCollectionType
-): AnyFunction => {
-  const compiled = compile(text);
-  const ids = (() => {
-    let known: string[] | undefined;
-    return () => (known ??= passwordIds(schema));
-  })();
+// What the functions of a form gave back last stays in memory as long as the
+// form does, about so many bytes of it.
+const MAX_HELD = 50_000_000;
 
-  /** Names the function in what it throws, which ends up in the console. */
-  const named =
-    (call: Compiled): Compiled =>
-    (args, keep) => {
+/** Binds the functions of one schema, which share what they may use up. */
+export const createBinder = (
+  schema: FormDataCollectionType
+): Binding["bindFunction"] => {
+  const budgets: Record<Kind, Budget> = {
+    open: createBudget("open"),
+    secret: createBudget("secret"),
+  };
+  // Of the schema as it came, for an app that shows a password by changing the
+  // type of its field.
+  const ids = passwordIds(schema);
+  const compile = createCompiler(ids);
+  let held = 0;
+
+  // The schemas of the forms that lack a result.
+  const stopped = new Set<FormDataCollectionType>();
+  budgets.open.refresh = () => {
+    const schemas = [...stopped];
+    stopped.clear();
+    schemas.forEach((schema) => storeOf.get(schema)?.refresh?.());
+  };
+
+  return (text, marker, place) => {
+    const { gets, isRules, key, path, field } = place;
+    const compiled = compile(text, valuesAt(place, marker));
+
+    /** Names the function in what it throws, which ends up in the console. */
+    const call = (args: unknown[], terms: Terms, at = path) => {
       try {
-        return call(args, keep);
+        return compiled(args, terms);
       } catch (error) {
-        throw new Error(`${path}: ${(error as Error).message}`);
+        const isKnown = error instanceof Problem;
+        throw new Problem(
+          `${at}: ${
+            isKnown
+              ? error.message
+              : // Its message can quote a value, which might be a password.
+                `it fails with a ${error instanceof Error ? error.name : "problem"}`
+          }`,
+          isKnown && error.isShortage
+        );
       }
     };
-  const run = named(compiled);
 
-  const forRule =
-    (gets: Place["gets"], call: AnyFunction): AnyFunction =>
-    (...args) =>
-      call(
-        ...args.map((arg, i) =>
-          gets === "values" || (gets === "value" && i > 0)
-            ? hidePasswords(arg, ids())
-            : arg
-        )
+    /** A function in a rule. `run` gets what to hide in the values. */
+    const forRule = (
+      kind: string,
+      at: string,
+      run: (args: unknown[], budget: Budget, hidden: Hidden) => unknown
+    ): AnyFunction => {
+      const isCustom = kind === "custom";
+      const budget =
+        budgets[isCustom && field?.type === "password" ? "secret" : "open"];
+      const attempt = (args: unknown[]) => {
+        const values: any = args[isCustom ? 1 : 0];
+        const hidden: Hidden = new Map([
+          // The app may have added a password since.
+          [values, [ids, passwordIds(schemaOf.get(values))]],
+        ]);
+        const result = run(args, budget, hidden);
+        // Every value would pass it.
+        if (kind === "equalTo" && result === undefined)
+          throw new Problem(`${at}: it gives back nothing to compare with`);
+        return result;
+      };
+      if (!isCustom) return (...args) => attempt(args);
+      // Such a rule may take its time, so it can wait until there are steps.
+      const patient = (args: unknown[]): unknown => {
+        try {
+          return attempt(args);
+        } catch (error) {
+          if (!(error instanceof Problem && error.isShortage)) throw error;
+          return new Promise<void>(afterTask).then(() => patient(args));
+        }
+      };
+      return (...args) => patient(args);
+    };
+
+    if (gets === "response")
+      return withArgs(
+        (...args) =>
+          call(args, { budget: budgets.open, hidden: new Map() }).data,
+        marker
+      );
+    if (gets !== "context")
+      return forRule(key, path, (args, budget, hidden) =>
+        withArgs(
+          (...all) => call(all, { budget, hidden }).data,
+          marker
+        )(...args)
       );
 
-  if (gets !== "context")
-    return forRule(
-      gets,
-      withArgs((...args) => run(args), marker)
-    );
-
-  // Computed rules can hold functions, which use what surrounds them.
-  const keep = (at: string, func: Compiled) => {
-    const rule = /^\[\]\.(custom|equalTo|notEqualTo)$/.exec(at)?.[1];
-    return rule && isRules
-      ? forRule(rule === "custom" ? "value" : "values", (...args) =>
-          named(func)(args)
-        )
-      : undefined;
+    let size = 0;
+    const compute = withArgs((context: FieldPropContext, ...rest) => {
+      const args = [context, ...rest];
+      const { values, formSchema } = context;
+      const hide = () => [ids, passwordIds(formSchema)];
+      // Computed rules can hold functions, which use what surrounds them. So
+      // each call of one computes the rules again, with the same values.
+      const keep = (at: string) => {
+        const [, index, name] =
+          /^\[(\d+)\]\.(custom|equalTo|notEqualTo)$/.exec(at) ?? [];
+        return (
+          name &&
+          forRule(
+            name,
+            path + at,
+            (inner, budget, hidden) =>
+              call(
+                args,
+                {
+                  budget,
+                  hidden: hidden.set(values, hide()),
+                  inner: { index: +index, key: name, args: inner },
+                },
+                path + at
+              ).data
+          )
+        );
+      };
+      try {
+        const result = call(args, {
+          budget: budgets.open,
+          hidden: new Map([[values, hide()]]),
+          keep: isRules ? keep : undefined,
+        });
+        held += result.size - size;
+        size = result.size;
+        if (held > MAX_HELD) {
+          held -= size;
+          size = 0;
+          fail(`${path}: the functions of the form give back too much`);
+        }
+        return result.data;
+      } catch (error) {
+        if (error instanceof Problem && error.isShortage && formSchema)
+          stopped.add(formSchema);
+        throw error;
+      }
+    }, marker);
+    return isRules ? guardRules(compute, path) : compute;
   };
-  const compute = withArgs((...args) => run(args, keep), marker);
-  const bound = (context: FieldPropContext) => {
-    const { values, formSchema, fieldSchema } = context;
-    // The app may have changed the schema since.
-    const all = [...ids(), ...passwordIds(formSchema)];
-    return compute({
-      ...context,
-      values: hidePasswords(values, all),
-      ...(formSchema && { formSchema: hideDefaults(formSchema) }),
-      ...(fieldSchema && { fieldSchema: hideDefaults(fieldSchema) }),
-    });
-  };
-  return isRules ? withFailingRules(bound, path) : bound;
 };

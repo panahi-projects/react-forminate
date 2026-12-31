@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compile } from "@/storedFunctions/compile";
-import { startRun } from "@/storedFunctions/limits";
 import { Pattern } from "@/storedFunctions/pattern";
+import { compiled as compile, withSteps } from "./evaluate";
 import {
   random,
   randomFunction,
@@ -74,7 +73,7 @@ describe("compared with JavaScript itself", () => {
         ])
       );
       const got = attempt(() =>
-        startRun(() =>
+        withSteps(() =>
           new Pattern(pattern, `${flags}g`)
             .all(text)
             .map(({ index, groups }) => [index, ...groups])

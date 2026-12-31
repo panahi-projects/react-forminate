@@ -1,6 +1,12 @@
 import { markerOf } from "./storedFunctions/bindMarkers";
-import { compile } from "./storedFunctions/compile";
-import { copyData, forEachPlace, Marker } from "./storedFunctions/places";
+import { createCompiler } from "./storedFunctions/compile";
+import { passwordIds } from "./storedFunctions/passwords";
+import {
+  copyData,
+  forEachPlace,
+  Marker,
+  valuesAt,
+} from "./storedFunctions/places";
 import { hasOwn, isPlain } from "./storedFunctions/values";
 import { FormDataCollectionType, StringifySchemaOptions } from "./types";
 import { isComponent, isMarker } from "./utils";
@@ -40,14 +46,17 @@ export const stringifySchema = (
 ): string => {
   const problems: string[] = [];
   const copy = copyData(schema);
+  // With the same limit for all of them as in parseSchema.
+  const compile = createCompiler(passwordIds(copy));
   const nameOf = (value: unknown) =>
     Object.keys(host).find((name) => host[name] === value);
 
-  forEachPlace(copy, ({ holder, key, path, gets }) => {
+  forEachPlace(copy, (place) => {
+    const { holder, key, path, gets } = place;
     const value = holder[key];
     const store = (text: string, marker: Marker) => {
       try {
-        compile(text);
+        compile(text, valuesAt(place, marker));
         holder[key] = marker;
       } catch (error) {
         problems.push(`${path}: ${(error as Error).message}`);

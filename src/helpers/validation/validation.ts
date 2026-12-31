@@ -20,6 +20,7 @@ import {
   findFieldById,
   isSingleCondition,
 } from "@/utils";
+import { schemaOf } from "@/utils/links";
 
 // Helper functions
 export const isInactive = (
@@ -118,6 +119,7 @@ const prepare = (
   formSchema: FormDataCollectionType
 ) => {
   const { values } = context;
+  schemaOf.set(values, formSchema);
   const processedField = fieldProcessor.process(field, values, formSchema);
   value = valueToValidate(processedField as FormFieldType, value);
   const rules = shouldSkipValidation(

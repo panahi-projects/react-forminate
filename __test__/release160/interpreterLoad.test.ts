@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compile } from "@/storedFunctions/compile";
+import { Budget, createBudget } from "@/storedFunctions/limits";
+import { evaluate } from "./evaluate";
 
 const breathe = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -143,9 +145,8 @@ describe("a hostile function ends soon", () => {
     "%s",
     async (_, source) => {
       await breathe();
-      const func = compile(source);
       const start = performance.now();
-      expect(() => func([value])).toThrow(
+      expect(() => evaluate(source, value)).toThrow(
         /^it (takes too long|makes a (text|list)|calls itself|gives back too much|can't set)/
       );
       expect(performance.now() - start).toBeLessThan(LIMIT);
@@ -173,23 +174,36 @@ describe("a hostile function ends soon", () => {
     const func = compile(
       "() => { let i = 0; while (i < 5000) i++; return i; }"
     );
-    const failures = () => {
-      let count = 0;
-      for (let i = 0; i < 1_000; i++)
-        try {
-          func([]);
-        } catch {
-          count++;
-        }
-      return count;
-    };
+    const budgets = [createBudget("open"), createBudget("open")];
+    const call = (budget = budgets[0]) =>
+      func([], { budget, hidden: new Map() }).data;
     const start = performance.now();
-    const failed = failures();
+    let failed = 0;
+    for (let i = 0; i < 1_000; i++)
+      try {
+        call();
+      } catch {
+        failed++;
+      }
     expect(performance.now() - start).toBeLessThan(LIMIT * 2);
     expect(failed).toBeGreaterThan(500);
     expect(failed).toBeLessThan(1_000);
-    expect(() => func([])).toThrow("together with the other functions");
+    expect(() => call()).toThrow("together with the other functions");
+    expect(call(budgets[1])).toBe(5000);
     await breathe();
-    expect(func([])).toBe(5000);
+    expect(call()).toBe(5000);
+  });
+
+  it("all forms of a page together have a limit too", async () => {
+    await breathe();
+    const func = compile("() => { for (;;) {} }");
+    const start = performance.now();
+    const attempt = (budget: Budget) => func([], { budget, hidden: new Map() });
+    for (let i = 0; i < 1_000; i++)
+      expect(() => attempt(createBudget("open"))).toThrow("too long");
+    expect(performance.now() - start).toBeLessThan(LIMIT * 2);
+    expect(() => attempt(createBudget("open"))).toThrow("the other functions");
+    // Those that see a password don't notice what the others did.
+    expect(() => attempt(createBudget("secret"))).toThrow(/too long$/);
   });
 });
