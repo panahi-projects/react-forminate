@@ -10,6 +10,7 @@ import {
   haveDependenciesChanged,
   shouldRefetchOptions,
 } from "@/helpers";
+import { rangeRules } from "@/helpers/validation/validationStrategies";
 import { useDynamicOptions } from "@/hooks";
 import {
   DynamicOptionsCache,
@@ -22,7 +23,6 @@ import {
 } from "@/types";
 import {
   allFields,
-  collectEqualToDependents,
   collectFieldDependencies,
   debounceOf,
   DEFAULT_DEBOUNCE,
@@ -32,6 +32,7 @@ import {
   pickProps,
   withValidFields,
 } from "@/utils";
+import { formOf } from "@/utils/links";
 import {
   ReactNode,
   useContext,
@@ -60,7 +61,7 @@ import {
   FormStoreContext,
   ownContextValues,
   ownProvider,
-  warnUnusedOrigins,
+  warnUnusedAccess,
 } from "./formStore";
 
 const ActionsProvider = ownProvider(FormActionsContext);
@@ -77,7 +78,10 @@ type Latest = {
     formSchema: FormDataCollectionType;
   } & Pick<
     ReturnType<typeof useDynamicOptions>,
-    "fetchDynamicOptions" | "cancelDynamicOptions" | "dropDynamicOptions"
+    | "access"
+    | "fetchDynamicOptions"
+    | "cancelDynamicOptions"
+    | "dropDynamicOptions"
   >;
 };
 
@@ -99,6 +103,8 @@ const createFormController = (
   observer: Observer,
   latest: Latest
 ) => {
+  const shown = new Set<string>();
+  observer.form = { store, latest, shown };
   const schema = () => latest.current.formSchema;
   const setErrors = (
     update: (prev: Record<string, string>) => Record<string, string>
@@ -108,7 +114,6 @@ const createFormController = (
 
   let mapsFor: FormDataCollectionType | undefined;
   let dependencyMap: Record<string, string[]> = {};
-  let equalToDependents: Record<string, string[]> = {};
   // Fields whose `options` are computed from other values.
   let computedOptions: FormFieldType[] = [];
   let delays: Record<string, number | undefined> = {};
@@ -119,13 +124,12 @@ const createFormController = (
       mapsFor = formSchema;
       delays = {};
       dependencyMap = collectFieldDependencies(fields);
-      equalToDependents = collectEqualToDependents(fields);
       computedOptions = allFields(fields).filter((field) => {
         const { options } = field as { options?: unknown };
         return options && !Array.isArray(options);
       });
     }
-    return { dependencyMap, equalToDependents, computedOptions };
+    return { dependencyMap, computedOptions };
   };
 
   const fetchDynamicOptions: FormActions["fetchDynamicOptions"] = (...args) =>
@@ -133,10 +137,12 @@ const createFormController = (
 
   // The latest validation of each field: an older one that finishes later must
   // not replace its result.
-  // `checks` are the values that a running check of the form is about.
+  // `checks` are the values that a running check of the form is about. The key
+  // stays afterwards: such a check does not skip a field for being untouched.
   type Run = { checks?: FormState["values"] };
   const runs = new Map<FieldIdType, Run>();
-  let formRun: Run = {};
+  let formRun: Run | undefined;
+  const runOf = (fieldId: FieldIdType) => runs.get(fieldId) ?? formRun;
   const checkField = (
     fieldId: FieldIdType,
     value: SupportedTypes,
@@ -145,12 +151,8 @@ const createFormController = (
     const { values, touched } = store.getState();
     // The debounced check of a change that the form is being checked with would
     // only take the error away from the submit that waits for it.
-    if (
-      (runs.get(fieldId) ?? formRun).checks === values &&
-      values[fieldId] === value
-    )
-      return;
-    const run = {};
+    if (runOf(fieldId)?.checks === values && values[fieldId] === value) return;
+    const run: Run = force ? { checks: undefined } : {};
     runs.set(fieldId, run);
     validateFieldOriginal(
       fieldId,
@@ -273,7 +275,7 @@ const createFormController = (
   const afterChange = (fieldId: FieldIdType, value: SupportedTypes) => {
     const formSchema = schema();
     const { values, errors, blurred } = store.getState();
-    const { dependencyMap, equalToDependents } = dependencyMaps();
+    const { dependencyMap } = dependencyMaps();
     const dependents = dependencyMap[fieldId];
     if (dependents?.length) {
       dependents.forEach((dep) => observer.notify(dep));
@@ -299,13 +301,13 @@ const createFormController = (
         checkField(id, values[id], true);
     });
 
-    // Re-check fields whose equalTo compares against this one, once the
-    // user has been through them (blurred) or they already show an error.
-    equalToDependents[fieldId]?.forEach((dependentId) => {
-      if (blurred[dependentId] || errors[dependentId] !== undefined) {
-        checkField(dependentId, values[dependentId], true);
-      }
-    });
+    // Fields whose rules look at this value. They were not checked if nothing
+    // has asked for the code of such rules.
+    rangeRules?.then(
+      ({ recheck }) =>
+        recheck(fieldId, schema(), store.getState(), runOf, checkField),
+      () => {}
+    );
 
     // Only fetch for dependent fields
     return Promise.all(
@@ -360,7 +362,7 @@ const createFormController = (
     timers.clear();
     pending.clear();
     runs.clear();
-    formRun = {};
+    formRun = undefined;
   };
 
   const actions: FormActions = {
@@ -408,8 +410,12 @@ const createFormController = (
         ) as FormFieldType)
       );
     },
-    shouldShowField: (field: FormFieldType) =>
-      shouldShowField(field, store.getState().values, schema()),
+    shouldShowField: (field: FormFieldType) => {
+      // Every field asks when it renders, also one of a form whose schema is
+      // not known here.
+      shown.add(`${field.type}/${field.fieldId}`);
+      return shouldShowField(field, store.getState().values, schema());
+    },
     observer,
     resetForm: () => {
       const requested = new Set([...caches.keys(), ...loading.keys()]);
@@ -552,7 +558,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   children,
   formId: ownFormId,
   formSchema: givenSchema,
-  allowedOrigins,
+  ...ownAccess
 }) => {
   const formSchema = useMemo(
     () => withValidFields(givenSchema, true),
@@ -573,7 +579,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   );
   const [observer] = useState(() => new Observer());
   const { dynamicOptions, dynamicOptionsState, ...requests } =
-    useDynamicOptions(formSchema, allowedOrigins);
+    useDynamicOptions(formSchema, undefined, ownAccess);
   // Published after the commit, as the contexts did before the store: code
   // that awaits fetchDynamicOptions and then sets state from a stale closure
   // relies on an effect correcting it afterwards (GridViewField does).
@@ -648,6 +654,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
     };
   }, [formId, store, controller]);
 
+  formOf.set(formSchema, observer.form!);
   const storeContext = useMemo(
     () => ({
       store,
@@ -672,7 +679,7 @@ export const FormProvider: React.FC<FormProviderType> = (props) => {
   // A provider inside another form's provider shares that form's state.
   const existingContext = useContext(FormContext);
   if (existingContext) {
-    if (props.allowedOrigins) warnUnusedOrigins();
+    warnUnusedAccess(props);
     return <>{props.children}</>;
   }
   return <FormStateProvider {...props} />;

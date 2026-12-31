@@ -27,6 +27,10 @@ export const isComponent = (value: any): boolean =>
   // memo, forwardRef and lazy components are objects.
   typeof value === "function" || typeof value?.$$typeof === "symbol";
 
+/** `{ $fn }` or `{ $host }`, which mean something only to `parseSchema`. */
+export const isMarker = (value: any): boolean =>
+  "$fn" in Object(value) || "$host" in Object(value);
+
 const isPlainData = (value: any): boolean =>
   Array.isArray(value)
     ? value.some(isPlainData)

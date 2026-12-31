@@ -331,6 +331,7 @@ describe("the last step", () => {
     ]);
     type("copy", "x");
     await click("Next");
+    await waitFor(() => expect(progress()).toBe("Step 2 of 3"));
     await click("Next");
     type("last", "y");
     await click("Submit");

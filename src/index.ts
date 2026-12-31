@@ -7,6 +7,8 @@ export { default as DynamicForm } from "./components/DynamicForm";
 export * from "./hooks";
 export * from "./types";
 export { validationEngine };
+export { parseSchema } from "./parseSchema";
+export { stringifySchema } from "./stringifySchema";
 export {
   validateSchema,
   type SchemaIssue,

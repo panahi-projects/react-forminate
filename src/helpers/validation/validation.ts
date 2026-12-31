@@ -1,9 +1,11 @@
 import { validationEngine } from "@/helpers";
 import { processProp } from "@/helpers/propertyProcessor";
+import { loadRangeRules } from "@/helpers/validation/validationStrategies";
 import {
   CheckboxFieldType,
   ComputedValue,
   FieldIdType,
+  FieldValidationRule,
   FormDataCollectionType,
   FormFieldType,
   InputFileType,
@@ -11,7 +13,6 @@ import {
   SupportedTypes,
   TFieldRequiredMessage,
   ValidationContext,
-  ValidationRule,
 } from "@/types";
 import {
   evaluateCondition,
@@ -19,9 +20,10 @@ import {
   findFieldById,
   isSingleCondition,
 } from "@/utils";
+import { schemaOf } from "@/utils/links";
 
 // Helper functions
-const isInactive = (
+export const isInactive = (
   processedField: FormFieldType,
   values: Record<string, any>,
   formSchema: FormDataCollectionType
@@ -73,8 +75,8 @@ const valueToValidate = (
 const prepareValidationRules = (
   field: FormFieldType,
   values: Record<string, any>
-): ValidationRule[] => {
-  const rules: ValidationRule[] = [];
+): FieldValidationRule[] => {
+  const rules: FieldValidationRule[] = [];
 
   if (field.required) {
     rules.push({
@@ -89,14 +91,21 @@ const prepareValidationRules = (
       rules.push({ type: "file", maxSizeMB, minFiles, fileTypes });
   }
 
-  if (Array.isArray(field.validation)) {
+  const validation: any = field.validation;
+  if (Array.isArray(validation)) {
     rules.push(
-      ...field.validation.map((rule) =>
-        typeof rule.equalTo === "string" && rule.equalTo.startsWith("{{")
-          ? { ...rule, equalTo: values[rule.equalTo.replace(/[{}]/g, "")] }
-          : rule
-      )
+      ...validation.map((rule) => {
+        if (typeof rule.equalTo !== "string" || !rule.equalTo.startsWith("{{"))
+          return rule;
+        // The new check after a change of the other field is in there, which a
+        // rule of the app needs too.
+        loadRangeRules();
+        return { ...rule, equalTo: values[rule.equalTo.replace(/[{}]/g, "")] };
+      })
     );
+  } else if (validation) {
+    // Fails if it is a stored function; checks nothing if it is anything else.
+    rules.push({ custom: validation.fn ?? validation });
   }
 
   return rules;
@@ -110,6 +119,7 @@ const prepare = (
   formSchema: FormDataCollectionType
 ) => {
   const { values } = context;
+  schemaOf.set(values, formSchema);
   const processedField = fieldProcessor.process(field, values, formSchema);
   value = valueToValidate(processedField as FormFieldType, value);
   const rules = shouldSkipValidation(
@@ -126,7 +136,7 @@ const prepare = (
 
 const errorOf = async (
   value: SupportedTypes,
-  rules: ValidationRule[],
+  rules: FieldValidationRule[],
   values: Record<string, any>
 ): Promise<string | undefined> => {
   const { isValid, message } = await validationEngine.validate(

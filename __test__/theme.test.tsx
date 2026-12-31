@@ -58,6 +58,8 @@ const renderAll = async (ui: React.ReactElement) => {
   );
   const view = render(ui);
   await screen.findByText("Item");
+  // Appears once the chunks of all field types have loaded.
+  await screen.findByText("Submit");
   return view;
 };
 

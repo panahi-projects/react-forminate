@@ -6,6 +6,8 @@ import {
   MinLengthType,
   MaxLengthType,
   ValidationCustomRuleType,
+  Condition,
+  FieldIdType,
 } from "./primitiveTypes";
 
 export type DateTimePatternType =
@@ -75,7 +77,33 @@ export interface ValidationRule {
   maxSizeMB?: number;
   minFiles?: number;
   fileTypes?: string[];
+  notEqualTo?: string | number | boolean | ((context: any) => any);
+  integer?: boolean;
+  multipleOf?: number;
+  when?: Condition; // The rule applies only while this holds
+  dependsOn?: FieldIdType | FieldIdType[]; // Values that `custom` gets as well
 }
+
+/** The value of another field, as in `"{{startDate}}"`. */
+export type FieldReference = `{{${string}}}`;
+
+type OrReference<Rule, Name extends keyof Rule> = Omit<Rule, Name> & {
+  [K in Name]?: Rule[K] | FieldReference;
+};
+
+/** A rule as a schema holds it: its limits can be the values of other fields. */
+export type FieldValidationRule = OrReference<
+  ValidationRule,
+  | "min"
+  | "max"
+  | "multipleOf"
+  | "minLength"
+  | "maxLength"
+  | "minDate"
+  | "maxDate"
+  | "minItems"
+  | "maxItems"
+>;
 
 export interface ValidationResponseType {
   isValid: boolean;

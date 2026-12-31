@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { DynamicForm, type FormDataCollectionType } from "react-forminate";
+import {
+  DynamicForm,
+  type FormDataCollectionType,
+  type OnRequestType,
+} from "react-forminate";
 import { StatePanel, type Submission } from "./StatePanel";
 
 interface DemoFormProps {
@@ -8,6 +12,8 @@ interface DemoFormProps {
   onSubmit?: (values: Record<string, unknown>, isValid: boolean) => unknown;
   /** Rendered above the form, inside the same card. */
   toolbar?: ReactNode;
+  allowedEndpoints?: string[];
+  onRequest?: OnRequestType;
 }
 
 export const DemoForm = ({
@@ -15,6 +21,8 @@ export const DemoForm = ({
   isLoading,
   onSubmit,
   toolbar,
+  allowedEndpoints,
+  onRequest,
 }: DemoFormProps) => {
   const [submission, setSubmission] = useState<Submission | null>(null);
 
@@ -26,6 +34,8 @@ export const DemoForm = ({
           formId={schema.formId}
           formData={schema}
           isLoading={isLoading}
+          allowedEndpoints={allowedEndpoints}
+          onRequest={onRequest}
           onSubmit={(values, isValid) => {
             setSubmission({
               isValid,

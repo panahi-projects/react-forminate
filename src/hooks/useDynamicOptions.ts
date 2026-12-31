@@ -1,11 +1,18 @@
-import { AllowedOriginsContext } from "@/context/formStore";
+import { RequestAccess, RequestAccessContext } from "@/context/formStore";
 import {
   DynamicOptionsStateType,
   FormDataCollectionType,
   GridViewFieldType,
+  RequestAccessProps,
   SelectFieldType,
 } from "@/types";
-import { findFieldById, isPasswordField, withBaseUrl } from "@/utils";
+import {
+  findFieldById,
+  isAllowedUrl,
+  isPasswordField,
+  pickProps,
+  withBaseUrl,
+} from "@/utils";
 import { useContext, useRef, useState } from "react";
 
 // A whole address in front is left alone; anywhere else a value is one part of
@@ -16,27 +23,24 @@ const fillEndpoint = (endpoint: string, valueOf: (key: string) => unknown) =>
     return position ? encodeURIComponent(value) : value;
   });
 
-// Resolved as fetch does it, so "//host", "/\\host" and a URL typed into a
-// {{placeholder}} are judged by where they really lead.
-const isAllowedUrl = (url: string, allowedOrigins?: string[]) => {
-  if (!allowedOrigins) return true;
-  try {
-    const { origin } = new URL(url, document.baseURI);
-    return (
-      origin === location.origin ||
-      allowedOrigins.some((allowed) => new URL(allowed).origin === origin)
-    );
-  } catch {
-    return false;
-  }
-};
-
 export const useDynamicOptions = (
   formSchema: FormDataCollectionType,
-  ownAllowedOrigins?: string[]
+  ownAllowedOrigins?: string[],
+  ownAccess?: RequestAccessProps
 ) => {
-  const inheritedOrigins = useContext(AllowedOriginsContext);
-  const allowedOrigins = ownAllowedOrigins ?? inheritedOrigins;
+  const access: RequestAccess = {
+    ...useContext(RequestAccessContext),
+    // One that is not set must not take away what is.
+    ...pickProps(
+      { allowedOrigins: ownAllowedOrigins, ...ownAccess },
+      (_, value) => value
+    ),
+  };
+  const { allowedEndpoints, onRequest } = access;
+  // Without the last two, the headers of onRequest or the answer to an event
+  // could go to any site.
+  const sites = (access.sites =
+    access.allowedOrigins ?? allowedEndpoints ?? (onRequest && []));
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
   );
@@ -107,14 +111,19 @@ export const useDynamicOptions = (
     // A refresh can replace a request for other options that was loading.
     setState(fieldId, isRefresh ? undefined : "loading");
 
+    const init: RequestInit = {
+      method: config.method || "GET",
+      headers: config.headers || {},
+    };
     const attemptFetch = async (): Promise<any> => {
       if (maxPage && page > maxPage) {
-        throw new Error("Max page limit reached");
+        throw new Error("maxPage is reached");
       }
       const response = await fetch(finalUrl, {
-        method: config.method || "GET",
-        headers: config.headers || {},
+        ...init,
         signal: controller.signal,
+        // It could take the headers of onRequest, or an answer, anywhere.
+        redirect: (allowedEndpoints || onRequest) && "error",
       });
       if (response.ok === false)
         throw new Error(`The server answered with status ${response.status}`);
@@ -122,12 +131,18 @@ export const useDynamicOptions = (
     };
 
     try {
-      if (!isAllowedUrl(finalUrl, allowedOrigins))
-        throw new Error(`"${config.endpoint}" is not in allowedOrigins.`);
+      if (!isAllowedUrl(finalUrl, sites))
+        throw new Error(
+          `"${config.endpoint}" is not in allowedOrigins or allowedEndpoints`
+        );
+      // Without it, nothing may delay the request.
+      const changes = onRequest && (await onRequest(finalUrl, init));
+      if (changes === false) throw new Error("onRequest refused it");
+      Object.assign(init, changes);
       let data = await attemptFetch().catch((error) => {
         // Replaced by a newer request, not failed.
         if (controller.signal.aborted) throw error;
-        console.warn(`[Retry] Failed fetching ${fieldId}, retrying...`);
+        console.warn(`Failed to fetch dynamicOptions for ${fieldId}, retrying`);
         return attemptFetch();
       });
       // Not every wrapper around fetch heeds the signal.
@@ -142,9 +157,7 @@ export const useDynamicOptions = (
         ? config.transformResponse(data)
         : data;
       if (!Array.isArray(transformed))
-        throw new Error(
-          "The options are not a list. Check resultPath and transformResponse."
-        );
+        throw new Error("No list. Check resultPath and transformResponse.");
 
       setDynamicOptions((prev) => ({
         ...prev,
@@ -167,13 +180,21 @@ export const useDynamicOptions = (
     return fieldId in loadedFrom.current;
   };
 
-  const dropDynamicOptions = (fieldId: string, state?: "failed") => {
+  /** Also puts `options` from elsewhere in their place. */
+  const dropDynamicOptions = (
+    fieldId: string,
+    state?: "failed",
+    options?: any[]
+  ) => {
     cancelDynamicOptions(fieldId, state);
     delete loadedFrom.current[fieldId];
-    setDynamicOptions(({ [fieldId]: _dropped, ...rest }) => rest);
+    setDynamicOptions(({ [fieldId]: _dropped, ...rest }) =>
+      options ? { ...rest, [fieldId]: options } : rest
+    );
   };
 
   return {
+    access,
     dynamicOptions,
     dynamicOptionsState,
     fetchDynamicOptions,

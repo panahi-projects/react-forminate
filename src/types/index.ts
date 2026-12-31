@@ -5,3 +5,5 @@ export * from "./formTypes";
 export * from "./fieldTypes";
 export * from "./validationsTypes";
 export * from "./themeTypes";
+export * from "./storedTypes";
+export * from "./eventTypes";

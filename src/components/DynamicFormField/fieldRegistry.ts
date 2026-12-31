@@ -10,7 +10,8 @@ import SelectField from "../Fields/SelectField";
 import TextareaField from "../Fields/TextareaField";
 
 type FieldComponent = ComponentType<any>;
-type FieldLoader = () => Promise<{ default: FieldComponent }>;
+/** Has the component as the default, or by the name of its type. */
+type FieldLoader = () => Promise<Record<string, FieldComponent>>;
 
 // The types most forms use are bundled, so a form made of them renders
 // completely in its first commit. The others are imported on demand, once per
@@ -33,15 +34,16 @@ const components = new Map<string, FieldComponent>([
   ["textarea", TextareaField],
 ]);
 
+const smallFields = () => import("../Fields/smallFields");
 const loaders = new Map<string, FieldLoader>([
-  ["group", () => import("../Fields/GroupField")],
-  ["container", () => import("../Fields/ContainerField")],
+  ["group", smallFields],
+  ["container", smallFields],
   ["gridview", () => import("../Fields/GridViewField")],
-  ["spacer", () => import("../Fields/SpacerField")],
+  ["spacer", smallFields],
   ["file", () => import("../Fields/InputFileField")],
-  ["content", () => import("../Fields/ContentField")],
+  ["content", smallFields],
   ["multiSelect", () => import("../Fields/MultiSelectField")],
-  ["button", () => import("../Fields/ButtonField")],
+  ["button", smallFields],
   ["multiStep", () => import("../Fields/MultiStepField")],
   ["stepper", () => import("../Fields/StepperField")],
 ]);
@@ -63,7 +65,8 @@ const load = (type: string) => {
       .then(
         (module) => {
           // A registerField call made while this was loading wins.
-          if (!components.has(type)) components.set(type, module.default);
+          if (!components.has(type))
+            components.set(type, module.default ?? module[type]);
         },
         (error) => {
           loadErrors.set(type, error);

@@ -29,8 +29,10 @@ From the repo root, `npm run playground` builds the library first and then does 
 | Stepper | `stepper` beside the steps with a locked step, `initialStep`, `allow`; then every variant in both orientations, also from right to left |
 | API-driven fields | `dynamicOptions`: fetch on init, cascading select, paginated gridview |
 | Loading, empty and failed options | `dynamicOptions` on select, multiSelect, radio, checkbox and gridview: their states, "Try again", own texts |
+| Requests on events | `events` as data: `request`, `set`, `setOptions`, `message`, `if` and `run`; `allowedEndpoints` and `onRequest`; a redirect, a text, a late answer and a refused address |
 | Buttons & external control | button field (submit/reset), `useFormActions(formId)` from outside the form |
 | Extending the package | `registerField`, `validationEngine.registerStrategy`, `errorComponent`, `disableDefaultStyling`, `isLoading` |
+| Schemas from a database | `stringifySchema` and `parseSchema`: edit the stored JSON, functions included, and the form follows; `$host` for an async rule |
 | Styling (7 pages) | The same schema with design tokens, Tailwind CSS, Tailwind on the default styles, CSS Modules, Bootstrap, shadcn/ui and Material UI |
 | Multiple forms | two forms coordinated through `FormRegistryProvider` |
 
@@ -39,7 +41,7 @@ Every page shows the form's live values, errors and last submit result, and a "D
 ## How it is wired
 
 - [vite.config.ts](vite.config.ts) aliases `react-forminate` to `../src/index.ts` (or `../dist/index.es.js` when `FORMINATE_SOURCE=dist`), maps the library's internal `@/` alias, and dedupes React so the library and the app share one copy.
-- [mock-api.ts](mock-api.ts) is a Vite middleware that serves `/api/countries`, `/api/countries/:code/cities`, `/api/products`, `/api/username-available`, `/api/empty`, `/api/slow` and `/api/flaky` (fails twice, then works), with 300 ms latency (`/api/slow`: 1.5 s), so the dynamic demos run offline.
+- [mock-api.ts](mock-api.ts) is a Vite middleware that serves `/api/countries`, `/api/countries/:code/cities`, `/api/products`, `/api/username-available`, `/api/orders/:number` (and `/returns`, which needs a header), `/api/redirect`, `/api/text`, `/api/empty`, `/api/slow` and `/api/flaky` (fails twice, then works), with 300 ms latency (`/api/slow`: 1.5 s), so the dynamic demos run offline.
 - Demos live in [src/demos/](src/demos/), one file per page, registered in [src/demos/index.ts](src/demos/index.ts). A demo can list `knownIssues`. They show as a callout on the page, with a toggle that force-shows forms the library leaves hidden.
 
 The styling pages live in [src/styling/](src/styling/) and run in a frame ([styling.html](styling.html)), so that the global CSS of one framework cannot reach another page.

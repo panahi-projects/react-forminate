@@ -1,5 +1,10 @@
 import { useFormWatch, useProcessedField } from "@/hooks/formStoreHooks";
-import { useOptionsStatus } from "@/hooks/useOptionsStatus";
+import {
+  FieldStatusModule,
+  loadEventActions,
+  loadOptionsStatus,
+  useFieldStatus,
+} from "@/hooks/useFieldStatus";
 import {
   BaseField,
   CheckboxFieldType,
@@ -56,7 +61,7 @@ const withValidStyles = <T extends object>(field: T): T => {
     // e.g. `condition && { ... }` is meant to be nothing.
     if (value)
       warnOnce(
-        `"${name}" of the field "${(field as FormFieldType).fieldId}" is no object of CSS properties and is ignored.`
+        `"${name}" of the field "${(field as FormFieldType).fieldId}" is no object, which is ignored.`
       );
   });
   return pickProps(
@@ -100,9 +105,6 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         ? { ...field, options: loadedOptions ?? [] }
         : field;
     }, [processed, hasOptions, loadedOptions]);
-    const Status = useOptionsStatus(
-      hasOptions && !!allProps.dynamicOptions
-    )?.default;
     const processedProps = useMemo(() => withValidStyles(allProps), [allProps]);
     // Form-level options are the default; a field's own value wins.
     const { disableDefaultStyling: formDisableDefaultStyling, skeleton: form } =
@@ -120,8 +122,43 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
       )
         added.disableDefaultStyling = formDisableDefaultStyling;
       if (disabled !== processedProps.disabled) added.disabled = disabled;
+      const { events } = processedProps as { events?: Record<string, unknown> };
+      for (const name in events) {
+        const actions = events[name];
+        // Anything but a function describes what the event does.
+        if (actions && typeof actions !== "function")
+          added.events = {
+            ...(added.events ?? events),
+            [name]: (event: unknown) =>
+              loadEventActions()
+                .then((module) => {
+                  setStatus(module);
+                  return module.runActions(
+                    watcher.context,
+                    props.fieldId,
+                    name,
+                    actions,
+                    event
+                  );
+                })
+                .catch((error) => {
+                  console.error("react-forminate:", error);
+                  // A failed request too. The form announces it.
+                  setStatus({
+                    default: () => "The request failed. Please try again.",
+                  });
+                }),
+          };
+      }
       return Object.keys(added).length ? { ...own, ...added } : own;
     }, [allProps, processedProps, formDisableDefaultStyling, disabled]);
+    // The one of the actions shows the state of the options as well.
+    const [status, setStatus] = useFieldStatus<FieldStatusModule>(
+      fieldComponentProps.events !== allProps.events
+        ? loadEventActions
+        : hasOptions && !!allProps.dynamicOptions && loadOptionsStatus
+    );
+    const Status = status?.default;
     const componentLoaded = useFieldComponents([props.type]);
 
     // Built only when shown: while the type loads, or as the Suspense

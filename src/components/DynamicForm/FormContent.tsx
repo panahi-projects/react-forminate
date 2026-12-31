@@ -1,4 +1,5 @@
 import { useFormTheme } from "@/context/FormTheme";
+import { preloadRules } from "@/helpers/validation/validationStrategies";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { DynamicFormType } from "@/types";
@@ -65,6 +66,9 @@ const FormContent: React.FC<FormContentProps> = React.memo(
       [formData.fields]
     );
     const allFieldsLoaded = useFieldComponents(fieldTypes);
+    // Along with them, as the form has to wait anyway. Any other form is ready
+    // now and gets the code of its rules once the user turns to it.
+    if (!allFieldsLoaded) preloadRules(formData.fields);
 
     // Filled in by a field with steps, which also shows the submit button.
     const controls = useRef<StepControls>({}).current;
@@ -187,6 +191,7 @@ const FormContent: React.FC<FormContentProps> = React.memo(
     return (
       <form
         onSubmit={handleSubmit}
+        onFocus={() => preloadRules(formData.fields)}
         noValidate
         role="form"
         aria-busy={isLoading || !allFieldsLoaded}

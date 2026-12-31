@@ -4,6 +4,7 @@ import type {
   FieldIdType,
   FormContextType,
   FormDataCollectionType,
+  RequestAccessProps,
   SupportedTypes,
 } from "@/types";
 import { shallowEqual } from "@/utils/globalUtils";
@@ -180,14 +181,40 @@ export const FormRegistryStoreContext = createContext<FormRegistry | null>(
   null
 );
 
-/** Set by DynamicForm, read by the FormProvider that loads the options. */
-export const AllowedOriginsContext = createContext<string[] | undefined>(
-  undefined
-);
+export type RequestAccess = RequestAccessProps & {
+  /** The sites that dynamicOptions and images may use; any, if not set. */
+  sites?: string[];
+};
 
-// The form's state, and with it the loading of options, belongs to the outermost
-// provider; an allowedOrigins below it would protect nothing.
-export const warnUnusedOrigins = () =>
+/** Set by DynamicForm, read by the FormProvider that sends the requests. */
+export const RequestAccessContext = createContext<RequestAccess>({});
+
+// The form's state, and with it every request, belongs to the outermost
+// provider; an allowedOrigins below it would protect nothing. Without
+// allowedEndpoints there, a refused request says so.
+export const warnUnusedAccess = ({
+  allowedOrigins,
+  onRequest,
+}: RequestAccess) =>
+  (allowedOrigins || onRequest) &&
   console.error(
-    "react-forminate: allowedOrigins only works on the outermost FormProvider."
+    "react-forminate: allowedOrigins only works on the outermost FormProvider, onRequest too."
   );
+
+/** What the code for the actions of events, a chunk of its own, works with. */
+export type FormInternals = {
+  store: FormStore;
+  /** Each `type/fieldId` that was rendered, of every form that shares the state. */
+  shown: Set<string>;
+  latest: {
+    current: {
+      formSchema: FormDataCollectionType;
+      access: RequestAccess;
+      dropDynamicOptions: (
+        fieldId: FieldIdType,
+        state?: "failed",
+        options?: unknown[]
+      ) => void;
+    };
+  };
+};
