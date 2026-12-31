@@ -1,3 +1,4 @@
+import { EventActions } from "./eventTypes";
 import { FormFieldType } from "./fieldTypes";
 import { FormDataCollectionType } from "./formTypes";
 import { FieldIdType, FormErrorsType, SupportedTypes } from "./primitiveTypes";
@@ -64,7 +65,7 @@ export type CustomEventHandlers = {
       | "onCustomAddItems"
       | "onCustomRemoveItems"
       | "onCustomSearch"
-      | "onCustomRemove"]: FormEventHandler<any>;
+      | "onCustomRemove"]: FormEventHandler<any> | EventActions;
   }>;
 };
 

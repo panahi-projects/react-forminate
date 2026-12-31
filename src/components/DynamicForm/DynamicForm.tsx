@@ -8,9 +8,9 @@ import {
   FormThemeProvider,
 } from "@/context";
 import {
-  AllowedOriginsContext,
   FormStoreContext,
-  warnUnusedOrigins,
+  RequestAccessContext,
+  warnUnusedAccess,
 } from "@/context/formStore";
 import { useOverridableFormStore } from "@/hooks/formStoreHooks";
 import { DynamicFormType } from "@/types";
@@ -34,7 +34,7 @@ const DynamicForm: React.FC<DynamicFormType> = ({
   onSubmit,
   isLoading = false,
   customProvider,
-  allowedOrigins,
+  ...access
 }) => {
   const formData = useMemo(
     () => withValidFields(givenFormData, true),
@@ -63,12 +63,12 @@ const DynamicForm: React.FC<DynamicFormType> = ({
   );
 
   if (existingContext) {
-    if (allowedOrigins) warnUnusedOrigins();
+    warnUnusedAccess(access);
     return <OverridableStore>{content}</OverridableStore>;
   }
   // In a context, so that it also reaches a FormProvider inside customProvider.
   return (
-    <AllowedOriginsContext.Provider value={allowedOrigins}>
+    <RequestAccessContext.Provider value={access}>
       <Provider formSchema={formData} formId={formId}>
         {customProvider ? (
           <OverridableStore>{content}</OverridableStore>
@@ -76,7 +76,7 @@ const DynamicForm: React.FC<DynamicFormType> = ({
           content
         )}
       </Provider>
-    </AllowedOriginsContext.Provider>
+    </RequestAccessContext.Provider>
   );
 };
 

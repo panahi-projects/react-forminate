@@ -50,10 +50,11 @@ const output = (format: "es" | "cjs", chunkFileNames: string) => ({
   chunkFileNames,
   // Next.js App Router: importable from server components.
   banner: '"use client";',
-  // validateSchema shares this with the layout fields. Without a chunk of
-  // its own it would end up in the entry, which every form loads.
+  // Shared by code that is loaded on demand, validateSchema among it. Without a
+  // chunk of their own they would end up in the entry, which every form loads.
+  // They must not import anything of the package, or that moves as well.
   manualChunks: (id: string) =>
-    id.endsWith("/safeElement.ts") ? "safeElement" : undefined,
+    /\/(safeElement|requestAccess|useDebouncedCallback)\.ts$/.exec(id)?.[1],
 });
 
 export default defineConfig({

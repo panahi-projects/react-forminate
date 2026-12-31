@@ -60,7 +60,7 @@ import {
   FormStoreContext,
   ownContextValues,
   ownProvider,
-  warnUnusedOrigins,
+  warnUnusedAccess,
 } from "./formStore";
 
 const ActionsProvider = ownProvider(FormActionsContext);
@@ -77,7 +77,10 @@ type Latest = {
     formSchema: FormDataCollectionType;
   } & Pick<
     ReturnType<typeof useDynamicOptions>,
-    "fetchDynamicOptions" | "cancelDynamicOptions" | "dropDynamicOptions"
+    | "access"
+    | "fetchDynamicOptions"
+    | "cancelDynamicOptions"
+    | "dropDynamicOptions"
   >;
 };
 
@@ -99,6 +102,8 @@ const createFormController = (
   observer: Observer,
   latest: Latest
 ) => {
+  const shown = new Set<string>();
+  observer.form = { store, latest, shown };
   const schema = () => latest.current.formSchema;
   const setErrors = (
     update: (prev: Record<string, string>) => Record<string, string>
@@ -404,8 +409,12 @@ const createFormController = (
         ) as FormFieldType)
       );
     },
-    shouldShowField: (field: FormFieldType) =>
-      shouldShowField(field, store.getState().values, schema()),
+    shouldShowField: (field: FormFieldType) => {
+      // Every field asks when it renders, also one of a form whose schema is
+      // not known here.
+      shown.add(`${field.type}/${field.fieldId}`);
+      return shouldShowField(field, store.getState().values, schema());
+    },
     observer,
     resetForm: () => {
       const requested = new Set([...caches.keys(), ...loading.keys()]);
@@ -549,6 +558,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   formId: ownFormId,
   formSchema: givenSchema,
   allowedOrigins,
+  ...ownAccess
 }) => {
   const formSchema = useMemo(
     () => withValidFields(givenSchema, true),
@@ -569,7 +579,7 @@ const FormStateProvider: React.FC<FormProviderType> = ({
   );
   const [observer] = useState(() => new Observer());
   const { dynamicOptions, dynamicOptionsState, ...requests } =
-    useDynamicOptions(formSchema, allowedOrigins);
+    useDynamicOptions(formSchema, allowedOrigins, ownAccess);
   // Published after the commit, as the contexts did before the store: code
   // that awaits fetchDynamicOptions and then sets state from a stale closure
   // relies on an effect correcting it afterwards (GridViewField does).
@@ -668,7 +678,7 @@ export const FormProvider: React.FC<FormProviderType> = (props) => {
   // A provider inside another form's provider shares that form's state.
   const existingContext = useContext(FormContext);
   if (existingContext) {
-    if (props.allowedOrigins) warnUnusedOrigins();
+    warnUnusedAccess(props);
     return <>{props.children}</>;
   }
   return <FormStateProvider {...props} />;
