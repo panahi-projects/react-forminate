@@ -59,6 +59,12 @@ export const bindFunction = (
         )
       );
 
+  if (gets === "action") {
+    const act = withArgs((...args) => run(args), marker);
+    return ({ signal, ...context }) =>
+      act({ ...context, values: hidePasswords(context.values, ids()) });
+  }
+
   if (gets !== "context")
     return forRule(
       gets,
