@@ -37,6 +37,7 @@ const prepare = (
   if (typeof endpoint !== "string" || !endpoint)
     throw new Error("It has no endpoint.");
   const address = withBaseUrl(endpoint, baseUrl);
+  // For the whole address: the query is a part of it.
   const left = createBudget();
   const checked = checkAddress(
     address,
@@ -56,7 +57,7 @@ const prepare = (
     const added = new URLSearchParams();
     for (const [name, value] of Object.entries(params))
       for (const item of [value].flat())
-        if (item != null) added.append(name, toText(item));
+        if (item != null) added.append(name, toText(item, left));
     // What is there already stays as it is written.
     url.search = [url.search.slice(1), `${added}`].filter(Boolean).join("&");
   }
