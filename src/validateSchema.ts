@@ -157,6 +157,7 @@ const knownNames = () => ({
       iconColor: 1,
       iconPosition: 1,
       iconSize: 1,
+      icons: 1,
       initialStep: 1,
       innerItemsClassName: 1,
       innerItemsStyles: 1,
@@ -415,6 +416,12 @@ const NODES = [
   "doneText",
   "errorText",
 ];
+
+// The icons that can be replaced.
+const ICONS_OF: Record<string, string[]> = {
+  file: ["upload", "remove"],
+  multiSelect: ["chevron", "remove", "check"],
+};
 
 // Typed, but never built.
 const WITHOUT_EFFECT = [
@@ -1344,6 +1351,33 @@ const check = (
         );
   };
 
+  const checkIcons = ({ type, icons }: Node, path: string) => {
+    if (icons == null) return;
+    const allowed = ICONS_OF[type];
+    if (!allowed) {
+      warn(
+        path,
+        `"icons" has no effect in a "${show(type)}" field.${type === "button" ? ' Use "icon".' : ""}`
+      );
+      return;
+    }
+    if (!isObject(icons)) {
+      error(path, `It has to be an object with ${allowed.join(", ")}.`);
+      return;
+    }
+    for (const [name, icon] of Object.entries(icons))
+      if (!allowed.includes(name))
+        warn(
+          `${path}.${name}`,
+          `A "${type}" field has no such icon. Use ${allowed.join(", ")}.`
+        );
+      else if (asNode(icon) !== icon)
+        error(
+          `${path}.${name}`,
+          "An icon has to be text, a React element or a component."
+        );
+  };
+
   const isCustomType = (type: string) =>
     customTypes.includes(type) || isRegisteredField(type);
 
@@ -1414,6 +1448,7 @@ const check = (
         });
       }
       if (type === "content") checkImage(field, path);
+      checkIcons(field, `${path}.icons`);
       if (hasSteps) checkSteps(field, path);
       if (type === "stepper") checkStepper(field, path);
       if (isInStep && type === "button" && field.buttonType === "submit")

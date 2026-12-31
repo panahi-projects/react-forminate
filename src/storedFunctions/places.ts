@@ -126,6 +126,7 @@ export const forEachPlace = (schema: any, visit: (place: Place) => void) => {
       for (const key of Object.keys(field))
         if (HOST_PROPS.includes(key) || /^on[A-Z]/.test(key))
           look(field, key, at);
+      lookAll(field.icons, `${at}.icons`);
       lookAll(field.events, `${at}.events`);
       lookInActions(field.events, `${at}.events`);
       if (field.fields && !lists.has(field.fields))

@@ -10,6 +10,7 @@ import {
 } from "@/types";
 import { isAllowedUrl, warnOnce } from "@/utils";
 import React, { useEffect, useMemo, useRef } from "react";
+import { iconOf } from "../iconOf";
 import "./InputFileStyle.css";
 
 const isFile = (value: unknown): value is File => value instanceof File;
@@ -103,7 +104,7 @@ const FilePreviewRenderer: React.FC<{
           className={cn("fileRemove", "remove-file")}
           aria-label={`Remove ${name || `file ${position}`}`}
         >
-          Remove
+          {iconOf(field, "remove", "Remove")}
         </button>
       )}
     </div>
@@ -122,6 +123,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
   } = useField(props);
   const { setTouched, setBlurred } = useFormActions();
   const { unstyled } = useFormTheme();
+  const cn = useClassNames(props);
 
   const { fieldId, events, multiple } = props;
   const storageFormat: FileStorageFormatType = props.storageFormat || "file";
@@ -214,8 +216,18 @@ const InputFileField: React.FC<InputFileType> = (props) => {
     [props.accept]
   );
 
+  const uploadIcon = iconOf(props, "upload");
+
   return (
     <div className={unstyled ? undefined : "file-input-container"}>
+      {uploadIcon && (
+        <span
+          className={cn("uploadIcon", "file-upload-icon")}
+          aria-hidden="true"
+        >
+          {uploadIcon}
+        </span>
+      )}
       <Control
         control="input"
         field={props}

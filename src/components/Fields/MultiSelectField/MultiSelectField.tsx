@@ -6,6 +6,7 @@ import React, {
   KeyboardEvent,
 } from "react";
 import { focusWithin } from "../focusWithin";
+import { iconOf } from "../iconOf";
 import { useField } from "@/hooks";
 import { useFormTheme } from "@/context/FormTheme";
 import { useClassNames } from "@/hooks/useClassNames";
@@ -263,7 +264,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
                   onKeyDown={(e) => e.key !== "Tab" && e.stopPropagation()}
                   aria-label={`Remove ${option?.label || value}`}
                 >
-                  ×
+                  {iconOf(processedProps, "remove", "×")}
                 </button>
               </div>
             );
@@ -288,7 +289,7 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
           )}
           aria-hidden="true"
         >
-          ▼
+          {iconOf(processedProps, "chevron", "▼")}
         </span>
       </div>
 
@@ -335,7 +336,9 @@ const MultiSelectField: React.FC<MultiSelectFieldType> = (props) => {
             id={`${fieldId}-option-${index}`}
           >
             {option.label}
-            {selectedValues.includes(option.value) && " ✓"}
+            {selectedValues.includes(option.value) && (
+              <> {iconOf(processedProps, "check", "✓")}</>
+            )}
           </div>
         ))}
       </div>

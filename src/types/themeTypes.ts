@@ -64,6 +64,7 @@ export type FormSlot =
   | "pagination"
   | "pageButton"
   // file
+  | "uploadIcon"
   | "filePreview"
   | "fileRemove";
 

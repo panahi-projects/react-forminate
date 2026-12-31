@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { FormDataCollectionType } from "react-forminate";
+import { parseSchema } from "react-forminate";
 import { DemoForm } from "../components/DemoForm";
 import type { Demo } from "./types";
 
@@ -7,7 +7,18 @@ const PLANE = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4f46e5" d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>'
 )}`;
 
-const schemaWith = (src: string): FormDataCollectionType => ({
+const UploadIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M11 16V8L8 11 6.5 9.5 12 4l5.5 5.5L16 11l-3-3v8zM4 20v-5h2v3h12v-3h2v5z"
+    />
+  </svg>
+);
+// The app decides what these names stand for; the JSON holds only the names.
+const host = { upload: UploadIcon, down: "⌄", cross: "✕" };
+
+const jsonWith = (src: string) => ({
   formId: "images-demo",
   options: { layout: { layoutType: "grid" } },
   fields: [
@@ -29,13 +40,27 @@ const schemaWith = (src: string): FormDataCollectionType => ({
       styles: { marginInlineStart: "auto" },
     },
     { fieldId: "email", type: "email", label: "Email", required: true },
+    {
+      fieldId: "topics",
+      type: "multiSelect",
+      label: "Topics",
+      options: ["Orders", "Returns", "Other"],
+      _defaultValue: ["Orders"],
+      icons: { chevron: { $host: "down" }, remove: { $host: "cross" } },
+    },
+    {
+      fieldId: "document",
+      type: "file",
+      label: "Document",
+      icons: { upload: { $host: "upload" }, remove: { $host: "cross" } },
+    },
   ],
 });
 
 const ImagesDemo = () => {
   const [src, setSrc] = useState(PLANE);
   const [isRtl, setIsRtl] = useState(false);
-  const schema = useMemo(() => schemaWith(src), [src]);
+  const schema = useMemo(() => parseSchema(jsonWith(src), { host }), [src]);
 
   const choose = (file?: File) => {
     if (!file) return;
@@ -75,8 +100,9 @@ const ImagesDemo = () => {
 
 export const imagesDemo: Demo = {
   id: "images",
-  title: "Images",
-  summary: "A content field with src shows an image beside the title.",
-  covers: ["content", "src", "alt"],
+  title: "Images and icons",
+  summary:
+    "A content field with src shows an image beside the title. The icons of the other fields are names in the JSON.",
+  covers: ["content", "src", "alt", "icons", "$host"],
   render: () => <ImagesDemo />,
 };

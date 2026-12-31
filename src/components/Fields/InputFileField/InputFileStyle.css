@@ -22,6 +22,10 @@
   overflow-wrap: anywhere;
 }
 
+.file-upload-icon {
+  margin-inline-end: 0.5rem;
+}
+
 .remove-file {
   flex-shrink: 0;
   padding: 0.25rem 0.5rem;

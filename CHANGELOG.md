@@ -8,10 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Images** (#73): a `content` field takes `src`, `alt`, `width` and `height`. `src` is a web address, a relative one or `data:image/…`; it is used as it is, without placeholders. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only the sites that `dynamicOptions` may use work. `validateSchema` checks the address and asks for `alt`, and `stringifySchema` refuses `blob:` addresses.
+- **Icons** (#75): `icons` of a `multiSelect` field replaces `chevron`, `remove` and `check`, and `icons` of a `file` field adds `upload` and replaces `remove`. Each is a React element, a component or text, or `{ "$host": "name" }` in a stored schema. Names for screen readers stay. The new styling part `uploadIcon` and the type `FieldIcon`.
 
 ### Changed
 
 - Every form loads about 0.1 KB less.
+- In a right-to-left form, the arrow and "Clear all" of a `multiSelect` are now at the end of the field, as they are in a left-to-right one.
 
 ### Fixed
 

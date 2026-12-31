@@ -427,6 +427,33 @@ reader.readAsDataURL(file); // of an <input type="file">
 
 `stringifySchema` refuses a `blob:` address, which is gone once the page is closed. A strict Content Security Policy has to allow `img-src data:` for such images.
 
+### Icons
+
+`multiSelect` and `file` fields take own icons:
+
+```tsx
+{ fieldId: "tags", type: "multiSelect", options: ["One", "Two"],
+  icons: { chevron: <ChevronDown />, remove: <Cross />, check: <Check /> } }
+{ fieldId: "document", type: "file", label: "Upload", icons: { upload: UploadIcon, remove: "✕" } }
+```
+
+| Field type  | Icon      | Stands in place of                     |
+| ----------- | --------- | -------------------------------------- |
+| multiSelect | `chevron` | ▼, turned around while the list is open |
+|             | `remove`  | × of a chosen option                   |
+|             | `check`   | ✓ of a chosen option in the list       |
+| file        | `upload`  | nothing: it is added before the input  |
+|             | `remove`  | the text "Remove"                      |
+
+An icon is a React element, a component or text. In a [stored schema](#storing-a-schema-with-its-functions) it is a name, and your app hands in the icon, so JSON can hold neither SVG nor HTML:
+
+```tsx
+// { "icons": { "upload": { "$host": "upload" } } }
+const schema = parseSchema(json, { host: { upload: UploadIcon } });
+```
+
+Size, color and place come from CSS, through the styling parts `chevron`, `tagRemove`, `uploadIcon` and `fileRemove`, e.g. `classNames: { uploadIcon: "text-blue-600" }`. The names for screen readers stay, such as "Remove report.pdf". Without `parseSchema`, or with an unknown name, the built-in icon is shown. A `button` field has one `icon` of its own.
+
 ### API-Driven Options
 
 For `select`, `multiSelect`, `radio`, `checkbox` and `gridview`. The user sees when options are loading, when there are none, and can try again after a failed request. Set the texts in `options.dynamicOptionsStatus`.
@@ -608,7 +635,7 @@ const json = stringifySchema(schema, { host }); // { "$host": "checkUsername" }
 const schema = parseSchema(json, { host });
 ```
 
-`{ $host }` also works for React elements and components, such as `icon`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
+`{ $host }` also works for React elements and components, such as `icon`, `icons`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
 
 - **Compiled code**: `stringifySchema` stores what your bundler made of a function. Removed types and a minifier do no harm. But if a compiler targets old browsers, it may call helpers outside of the function, which are reported as such, and so are calls that a coverage tool adds. Store from a build for current browsers, or write the text yourself.
 - **Passwords**: a stored function never gets the value of a `password` field, only that field's own `custom` rule does. One that reads it by its name can't be stored. To compare with a password, use `equalTo: "{{password}}"`.

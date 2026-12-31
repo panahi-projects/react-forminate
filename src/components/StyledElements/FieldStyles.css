@@ -229,7 +229,7 @@
 }
 
 .multiselect-chevron-icon {
-  margin-left: auto;
+  margin-inline-start: auto;
   transition: transform 0.2s;
 }
 
@@ -243,7 +243,7 @@
   color: var(--rf-text-muted, #666);
   cursor: pointer;
   font-size: 0.8em;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 2px 4px;
 }
 
