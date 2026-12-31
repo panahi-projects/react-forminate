@@ -1,5 +1,8 @@
 import { useFormTheme } from "@/context/FormTheme";
-import { preloadRules } from "@/helpers/validation/validationStrategies";
+import {
+  loadRangeRules,
+  preloadRules,
+} from "@/helpers/validation/validationStrategies";
 import { useFormWatch } from "@/hooks/formStoreHooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { DynamicFormType } from "@/types";
@@ -13,7 +16,7 @@ import SubmitButton, {
   StepControls,
   StepsContext,
 } from "./SubmitButton";
-import { extractFieldTypes, scrollToFirstError } from "@/utils/fieldUtils";
+import { extractFieldTypes } from "@/utils/fieldUtils";
 import { asNode, asStyle } from "@/utils/globalUtils";
 import "./FormStyle.css";
 import "./SubmitStyle.css";
@@ -135,9 +138,19 @@ const FormContent: React.FC<FormContentProps> = React.memo(
         if (isValid === null || (isGivenUp ?? isHeld)()) return;
         const { scrollOnErrorValidation, submit: button } =
           formDataRef.current.options || {};
-        if (scrollOnErrorValidation)
-          // Wait for DOM to update with error messages
-          setTimeout(() => scrollToFirstError(store().getState().errors), 100);
+        if (scrollOnErrorValidation) {
+          // Loads while the DOM is updated with the error messages.
+          const code = loadRangeRules();
+          setTimeout(
+            () =>
+              code.then(
+                (module) =>
+                  module.scrollToFirstError(store().getState().errors),
+                () => {}
+              ),
+            100
+          );
+        }
         if (!isValid) controls.reveal?.();
         const result: any = onSubmit?.(values, isValid!);
         if (button?.loadingText && typeof result?.then === "function")

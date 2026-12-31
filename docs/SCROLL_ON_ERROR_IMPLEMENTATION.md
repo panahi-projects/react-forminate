@@ -31,7 +31,7 @@ export interface FormOptions {
 
 ### 2. Utility Function
 
-Created `scrollToFirstError` utility in `src/utils/fieldUtils.ts`:
+Created `scrollToFirstError` utility, now in `src/utils/scrollToFirstError.ts` and loaded at the submit, with the code of the range rules:
 
 ```typescript
 export const scrollToFirstError = (

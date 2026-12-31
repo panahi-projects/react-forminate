@@ -353,3 +353,6 @@ export const recheck = (
     });
   visit(formSchema.fields, []);
 };
+
+// Not a rule, but as rarely needed, and too small for a file of its own.
+export { scrollToFirstError } from "@/utils/scrollToFirstError";
