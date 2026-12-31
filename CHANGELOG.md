@@ -12,15 +12,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Every form loads about 0.1 KB less.
+- **An app that already sets `allowedOrigins`, `allowedEndpoints` or `onRequest` and shows stored files in a `file` field**, e.g. in a form for editing, has to add the site of those files, such as its CDN, to `allowedOrigins`. Otherwise the field shows the address as text instead of the image, see "Fixed". If you had no `allowedOrigins` until now, it also takes the place of the sites in `allowedEndpoints` for `dynamicOptions`, so list those too.
+- The code of `scrollOnErrorValidation` is loaded on demand, at the submit, together with that of the length and number rules (about 2 KB, once). If that fails, the form doesn't scroll; the errors are shown as before.
 - In a right-to-left form, the arrow and "Clear all" of a `multiSelect` are now at the end of the field, as they are in a left-to-right one.
 
 ### Fixed
 
 - **The preview of a `file` field could send an answer to any site.** With `storageFormat` `blobUrl` or `base64`, the value was loaded as an image. A text field or an option with the same id, also in another form with the same `FormProvider`, could put an address with private data there. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only `blob:` and `data:` addresses and the sites that `dynamicOptions` may use are now loaded; any other address is shown as text. `set` in a field event now refuses a value that does not fit every field with that id.
 - **`onRequest` got the address of `dynamicOptions` as the schema wrote it**, such as `//partner.example/items`, which an app could take for one of its own site and add a token to. It now gets the full address, `https://partner.example/items`, as it does for requests of events, and exactly that one is requested. If your `onRequest` compares with a relative address, compare with `location.origin` instead: `new URL(url).origin === location.origin`.
-- **`dynamicOptions` could send the password of another form** with the same `FormProvider`. Now no password field that was shown in any of these forms is sent.
-- **The `query` of a request in a field event could grow without a limit**, to an address of hundreds of megabytes. What is filled in in an address now has one limit of 100,000 characters for all of it.
+- **`dynamicOptions` could send the password of another form** with the same `FormProvider`. Now no password field that was shown in any of these forms is sent. That also holds if two providers get the same schema object, where a stored function could read such a password too.
+- **The `query` of a request in a field event could grow without a limit**, to an address of hundreds of megabytes. What is filled in in an address now has one limit of 100,000 characters for all of it, and the names in `query` count once for each item of their list. The names in a `body` count towards its limit as well.
+- **The address of `dynamicOptions` could grow in the same way**, if many `params` contain one long value. The values in it now have a limit of 100,000 characters together.
 
 ## [1.6.0-beta.1] - 2026-12-31
 
