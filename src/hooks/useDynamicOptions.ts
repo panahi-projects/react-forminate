@@ -13,6 +13,7 @@ import {
   pickProps,
   withBaseUrl,
 } from "@/utils";
+import { shownOf } from "@/utils/links";
 import { useContext, useRef, useState } from "react";
 
 // A whole address in front is left alone; anywhere else a value is one part of
@@ -68,10 +69,20 @@ export const useDynamicOptions = (
     const controller = new AbortController();
     abortControllers.current[fieldId] = controller;
 
+    // For all values together: one can be long, and many places can use it.
+    let left = 100_000;
     const valueOf = (key: unknown) => {
       // A list with one id would be read as that id.
-      if (typeof key !== "string") return;
-      if (!isPasswordField(key, formSchema.fields)) return allValues[key];
+      if (typeof key !== "string" || left < 0) return;
+      if (
+        !isPasswordField(key, formSchema.fields) &&
+        // One of another form with the same provider.
+        !shownOf.get(formSchema)?.has(`password/${key}`)
+      ) {
+        const value = allValues[key];
+        left -= String(value ?? "").length;
+        return left < 0 ? undefined : value;
+      }
       console.warn(`react-forminate: the password "${key}" is not sent.`);
     };
 
@@ -115,11 +126,12 @@ export const useDynamicOptions = (
       method: config.method || "GET",
       headers: config.headers || {},
     };
+    let address = finalUrl;
     const attemptFetch = async (): Promise<any> => {
       if (maxPage && page > maxPage) {
         throw new Error("maxPage is reached");
       }
-      const response = await fetch(finalUrl, {
+      const response = await fetch(address, {
         ...init,
         signal: controller.signal,
         // It could take the headers of onRequest, or an answer, anywhere.
@@ -131,12 +143,16 @@ export const useDynamicOptions = (
     };
 
     try {
-      if (!isAllowedUrl(finalUrl, sites))
+      if (left < 0) throw new Error("Its address is too long");
+      // As the browser reads it: "//host" looks like an address of the page's
+      // own site, and the app may add a token for that.
+      if (onRequest) address = new URL(finalUrl, document.baseURI).href;
+      if (!isAllowedUrl(address, sites))
         throw new Error(
           `"${config.endpoint}" is not in allowedOrigins or allowedEndpoints`
         );
       // Without it, nothing may delay the request.
-      const changes = onRequest && (await onRequest(finalUrl, init));
+      const changes = onRequest && (await onRequest(address, init));
       if (changes === false) throw new Error("onRequest refused it");
       Object.assign(init, changes);
       let data = await attemptFetch().catch((error) => {

@@ -221,7 +221,12 @@ export interface SelectFieldType
   validateOnChange?: boolean;
 }
 
+/** A React element or component, or text. In JSON, `{ "$host": "name" }`. */
+export type FieldIcon = React.ReactNode | React.ComponentType<any>;
+
 export interface MultiSelectFieldType extends SelectFieldType {
+  /** In place of the arrow, the cross of a tag and the mark of an option. */
+  icons?: Partial<Record<"chevron" | "remove" | "check", FieldIcon>>;
   debounceSearch?: number;
   showClearAll?: boolean;
 }
@@ -403,6 +408,8 @@ export interface InputFileType
       | "onError"
     > {
   type: FieldInputFileType;
+  /** One beside the input, and one in place of "Remove". */
+  icons?: Partial<Record<"upload" | "remove", FieldIcon>>;
   accept?: FileAcceptType;
   multiple?: FileMultipleType;
   maxSizeMB?: FileMaxSizeMBType;
@@ -477,6 +484,17 @@ export interface ContentFieldType extends BaseField {
   type: FieldContentType;
   as?: React.ElementType;
   content?: FunctionalChildrenType;
+  /**
+   * Shows an image: an address with http or https, a relative one, or a
+   * `data:image/…` one. It is used as it is, without placeholders. With
+   * `allowedOrigins`, `allowedEndpoints` or `onRequest`, only the sites that
+   * `dynamicOptions` may use work.
+   */
+  src?: string;
+  /** What the image says, for who can't see it; "" if it only decorates. */
+  alt?: string;
+  width?: WidthType;
+  height?: HeightType;
 }
 
 type WithComputedOptions<T extends { options?: unknown }> = Omit<

@@ -393,6 +393,67 @@ New in 1.5.0. While the condition of `stepLocked` holds, the step stops the user
 }
 ```
 
+### Images
+
+A `content` field shows an image, e.g. beside the title of a form:
+
+```json
+{
+  "fieldId": "plane",
+  "type": "content",
+  "src": "https://cdn.example.com/plane.svg",
+  "alt": "",
+  "width": 96,
+  "height": 96,
+  "gridColumn": 3,
+  "styles": { "marginInlineStart": "auto" }
+}
+```
+
+- **`src`** is an address with `http` or `https`, a relative one, or the image itself as `data:image/…`. It is used as it is written: no `{{placeholder}}` is filled in, and it can't be computed, so no value of the form can leave through it.
+- **`alt`** says what the image shows, for people who can't see it. Use `""` if it only decorates. `validateSchema` warns if it is missing.
+- **`width`** and **`height`** are pixels or percentages. To let a large image shrink on a phone, add `"styles": { "maxWidth": "100%", "height": "auto" }`.
+- **Position**: `className` and `styles` apply to the image, which keeps its own size until one of them sets another. `marginInlineStart: "auto"` moves it to the end of its place, also in right-to-left forms; `gridColumn` puts it beside other fields.
+- **With `content`** or `as`, both stand in one element, the image first, and `className` and `styles` apply to that element.
+- **Sites**: with `allowedOrigins`, `allowedEndpoints` or `onRequest`, only images from the sites that `dynamicOptions` may use are shown, and `data:` ones. Without these props, any site works.
+
+An image from the author's computer can be stored in the schema as text:
+
+```ts
+const reader = new FileReader();
+reader.onload = () => setField({ ...field, src: reader.result as string });
+reader.readAsDataURL(file); // of an <input type="file">
+```
+
+`stringifySchema` refuses a `blob:` address, which is gone once the page is closed. A strict Content Security Policy has to allow `img-src data:` for such images.
+
+### Icons
+
+`multiSelect` and `file` fields take own icons:
+
+```tsx
+{ fieldId: "tags", type: "multiSelect", options: ["One", "Two"],
+  icons: { chevron: <ChevronDown />, remove: <Cross />, check: <Check /> } }
+{ fieldId: "document", type: "file", label: "Upload", icons: { upload: UploadIcon, remove: "✕" } }
+```
+
+| Field type  | Icon      | Stands in place of                     |
+| ----------- | --------- | -------------------------------------- |
+| multiSelect | `chevron` | ▼, turned around while the list is open |
+|             | `remove`  | × of a chosen option                   |
+|             | `check`   | ✓ of a chosen option in the list       |
+| file        | `upload`  | nothing: it is added before the input  |
+|             | `remove`  | the text "Remove"                      |
+
+An icon is a React element, a component or text. In a [stored schema](#storing-a-schema-with-its-functions) it is a name, and your app hands in the icon, so JSON can hold neither SVG nor HTML:
+
+```tsx
+// { "icons": { "upload": { "$host": "upload" } } }
+const schema = parseSchema(json, { host: { upload: UploadIcon } });
+```
+
+Size, color and place come from CSS, through the styling parts `chevron`, `tagRemove`, `uploadIcon` and `fileRemove`, e.g. `classNames: { uploadIcon: "text-blue-600" }`. The names for screen readers stay, such as "Remove report.pdf". Without `parseSchema`, or with an unknown name, the built-in icon is shown. A `button` field has one `icon` of its own.
+
 ### API-Driven Options
 
 For `select`, `multiSelect`, `radio`, `checkbox` and `gridview`. The user sees when options are loading, when there are none, and can try again after a failed request. Set the texts in `options.dynamicOptionsStatus`.
@@ -440,7 +501,7 @@ What happens on an event of a field can be a function, or data that describes it
 
 <DynamicForm
   formData={schema}
-  allowedOrigins={[]} // Sites that dynamicOptions may use, besides your own
+  allowedOrigins={[]} // No other site than your own, for any request
   allowedEndpoints={["/api/customers/"]}
   onRequest={() => ({ headers: { Authorization: `Bearer ${token}` } })}
 />
@@ -449,6 +510,8 @@ What happens on an event of a field can be a function, or data that describes it
 **`allowedEndpoints` is required.** Without it, no event sends anything, and the console says what to add. An entry that ends in `/` allows everything below it, any other entry only that address. So `https://api.example.com/` allows a whole site, and `https://api.example.com` only its first page. Entries without a site mean the page's own.
 
 The addresses count for events only. `dynamicOptions` can reach every site as long as you set none of these props. With `allowedEndpoints` or `onRequest`, they reach only your own site and the sites in `allowedEndpoints`, at any path. `allowedOrigins` replaces that list of sites.
+
+`allowedOrigins` limits events as well: if it is set, a request to another site needs its site there and its address in `allowedEndpoints`. With `allowedOrigins={[]}`, events reach only your own site, whatever `allowedEndpoints` lists.
 
 An event takes one object or a list, which is done in order. An object can hold these actions, and does them in this order:
 
@@ -464,12 +527,13 @@ An event takes one object or a list, which is done in order. An object can hold 
 A `request` has an `endpoint` and optionally `method`, `query`, `body` (sent as JSON), `headers`, `delay`, `timeout` (30 seconds at most) and `loadingText`.
 
 - **Placeholders**: `"{{fieldId}}"` is the value of a field, `"{{$response.a.b}}"` a part of the answer, `"{{$status}}"` its status. A value that is only a placeholder keeps its type: `"{{age}}"` sends `42`, not `"42"`. It is the value that `onSubmit` gets: a single checkbox sends the text `"true"` or `""`, and an empty number field `""`. In `if`, write the names without braces.
+- **`onSuccess`** follows a status from 200 to 299 with JSON, or with an empty answer, such as 204. `$response` is then empty.
 - **`onError`** follows a network error, a status other than 200 to 299, a timeout, a redirect, a refused address and an answer that is no JSON. Without it, the field shows "The request failed. Please try again."
 - **While typing**: `delay` waits, and each new event starts over. A newer event, a reset, a removed form or a change of a value that was sent cancels the request. The same event again, with nothing changed, is ignored while the first one is at work.
-- **`onRequest(url, init)`** is called before every request of the schema, also those of `dynamicOptions`. What it returns is added to `init`; `false` refuses the request. If you allow several sites, look at `url` before you add a token.
+- **`onRequest(url, init)`** is called before every request of the schema, also those of `dynamicOptions`. What it returns is added to `init`; `false` refuses the request. `url` is always a full address, with the site. If you allow several sites, look at it before you add a token, e.g. `new URL(url).origin === location.origin`.
 - **Headers**: a schema can set only `Accept`, `Accept-Language` and `Content-Type` (JSON). Add others in `onRequest`, which wins over the schema.
 - **Cookies** go only to the page's own site. `onRequest` can return other `credentials`.
-- **Limits**: an event sends at most 10 requests, and starts its actions at most 20 times without any input by the user, so an endless chain ends. A text put together from placeholders has at most 100,000 characters, and a list of options 5,000 items.
+- **Limits**: an event sends at most 10 requests, and starts its actions at most 20 times without any input by the user, so an endless chain ends. A text put together from placeholders has at most 100,000 characters, and a list of options 5,000 items. The values that `dynamicOptions` fill into one request have at most 100,000 characters together; above that, nothing is sent and the options count as failed.
 - **`dynamicOptions` follow**: when `set` changes a value that the `dynamicOptions` of a field depend on, they load again, with the new value in their request. `onRequest` and `allowedEndpoints` turn off redirects for them.
 
 A `multiSelect` calls `onCustomChangeItems` and `onCustomSearch` when it appears too, so a request there is sent without the user.
@@ -506,7 +570,7 @@ With `dependsOn`, the function gets the values of the listed fields as its secon
 
 - **One rule object checks one kind.** For a password that also differs from another field, write two: `[{ "password": true }, { "notEqualTo": "{{oldPassword}}" }]`. `validateSchema` reports a rule with more than one kind and says which one is checked.
 - **`"{{fieldId}}"` as a limit** works in `minLength`, `maxLength`, `min`, `max`, `multipleOf`, `minDate`, `maxDate`, `minItems` and `maxItems`. While the other field is empty, there is no limit. The placeholder has to be the whole text. The value of a hidden field still counts; if it shouldn't, add a `when` with the condition that shows the field.
-- **`when`** takes a condition, as `visibility` does, also with `and`, `or` and `not`. The rule applies only while the condition holds, and also if the condition is malformed. As everywhere, no condition on an empty field holds: for "unless the country is DE", write `{ "not": { … "equals", "value": "DE" } }` instead of `not_equals`.
+- **`when`** takes a condition, as `visibility` does, also with `and`, `or` and `not`. The rule applies only while the condition holds, and also if the condition is malformed. As everywhere, no condition holds for a field that has no value yet, not even `not_equals`; once the user has entered and removed a value, `not_equals` holds. For "unless the country is DE", write `{ "not": { … "equals", "value": "DE" } }`, which holds in both cases.
 - **`equalTo`** and **`notEqualTo`** compare with another field or a fixed value. For `notEqualTo`, the number 5 and the text "5" are equal; for `equalTo` they are not.
 - **`integer: true`** and **`multipleOf: 0.1`** check numbers.
 - When a field changes, the fields whose rules use it are checked again, if they were checked before.
@@ -574,9 +638,10 @@ const json = stringifySchema(schema, { host }); // { "$host": "checkUsername" }
 const schema = parseSchema(json, { host });
 ```
 
-`{ $host }` also works for React elements and components, such as `icon`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
+`{ $host }` also works for React elements and components, such as `icon`, `icons`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
 
 - **Compiled code**: `stringifySchema` stores what your bundler made of a function. Removed types and a minifier do no harm. But if a compiler targets old browsers, it may call helpers outside of the function, which are reported as such, and so are calls that a coverage tool adds. Store from a build for current browsers, or write the text yourself.
+- **Patterns**: a `pattern` that is a regular expression is stored as its text. One with flags, such as `/^a/i`, can't be stored; write `^[aA]`, or use a `custom` function.
 - **Passwords**: a stored function never gets the value of a `password` field, only that field's own `custom` rule does. One that reads it by its name can't be stored. To compare with a password, use `equalTo: "{{password}}"`.
 - **Next.js**: the package is client code, so its functions can't be called in server components, route handlers or server actions. Call `stringifySchema`, `parseSchema` and `validateSchema` in a client component, or in a script or server that Next.js doesn't build.
 - **Checking**: `validateSchema(JSON.parse(json), { parseSchema, hostNames: Object.keys(host) })` takes the object, not its JSON. It reports texts that can't be used, unknown names and markers in the wrong place. Without `parseSchema` as an option it doesn't check the texts, and says so in one warning. That keeps the code for them out of apps that have no stored functions.
@@ -642,7 +707,7 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 **What the library prevents**
 
 - `as` creates only harmless text and layout tags; anything else renders as a `div`. These elements and radio options take only known attributes, and a schema's theme can only use React components. Raw HTML from a schema is never rendered.
-- `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The images that a stored `transformResponse` gives to a `gridview` have to come from there as well, or be `data:` addresses. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
+- `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The images that a stored `transformResponse` gives to a `gridview` have to come from there as well, or be `data:` addresses. So do the images of `content` fields, and the previews of a `file` field, whose value another field with the same id can set; any other address is shown as text. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
 - An event sends a request only to addresses in `allowedEndpoints`. The address is checked after the values are filled in, so nothing that a user types or a server answers can change the site or leave the folder. Redirects are refused, `password` fields are never sent, and what an answer holds can only become a value, an option or plain text.
 - A malformed `fields`, `options`, label or validation pattern does not crash the form.
 - A stored function, `{ "$fn" }`, can't reach your page, your code or the network. It never gets the value of a `password` field: reading one is an error, also for `equalTo` as a function and through `dependsOn`, and for a field that your app added later. Only the `custom` rule of the password field itself gets it, and only whether that passes is used. If several forms share a `FormProvider`, the password fields of all of them count once they were shown, except in the rules of a form: put them into the schema of the provider too.
@@ -656,9 +721,10 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 - A schema can send every other value to the addresses in `allowedEndpoints`, with any of the methods GET, POST, PUT, PATCH and DELETE, and without a click, e.g. on focus. List only what a form may do, and let your server check the rights of the user. `onRequest` can refuse single requests.
 - A `visibility` condition can depend on a password, so a request can still give something about it away. Set `allowedOrigins` to keep such requests from other sites.
 - A form can ask for anything. A `text` field labelled "Password" is not a `password` field.
+- An SVG image can take so much work to draw that the tab freezes. That includes a `data:` image, which no list of sites stops: in the `src` of a `content` field, in a `gridview` or as a background in `styles`.
 - `styles` and `className` can cover the page or load images. With a `visibility` condition, such an image tells its site yes or no about any value of the form. A slow `pattern` can block the browser. With `form`, a field can join another form of your page, and a `button` can submit it to its own address.
 - A rule such as `{ "min": "{{password}}" }` shows a password in its message.
-- What a stored function gives back is used like any other value of the schema: a label can say anything, and `options` can carry what the user typed into a request of another field. The limits keep the page from hanging, but not from being slow: the functions of a hostile schema can block it for up to about two seconds at each keystroke, those of several schemas for longer, and hold about 50 MB each. Many hostile forms on one page can use up the limit of the whole page again and again, and then the functions of the others lack steps as well, for as long as those forms are there. What you hand in as `host` can be used by the schema at any place that takes it, with any `args`, so check those in your function.
+- What a stored function gives back is used like any other value of the schema: a label can say anything, and `options` can carry what the user typed into a request of another field. The limits keep the page from hanging, but not from being slow: the functions of a hostile schema can block it for up to about two seconds at each keystroke, those of several schemas for longer, and hold about 50 MB each. Many hostile forms on one page can use up the limit of the whole page again and again, and then the functions of the others lack steps as well, for as long as those forms are there. What you hand in as `host` can be used by the schema at any place that takes it, with any `args`, so check those in your function. It may run as soon as the form is shown, without a click.
 - Your own components can get any prop. Don't pass props such as `href` on unchecked.
 - Other malformed values can still throw, so keep an error boundary around the form.
 
@@ -705,7 +771,7 @@ An empty result of `validateSchema` means that nothing was found, not that the s
 | Type     | Description               | Content Flexibility          |
 | -------- | ------------------------- | ---------------------------- |
 | gridview | Data grid with pagination | API-driven tables            |
-| content  | Custom HTML/JSX content   | Terms, rich text, components |
+| content  | Text, image, JSX content  | Terms, artwork, components   |
 | button   | Submit, reset or custom   | Variants, sizes, loading     |
 
 ## Hooks for Control 🎣

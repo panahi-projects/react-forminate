@@ -6,5 +6,11 @@ import type { FormDataCollectionType } from "@/types";
 
 /** The schema that the values of a form were checked with. */
 export const schemaOf = new WeakMap<object, FormDataCollectionType>();
+/**
+ * What was rendered with a schema, as `FormInternals.shown`. The forms that got
+ * the same object share it: a function in the schema can't tell them apart, and
+ * a password of one must not be read through another.
+ */
+export const shownOf = new WeakMap<object, Set<string>>();
 /** The form that showed a schema last. */
 export const formOf = new WeakMap<object, FormInternals>();

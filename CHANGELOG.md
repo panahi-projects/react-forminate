@@ -3,6 +3,31 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+## [1.6.0] - 2026-12-31
+
+Schemas from a server, with functions stored in them, requests on field events, more validation rules, images and your own icons. Stored functions, requests and rules are listed under the beta version below; new since then is listed here. If you set `allowedOrigins`, `allowedEndpoints` or `onRequest`, or check rules outside a form, read "Changed" here and below first.
+
+### Added
+
+- **Images** (#73): a `content` field takes `src`, `alt`, `width` and `height`. `src` is a web address, a relative one or `data:image/…`; it is used as it is, without placeholders. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only the sites that `dynamicOptions` may use work. `validateSchema` checks the address and asks for `alt`, and `stringifySchema` refuses `blob:` addresses.
+- **Icons** (#75): `icons` of a `multiSelect` field replaces `chevron`, `remove` and `check`, and `icons` of a `file` field adds `upload` and replaces `remove`. Each is a React element, a component or text, or `{ "$host": "name" }` in a stored schema. Names for screen readers stay. The new styling part `uploadIcon` and the type `FieldIcon`.
+
+### Changed
+
+- **An app that already sets `allowedOrigins`, `allowedEndpoints` or `onRequest` and shows stored files in a `file` field**, e.g. in a form for editing, has to add the site of those files, such as its CDN, to `allowedOrigins`. Otherwise the field shows the address as text instead of the image, see "Fixed". If you had no `allowedOrigins` until now, it also takes the place of the sites in `allowedEndpoints` for `dynamicOptions`, so list those too.
+- The code of `scrollOnErrorValidation` is loaded on demand, at the submit, together with that of the length and number rules (about 2 KB, once). If that fails, the form doesn't scroll; the errors are shown as before.
+- In a right-to-left form, the arrow and "Clear all" of a `multiSelect` are now at the end of the field, as they are in a left-to-right one.
+
+### Fixed
+
+- **The preview of a `file` field could send an answer to any site.** With `storageFormat` `blobUrl` or `base64`, the value was loaded as an image. A text field or an option with the same id, also in another form with the same `FormProvider`, could put an address with private data there. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only `blob:` and `data:` addresses and the sites that `dynamicOptions` may use are now loaded; any other address is shown as text. `set` in a field event now refuses a value that does not fit every field with that id.
+- **`onRequest` got the address of `dynamicOptions` as the schema wrote it**, such as `//partner.example/items`, which an app could take for one of its own site and add a token to. It now gets the full address, `https://partner.example/items`, as it does for requests of events, and exactly that one is requested. If your `onRequest` compares with a relative address, compare with `location.origin` instead: `new URL(url).origin === location.origin`.
+- **`dynamicOptions` could send the password of another form** with the same `FormProvider`. Now no password field that was shown in any of these forms is sent. That also holds if two providers get the same schema object, where a stored function could read such a password too.
+- **The `query` of a request in a field event could grow without a limit**, to an address of hundreds of megabytes. What is filled in in an address now has one limit of 100,000 characters for all of it, and the names in `query` count once for each item of their list. The names in a `body` count towards its limit as well.
+- **The address of `dynamicOptions` could grow in the same way**, if many `params` contain one long value. The values in it now have a limit of 100,000 characters together.
+
 ## [1.6.0-beta.1] - 2026-12-31
 
 Schemas that come from a server: functions stored with the schema, requests on field events and more validation rules. A beta: names and behaviour can still change.
@@ -10,14 +35,14 @@ Schemas that come from a server: functions stored with the schema, requests on f
 ### Added
 
 - **Requests on field events** (#69). An entry of `events` can be data instead of a function: `request`, with `onSuccess` and `onError`, `set`, `setOptions`, `message`, `if` with `then` and `else`, and `run`. Values of fields and of the answer are filled in as `"{{fieldId}}"`, `"{{$response.name}}"` and `"{{$status}}"`. Functions work as before.
-  - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing.
+  - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing. If `allowedOrigins` is set, it limits the sites for events as well.
   - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it.
   - With `allowedEndpoints` or `onRequest`, and without `allowedOrigins`, `dynamicOptions` reach only the page's own site and the sites in `allowedEndpoints`, and follow no redirects. Without these props they work as before.
   - An event starts its actions at most 20 times without any input by the user, so an endless chain ends.
   - A request ends with a newer event, a reset, the removal of the form, or a change of a value that was sent. Redirects are refused, and passwords are never sent.
   - `run` can be a stored function, `{ "$fn" }`, or a name, `{ "$host" }`.
   - `validateSchema` checks all of this, and with the option `allowedEndpoints` also the addresses. It warns about events that a field type never has, such as `onCustomClick` on a `group`, also if they hold functions.
-  - Every form loads about 0.2 KB more. The rest, about 7.5 KB, is loaded at the first such event. If that fails, the field shows the message of a failed request.
+  - Every form loads about 0.2 KB more. The rest, about 7.5 KB, is loaded as soon as a field with actions is shown. If that fails, it is tried again at the event, and if it fails again, the field shows the message of a failed request.
   - The styling part `eventMessage`, and the types `EventAction`, `EventActions`, `EventRequest`, `EventRunContext` and `OnRequestType`.
 - **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and have limits for their work and memory, which each schema has for itself.
   - They work in computed properties, `custom`, `equalTo`, `notEqualTo`, `transformResponse` and `options.submit.disabled`.

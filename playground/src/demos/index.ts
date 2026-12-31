@@ -5,6 +5,7 @@ import { dynamicDemo } from "./dynamic";
 import { eventsDemo } from "./events";
 import { extensibilityDemo } from "./extensibility";
 import { filesDemo } from "./files";
+import { imagesDemo } from "./images";
 import { inputsDemo } from "./inputs";
 import { layoutDemo } from "./layout";
 import { multiFormDemo } from "./multi-form";
@@ -24,6 +25,7 @@ export const demos: Demo[] = [
   selectionDemo,
   filesDemo,
   layoutDemo,
+  imagesDemo,
   validationDemo,
   conditionalDemo,
   conditionsDemo,

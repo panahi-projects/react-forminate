@@ -8,8 +8,9 @@ import {
   FileValue,
   InputFileType,
 } from "@/types";
-import { warnOnce } from "@/utils";
+import { isAllowedUrl, warnOnce } from "@/utils";
 import React, { useEffect, useMemo, useRef } from "react";
+import { iconOf } from "../iconOf";
 import "./InputFileStyle.css";
 
 const isFile = (value: unknown): value is File => value instanceof File;
@@ -73,14 +74,20 @@ const FilePreviewRenderer: React.FC<{
   storageFormat: FileStorageFormatType;
   onRemove?: () => void;
   field: InputFileType;
-}> = ({ file, position, storageFormat, onRemove, field }) => {
+  sites?: string[];
+}> = ({ file, position, storageFormat, onRemove, field, sites }) => {
   const cn = useClassNames(field);
   const name = isFile(file) || isFileMetadata(file) ? file.name : undefined;
 
   const renderContent = () => {
     if (name !== undefined) return <span>{name}</span>;
     if (typeof file !== "string") return null;
-    return storageFormat === "blobUrl" || storageFormat === "base64" ? (
+    // Another field with the same id can store any text here, also one that a
+    // server sent, and an address would take it to its site.
+    const isShown =
+      (storageFormat === "blobUrl" || storageFormat === "base64") &&
+      (/^(blob|data):/i.test(file) || isAllowedUrl(file, sites));
+    return isShown ? (
       <img src={file} alt="File preview" />
     ) : (
       <span>{file}</span>
@@ -97,7 +104,7 @@ const FilePreviewRenderer: React.FC<{
           className={cn("fileRemove", "remove-file")}
           aria-label={`Remove ${name || `file ${position}`}`}
         >
-          Remove
+          {iconOf(field, "remove", "Remove")}
         </button>
       )}
     </div>
@@ -112,9 +119,11 @@ const InputFileField: React.FC<InputFileType> = (props) => {
     fieldErrors,
     isTouched,
     setValue,
+    observer,
   } = useField(props);
   const { setTouched, setBlurred } = useFormActions();
   const { unstyled } = useFormTheme();
+  const cn = useClassNames(props);
 
   const { fieldId, events, multiple } = props;
   const storageFormat: FileStorageFormatType = props.storageFormat || "file";
@@ -207,8 +216,18 @@ const InputFileField: React.FC<InputFileType> = (props) => {
     [props.accept]
   );
 
+  const uploadIcon = iconOf(props, "upload");
+
   return (
     <div className={unstyled ? undefined : "file-input-container"}>
+      {uploadIcon && (
+        <span
+          className={cn("uploadIcon", "file-upload-icon")}
+          aria-hidden="true"
+        >
+          {uploadIcon}
+        </span>
+      )}
       <Control
         control="input"
         field={props}
@@ -230,6 +249,8 @@ const InputFileField: React.FC<InputFileType> = (props) => {
               file={file}
               position={index + 1}
               storageFormat={storageFormat}
+              // Any site, if a provider without ours has no such list.
+              sites={observer?.form?.latest.current.access.sites}
               onRemove={
                 props.disabled === true
                   ? undefined

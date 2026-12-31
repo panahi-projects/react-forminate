@@ -32,7 +32,7 @@ import {
   pickProps,
   withValidFields,
 } from "@/utils";
-import { formOf } from "@/utils/links";
+import { formOf, shownOf } from "@/utils/links";
 import {
   ReactNode,
   useContext,
@@ -103,8 +103,7 @@ const createFormController = (
   observer: Observer,
   latest: Latest
 ) => {
-  const shown = new Set<string>();
-  observer.form = { store, latest, shown };
+  const form = (observer.form = { store, latest, shown: new Set<string>() });
   const schema = () => latest.current.formSchema;
   const setErrors = (
     update: (prev: Record<string, string>) => Record<string, string>
@@ -268,7 +267,7 @@ const createFormController = (
       }
     } catch (error) {
       loading.delete(fieldId);
-      console.error(`Failed to fetch options for ${fieldId}`, error);
+      console.error(`Failed to fetch dynamicOptions for ${fieldId}`, error);
     }
   };
 
@@ -413,7 +412,7 @@ const createFormController = (
     shouldShowField: (field: FormFieldType) => {
       // Every field asks when it renders, also one of a form whose schema is
       // not known here.
-      shown.add(`${field.type}/${field.fieldId}`);
+      form.shown.add(`${field.type}/${field.fieldId}`);
       return shouldShowField(field, store.getState().values, schema());
     },
     observer,
@@ -654,7 +653,11 @@ const FormStateProvider: React.FC<FormProviderType> = ({
     };
   }, [formId, store, controller]);
 
-  formOf.set(formSchema, observer.form!);
+  const form = observer.form!;
+  const shown = shownOf.get(formSchema) ?? form.shown;
+  form.shown.forEach((key) => shown.add(key));
+  shownOf.set(formSchema, (form.shown = shown));
+  formOf.set(formSchema, form);
   const storeContext = useMemo(
     () => ({
       store,

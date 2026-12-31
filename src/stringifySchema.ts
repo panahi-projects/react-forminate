@@ -101,6 +101,14 @@ export const stringifySchema = (
       // Rules take a pattern as text too, but without flags.
       if (part instanceof RegExp && /attern$/.test(key) && !part.flags)
         value[key] = part.source;
+      else if (
+        key === "src" &&
+        value.type === "content" &&
+        /^\s*blob:/i.test(part)
+      )
+        problems.push(
+          `${at}: a blob: address is gone once the page is closed; store the image as a data: address`
+        );
       else check(part, at);
     }
     parents.pop();
