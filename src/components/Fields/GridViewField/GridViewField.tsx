@@ -3,7 +3,7 @@ import { useField, useForm } from "@/hooks";
 import { useClassNames } from "@/hooks/useClassNames";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useFormStore } from "@/hooks/formStoreHooks";
-import { useOptionsStatus } from "@/hooks/useOptionsStatus";
+import { loadOptionsStatus, useFieldStatus } from "@/hooks/useFieldStatus";
 import { GridViewFieldType } from "@/types";
 import { debounceOf, DEFAULT_DEBOUNCE, findFieldById } from "@/utils";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -29,7 +29,7 @@ const GridViewField: React.FC<GridViewFieldType> = (props) => {
   const field = findFieldById(fieldId, formSchema.fields);
   const { endpoint, pagination, dependsOn, fetchOnInit } =
     (field as GridViewFieldType | null)?.dynamicOptions ?? {};
-  const StatusView = useOptionsStatus(true)?.OptionsStatusView;
+  const StatusView = useFieldStatus(loadOptionsStatus)[0]?.OptionsStatusView;
   const limit = pagination?.limit || 10;
   const startPage = pagination?.startPage ?? 1;
 

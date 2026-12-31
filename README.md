@@ -40,6 +40,7 @@ React Forminate turns a JSON-like schema into a working form. Fields, validation
 - **Computed properties**: labels, options, placeholders and more can be functions of the form values
 - **Dependent options**: a selection that is no longer offered is cleared automatically
 - **API-driven options**: endpoints with parameters, response transforms, caching and pagination
+- **Requests on events**: a click or change sends a request, and the answer decides what comes next, all written as data
 
 **Validation**
 
@@ -409,6 +410,66 @@ For `select`, `multiSelect`, `radio`, `checkbox` and `gridview`. The user sees w
 }
 ```
 
+### Requests on Field Events
+
+What happens on an event of a field can be a function, or data that describes it. Data also works in a schema from a server:
+
+```tsx
+{
+  fieldId: "find",
+  type: "button",
+  text: "Find the customer",
+  events: {
+    onCustomClick: {
+      request: {
+        endpoint: "/api/customers/{{customerId}}",
+        loadingText: "Looking…",
+      },
+      onSuccess: {
+        set: { name: "{{$response.name}}" },
+        setOptions: { address: "{{$response.addresses}}" },
+      },
+      onError: {
+        if: { dependsOn: "$status", condition: "equals", value: 404 },
+        then: { message: "There is no such customer.", tone: "error" },
+        else: { message: "Please try again later.", tone: "error" },
+      },
+    },
+  },
+}
+
+<DynamicForm
+  formData={schema}
+  allowedEndpoints={["/api/customers/"]}
+  onRequest={() => ({ headers: { Authorization: `Bearer ${token}` } })}
+/>
+```
+
+**`allowedEndpoints` is required.** Without it, no event sends anything, and the console says what to add. An entry that ends in `/` allows everything below it, any other entry only that address. Entries without a site mean the page's own. The list is for events only, not for `dynamicOptions`.
+
+An event takes one object or a list, which is done in order. An object can hold these actions, and does them in this order:
+
+| Action | What it does |
+| --- | --- |
+| `set` | Sets values by field id, and checks them as a change by the user would |
+| `setOptions` | Sets the options of a `select`, `multiSelect`, `radio` or `checkbox` field without `dynamicOptions`: a list of texts or `{ value, label, disabled }`. A reset brings the old ones back |
+| `message` | Shows a text below the field until its value changes, and screen readers announce it. `tone` is `info`, `success` or `error`. It never stops a submit |
+| `run` | Calls `({ fieldId, value, values, response, status, signal }) => actions`, and does what it returns. It can be `async`, and a [stored function](#storing-a-schema-with-its-functions) |
+| `if` | A [condition](#conditional-fields), then `then` or `else` |
+| `request` | Sends a request, then `onSuccess` or `onError` |
+
+A `request` has an `endpoint` and optionally `method`, `query`, `body` (sent as JSON), `headers`, `delay`, `timeout` (30 seconds at most) and `loadingText`.
+
+- **Placeholders**: `"{{fieldId}}"` is the value of a field, `"{{$response.a.b}}"` a part of the answer, `"{{$status}}"` its status. A value that is only a placeholder keeps its type: `"{{age}}"` sends `42`, not `"42"`. In `if`, write the names without braces.
+- **`onError`** follows a network error, a status other than 200 to 299, a timeout, a redirect, a refused address and an answer that is no JSON. Without it, the field shows "The request failed. Please try again."
+- **While typing**: `delay` waits, and each new event starts over. A newer event, a reset, a removed form or a change of a value that was sent cancels the request. The same event again, with nothing changed, is ignored while the first one is at work.
+- **`onRequest(url, init)`** is called before every request of the schema, also those of `dynamicOptions`. What it returns is added to `init`; `false` refuses the request. If you allow several sites, look at `url` before you add a token.
+- **Headers**: a schema can set only `Accept`, `Accept-Language` and `Content-Type` (JSON). Add others in `onRequest`, which wins over the schema.
+- **Cookies** go only to the page's own site. `onRequest` can return other `credentials`.
+- An event sends at most 10 requests.
+
+A `multiSelect` calls `onCustomChangeItems` and `onCustomSearch` when it appears too, so a request there is sent without the user.
+
 ### Custom Validation
 
 ```tsx
@@ -478,15 +539,22 @@ A function is stored as its text, which you can write by hand as well:
 }
 ```
 
-The text is never run as JavaScript. The package reads it and computes the result itself, so it works under a strict Content Security Policy, and the function reaches nothing but its arguments. That works in every computed property, in `custom`, `equalTo` and `notEqualTo`, in `transformResponse` and in `options.submit.disabled`.
+The text is never run as JavaScript. The package reads it and computes the result itself, so it works under a strict Content Security Policy, and the function reaches nothing but its arguments. That works in every computed property, in `custom`, `equalTo` and `notEqualTo`, in `transformResponse`, in `options.submit.disabled` and in the `run` of a [field event](#requests-on-field-events).
 
 **What such a function can use**
 
-- arrow functions and `function`, `const`, `let`, `var`, `if`, `switch`, `for`, `for…of`, `while`, destructuring, spread, templates, `?.`, `??` and all usual operators
-- the methods of texts, numbers, lists and dates that only compute, `Math`, `Object.keys`, `values`, `entries`, `fromEntries` and `assign`, `new Date()` and regular expressions
+- arrow functions and `function`, `const`, `let`, `var`, `if`, `switch`, `for`, `for…of`, `while`, destructuring, spread, templates, `typeof`, `in`, `?.`, `??` and the operators for numbers, comparisons, conditions and assignments
+- the methods of texts, numbers, lists and dates that only compute, `Math`, `Object.keys`, `values`, `entries`, `fromEntries` and `assign`, `new Date()` and regular expressions, also as `new RegExp("^a", "i")` with texts that are written out, which bundlers make of newer patterns
 - its arguments, but nothing from outside: no imports, no variables of the module, no `window`, no `fetch`
 
-`async`, `throw`, `try`, `class`, `this` and JSX are not supported. Look-behind and named groups in regular expressions are not, either. A function that runs too long, or makes too much text or too long lists, is stopped. A rule that fails or is stopped makes the field invalid.
+`async`, `throw`, `try`, `class`, `this`, `instanceof`, `delete`, bitwise operators, `JSON`, `Intl`, `Map`, `Set` and JSX are not supported. Look-behind and named groups in regular expressions are not, either.
+
+**Limits**
+
+- Each call has a limited number of steps, a few hundredths of a second of work, which also limits the text and the lists it makes. The functions of one schema share another limit, about a second at a time, and those of the whole page a third one.
+- A function that goes beyond its own limit is stopped and fails. One that only lacked steps because others had used them up is computed again a moment later.
+- All functions of a schema together can have up to 500,000 characters, and what they give back may take about 50 MB.
+- A rule that fails or is stopped makes the field invalid. So does a computed `validation` that gives back anything but a list of rule objects (return `[]` for none), and an `equalTo` that gives back `undefined`.
 
 **When a function can't be stored**
 
@@ -505,10 +573,12 @@ const schema = parseSchema(json, { host });
 `{ $host }` also works for React elements and components, such as `icon`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
 
 - **Compiled code**: `stringifySchema` stores what your bundler made of a function. Removed types and a minifier do no harm. But if a compiler targets old browsers, it may call helpers outside of the function, which are reported as such, and so are calls that a coverage tool adds. Store from a build for current browsers, or write the text yourself.
-- **Checking**: `validateSchema(stored, { parseSchema, hostNames: Object.keys(host) })` reports texts that can't be used, unknown names and markers in the wrong place. Without `parseSchema` as an option it doesn't check the texts, and says so in one warning. That keeps the code for them out of apps that have no stored functions.
+- **Passwords**: a stored function never gets the value of a `password` field, only that field's own `custom` rule does. One that reads it by its name can't be stored. To compare with a password, use `equalTo: "{{password}}"`.
+- **Next.js**: the package is client code, so its functions can't be called in server components, route handlers or server actions. Call `stringifySchema`, `parseSchema` and `validateSchema` in a client component, or in a script or server that Next.js doesn't build.
+- **Checking**: `validateSchema(JSON.parse(json), { parseSchema, hostNames: Object.keys(host) })` takes the object, not its JSON. It reports texts that can't be used, unknown names and markers in the wrong place. Without `parseSchema` as an option it doesn't check the texts, and says so in one warning. That keeps the code for them out of apps that have no stored functions.
 - **Reporting**: `parseSchema` warns in the console about everything that it can't use. `parseSchema(json, { onProblem: (path, problem) => … })` tells your app instead.
-- **Without `parseSchema`**, a rule that holds `{ "$fn" }` or `{ "$host" }` lets no value pass.
-- **Size**: `parseSchema` adds about 14 KB (gzip) to an app that uses it, and nothing to others.
+- **Without `parseSchema`**, a rule that holds `{ "$fn" }` or `{ "$host" }` anywhere lets no value pass. In a property of a field it is ignored, so a computed `visibility` leaves the field visible. Both warn in the console.
+- **Size**: `parseSchema` adds about 16 KB (gzip) to an app that uses it, and nothing to others.
 
 ### Auto-Scroll on Validation Errors
 
@@ -543,6 +613,7 @@ if (!errors.length)
       <DynamicForm
         formData={schema}
         allowedOrigins={["https://api.example.com"]}
+        allowedEndpoints={["https://api.example.com/forms/"]}
       />
     </FormBoundary>
   );
@@ -562,23 +633,26 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 }
 ```
 
-`customTypes` names the field types and validation rules of your app that are not registered where the check runs, e.g. on a server. If the schema has [stored functions](#storing-a-schema-with-its-functions), pass `parseSchema` as well, or their texts are not checked.
+`customTypes` names the field types and validation rules of your app that are not registered where the check runs, e.g. on a server. If the schema has [stored functions](#storing-a-schema-with-its-functions), pass `parseSchema` as well, or their texts are not checked. Pass your `allowedEndpoints` too, to find requests of [events](#requests-on-field-events) that the form would refuse.
 
 **What the library prevents**
 
 - `as` creates only harmless text and layout tags; anything else renders as a `div`. These elements and radio options take only known attributes, and a schema's theme can only use React components. Raw HTML from a schema is never rendered.
 - `dynamicOptions` never puts the value of a `password` field into a request. With `allowedOrigins`, it requests only the page's own origin and the ones you list. The prop belongs on the outermost provider: on `DynamicForm`, or on the `FormProvider` around it if there is one.
+- An event sends a request only to addresses in `allowedEndpoints`. The address is checked after the values are filled in, so nothing that a user types or a server answers can change the site or leave the folder. Redirects are refused, `password` fields are never sent, and what an answer holds can only become a value, an option or plain text.
 - A malformed `fields`, `options`, label or validation pattern does not crash the form.
-- A stored function, `{ "$fn" }`, can't reach your page, your code or the network, and is stopped if it runs too long. It never gets the value of a `password` field: reading one is an error, also for `equalTo` as a function and through `dependsOn`. Only the `custom` rule of the password field itself gets it.
+- A stored function, `{ "$fn" }`, can't reach your page, your code or the network. It never gets the value of a `password` field: reading one is an error, also for `equalTo` as a function and through `dependsOn`, and for a field that your app added later. Only the `custom` rule of the password field itself gets it, and only whether that passes is used.
+- Each stored function is stopped after a limited amount of work and memory, and the ones of one schema don't use up what those of another need.
 
 **What it does not prevent**
 
 - Without `allowedOrigins`, a schema can send what the user types to any site. With it, your own server can still be asked for anything, with any method, and a server you allow can redirect elsewhere. A `customProvider` that loads options with its own code is not covered.
+- A schema can send every other value to the addresses in `allowedEndpoints`, with any of the methods GET, POST, PUT, PATCH and DELETE, and without a click, e.g. on focus. List only what a form may do, and let your server check the rights of the user. `onRequest` can refuse single requests.
 - A `visibility` condition can depend on a password, so a request can still give something about it away. Set `allowedOrigins` to keep such requests from other sites.
 - A form can ask for anything. A `text` field labelled "Password" is not a `password` field.
 - `styles` and `className` can cover the page or load images. A slow `pattern` can block the browser. With `form`, a field can join another form of your page, and a `button` can submit it to its own address.
 - A rule such as `{ "min": "{{password}}" }` shows a password in its message.
-- What a stored function gives back is used like any other value of the schema: a label can say anything, and `options` can carry what the user typed into a request of another field. Together, the stored functions of a page can also block it for a second or more at each keystroke. What you hand in as `host` can be used by the schema at any place that takes it, with any `args`, so check those in your function.
+- What a stored function gives back is used like any other value of the schema: a label can say anything, and `options` can carry what the user typed into a request of another field. The limits keep the page from hanging, but not from being slow: the functions of a hostile schema can block it for about a second at each keystroke, those of several schemas for a few seconds, and hold about 50 MB each. Only if many hostile forms use up the limit of the whole page do others lack steps too, until the next task. What you hand in as `host` can be used by the schema at any place that takes it, with any `args`, so check those in your function.
 - Your own components can get any prop. Don't pass props such as `href` on unchecked.
 - Other malformed values can still throw, so keep an error boundary around the form.
 

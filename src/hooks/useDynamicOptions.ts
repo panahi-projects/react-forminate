@@ -1,11 +1,17 @@
-import { AllowedOriginsContext } from "@/context/formStore";
+import { RequestAccessContext } from "@/context/formStore";
 import {
   DynamicOptionsStateType,
   FormDataCollectionType,
   GridViewFieldType,
+  RequestAccessProps,
   SelectFieldType,
 } from "@/types";
-import { findFieldById, isPasswordField, withBaseUrl } from "@/utils";
+import {
+  findFieldById,
+  isPasswordField,
+  pickProps,
+  withBaseUrl,
+} from "@/utils";
 import { useContext, useRef, useState } from "react";
 
 // A whole address in front is left alone; anywhere else a value is one part of
@@ -33,10 +39,18 @@ const isAllowedUrl = (url: string, allowedOrigins?: string[]) => {
 
 export const useDynamicOptions = (
   formSchema: FormDataCollectionType,
-  ownAllowedOrigins?: string[]
+  ownAllowedOrigins?: string[],
+  ownAccess?: RequestAccessProps
 ) => {
-  const inheritedOrigins = useContext(AllowedOriginsContext);
-  const allowedOrigins = ownAllowedOrigins ?? inheritedOrigins;
+  const access: RequestAccessProps = {
+    ...useContext(RequestAccessContext),
+    // One that is not set must not take away what is.
+    ...pickProps(
+      { allowedOrigins: ownAllowedOrigins, ...ownAccess },
+      (_, value) => value
+    ),
+  };
+  const { allowedOrigins, onRequest } = access;
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
   );
@@ -107,13 +121,16 @@ export const useDynamicOptions = (
     // A refresh can replace a request for other options that was loading.
     setState(fieldId, isRefresh ? undefined : "loading");
 
+    const init: RequestInit = {
+      method: config.method || "GET",
+      headers: config.headers || {},
+    };
     const attemptFetch = async (): Promise<any> => {
       if (maxPage && page > maxPage) {
         throw new Error("Max page limit reached");
       }
       const response = await fetch(finalUrl, {
-        method: config.method || "GET",
-        headers: config.headers || {},
+        ...init,
         signal: controller.signal,
       });
       if (response.ok === false)
@@ -124,6 +141,10 @@ export const useDynamicOptions = (
     try {
       if (!isAllowedUrl(finalUrl, allowedOrigins))
         throw new Error(`"${config.endpoint}" is not in allowedOrigins.`);
+      // Without it, nothing may delay the request.
+      const changes = onRequest && (await onRequest(finalUrl, init));
+      if (changes === false) throw new Error("onRequest refused it.");
+      Object.assign(init, changes);
       let data = await attemptFetch().catch((error) => {
         // Replaced by a newer request, not failed.
         if (controller.signal.aborted) throw error;
@@ -167,13 +188,21 @@ export const useDynamicOptions = (
     return fieldId in loadedFrom.current;
   };
 
-  const dropDynamicOptions = (fieldId: string, state?: "failed") => {
+  /** Also puts `options` from elsewhere in their place. */
+  const dropDynamicOptions = (
+    fieldId: string,
+    state?: "failed",
+    options?: any[]
+  ) => {
     cancelDynamicOptions(fieldId, state);
     delete loadedFrom.current[fieldId];
-    setDynamicOptions(({ [fieldId]: _dropped, ...rest }) => rest);
+    setDynamicOptions(({ [fieldId]: _dropped, ...rest }) =>
+      options ? { ...rest, [fieldId]: options } : rest
+    );
   };
 
   return {
+    access,
     dynamicOptions,
     dynamicOptionsState,
     fetchDynamicOptions,

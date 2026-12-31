@@ -14,7 +14,7 @@ export type Place = {
    * What a function gets there. Without it the place takes only what the app
    * hands in, because a stored function could do nothing useful with an event.
    */
-  gets?: "context" | "value" | "values" | "response";
+  gets?: "context" | "value" | "values" | "response" | "action";
   /** The rules of a field, which must not be missing after an error. */
   isRules?: boolean;
   /** A whole rule, which can't be either of the two. */
@@ -44,6 +44,9 @@ const HOST_PROPS = [
   "descriptionComponent",
   "errorComponent",
 ];
+
+/** Where an action of a field event holds further ones. */
+const NEXT_ACTIONS = ["onSuccess", "onError", "then", "else"];
 
 /** Values of the author or the user: nothing in them is ever resolved. */
 export const DATA_PROPS = ["_defaultValue", "meta", "params", "extraProps"];
@@ -76,6 +79,23 @@ export const forEachPlace = (schema: any, visit: (place: Place) => void) => {
       Object.keys(holder).forEach((key) => look(holder, key, path));
   };
 
+  const lookInActions = (events: unknown, path: string) => {
+    if (!isPlain(events)) return;
+    // Grows meanwhile, like the lists of fields below.
+    const found = new Map<unknown, string>();
+    const add = (value: unknown, at: string) => {
+      if (value && !found.has(value)) found.set(value, at);
+    };
+    for (const name of Object.keys(events))
+      add(events[name], `${path}.${name}`);
+    found.forEach((at, actions) => {
+      listOf(actions).forEach((action, i) => add(action, `${at}[${i}]`));
+      if (!isPlain(actions)) return;
+      look(actions, "run", at, { gets: "action" });
+      for (const name of NEXT_ACTIONS) add(actions[name], `${at}.${name}`);
+    });
+  };
+
   const lookInFields = (fields: unknown, path: string) =>
     listOf(fields).forEach((field, i) => {
       if (!isPlain(field)) return;
@@ -102,6 +122,7 @@ export const forEachPlace = (schema: any, visit: (place: Place) => void) => {
         if (HOST_PROPS.includes(key) || /^on[A-Z]/.test(key))
           look(field, key, at);
       lookAll(field.events, `${at}.events`);
+      lookInActions(field.events, `${at}.events`);
       if (field.fields && !lists.has(field.fields))
         lists.set(field.fields, `${at}.fields`);
     });

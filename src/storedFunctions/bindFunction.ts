@@ -57,6 +57,19 @@ export const guardRules = (compute: AnyFunction, path: string): AnyFunction => {
 // form does, about so many bytes of it.
 const MAX_HELD = 50_000_000;
 
+/** For what may take its time: it waits until there are steps again. */
+const patient = (attempt: (args: any[]) => unknown): AnyFunction => {
+  const run = (...args: unknown[]): unknown => {
+    try {
+      return attempt(args);
+    } catch (error) {
+      if (!(error instanceof Problem && error.isShortage)) throw error;
+      return new Promise<void>(afterTask).then(() => run(...args));
+    }
+  };
+  return run;
+};
+
 /** Binds the functions of one schema, which share what they may use up. */
 export const createBinder = (
   schema: FormDataCollectionType
@@ -76,7 +89,14 @@ export const createBinder = (
   budgets.open.refresh = () => {
     const schemas = [...stopped];
     stopped.clear();
-    schemas.forEach((schema) => storeOf.get(schema)?.refresh?.());
+    for (const schema of schemas) {
+      const store = storeOf.get(schema);
+      if (!store) continue;
+      // New values that are the same. Not a reset, so it must not count as one.
+      const state = store.getState();
+      store.resets!--;
+      store.reset({ ...state, values: { ...state.values } });
+    }
   };
 
   return (text, marker, place) => {
@@ -123,18 +143,21 @@ export const createBinder = (
         return result;
       };
       if (!isCustom) return (...args) => attempt(args);
-      // Such a rule may take its time, so it can wait until there are steps.
-      const patient = (args: unknown[]): unknown => {
-        try {
-          return attempt(args);
-        } catch (error) {
-          if (!(error instanceof Problem && error.isShortage)) throw error;
-          return new Promise<void>(afterTask).then(() => patient(args));
-        }
-      };
-      return (...args) => patient(args);
+      return patient(attempt);
     };
 
+    if (gets === "action")
+      return patient(([{ signal: _, ...context }]) =>
+        withArgs(
+          (...all) =>
+            call(all, {
+              budget: budgets.open,
+              // The passwords of the current schema are not even in there.
+              hidden: new Map([[context.values, [ids]]]),
+            }).data,
+          marker
+        )(context)
+      );
     if (gets === "response")
       return withArgs(
         (...args) =>

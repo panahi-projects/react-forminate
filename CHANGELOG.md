@@ -7,13 +7,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and are stopped if they run too long.
+- **Requests on field events** (#69). An entry of `events` can be data instead of a function: `request`, with `onSuccess` and `onError`, `set`, `setOptions`, `message`, `if` with `then` and `else`, and `run`. Values of fields and of the answer are filled in as `"{{fieldId}}"`, `"{{$response.name}}"` and `"{{$status}}"`. Functions work as before.
+  - **`allowedEndpoints`**, a prop of `DynamicForm` and `FormProvider`, lists the addresses. Without it, events send nothing.
+  - **`onRequest(url, init)`** is called before each request, also those of `dynamicOptions`, to add headers or refuse it. Without this prop, `dynamicOptions` work as before.
+  - A request ends with a newer event, a reset, the removal of the form, or a change of a value that was sent. Redirects are refused, and passwords are never sent.
+  - `run` can be a stored function, `{ "$fn" }`, or a name, `{ "$host" }`.
+  - `validateSchema` checks all of this, and with the option `allowedEndpoints` also the addresses. It warns about events that a field type never has, such as `onCustomClick` on a `group`, also if they hold functions.
+  - Every form loads about 0.2 KB more. The rest, about 7.5 KB, is loaded at the first such event. If that fails, the field shows the message of a failed request.
+  - The styling part `eventMessage`, and the types `EventAction`, `EventActions`, `EventRequest`, `EventRunContext` and `OnRequestType`.
+- **Schemas with functions can be stored as JSON** (#64). `stringifySchema(schema)` stores a function as its text, `{ "$fn": "(value) => value > 3" }`, and `parseSchema(json)` makes a schema for `DynamicForm` of it. The text is never run as JavaScript: the package computes the result itself, so it works under a strict Content Security Policy. Stored functions reach nothing but their arguments, never get the value of a password field, and have limits for their work and memory, which each schema has for itself.
   - They work in computed properties, `custom`, `equalTo`, `notEqualTo`, `transformResponse` and `options.submit.disabled`.
   - What can't be stored, such as `async` functions, event handlers, React elements and components, is stored by its name, `{ "$host": "name" }`, and handed in as `host`. `stringifySchema` throws an error that names each function it can't store and why.
   - `validateSchema` checks where both are and what they hold, and the names if you pass those of your app as `hostNames`. It checks the texts of the functions only with `validateSchema(json, { parseSchema })`, and otherwise says in one warning that it didn't.
   - `parseSchema` reports what it can't use in the console, or to the option `onProblem`.
-  - `parseSchema` adds about 14 KB (gzip) to an app. Without it, an app loads none of that, also if it calls `validateSchema`.
+  - `parseSchema` adds about 16 KB (gzip) to an app. Without it, an app loads none of that, also if it calls `validateSchema`.
   - New types: `StoredFunction`, `HostReference`, `SchemaHost`, `ParseSchemaOptions` and `StringifySchemaOptions`.
+  - A function that reads a password is reported by `stringifySchema`, `parseSchema` and `validateSchema`. `equalTo: "{{password}}"` does the same.
+  - `validateSchema` reports the field ids `$$typeof` and `__proto__`.
 - **Limits from other fields**: `{ minDate: "{{startDate}}" }`, also in `maxDate`, `min`, `max`, `multipleOf`, `minLength`, `maxLength`, `minItems` and `maxItems`. While the other field is empty, there is no limit.
 - **`when`** on any built-in rule: the rule applies only while this condition holds, or if it is malformed.
 - **`dependsOn` on a `custom` rule** gives the function the values of the listed fields as its second argument. Without it, the function is called as before.
@@ -24,7 +34,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- A rule or a computed `validation` that holds an object with the key `$fn` or `$host` lets no value pass, with a warning in the console, because nobody gave the schema to `parseSchema`. Such an object was ignored before. All others still are.
+- An object or text in `events` caused an error in the browser at each event until now. It is now read as actions. If it holds none, the console says so and nothing happens.
+- In TypeScript, a handler in `events` is now a function or `EventActions`. A component of your own that reads `events` and calls a handler itself needs a check for a function. At run time, components get only functions.
+- A rule that holds an object with the key `$fn` or `$host` anywhere, or a computed `validation` that does, lets no value pass, because nobody gave the schema to `parseSchema`. In a property of a field, such an object is ignored; `visibility` leaves the field visible. Both warn in the console.
+- The code of the `group`, `container`, `spacer` and `content` fields is now one file that is loaded on demand, instead of four.
 - **The code of the length, number, date, array and `equalTo` rules (`minLength`, `maxLength`, `min`, `max`, `minDate`, `maxDate`, `minItems`, `maxItems`, `equalTo`) is loaded on demand**, together with the new rules. Every form loads about 0.3 KB less. A form with such a rule loads 1.9 KB more once the user focuses something in it, or together with its field types if it has some that are loaded on demand, such as `group` or `multiStep`. For a computed `validation` it is loaded at the first check. Schemas, messages and the order of errors stay the same.
   - The names `notEqualTo`, `integer`, `multipleOf`, `when` and `dependsOn` in a rule had no effect until now. A rule that you registered yourself still wins, also under one of these names, and gets its options untouched. In a rule that also has an older option, such as `email` or `min`, the older one decides what is checked, as before.
   - A check waits for the code, so no value passes unchecked. If the download fails, the field is invalid with the rule's `message` or "Invalid value", the reason is in the console, and the next check tries again.

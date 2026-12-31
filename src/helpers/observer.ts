@@ -1,8 +1,16 @@
+import type { FormInternals } from "@/context/formStore";
+
 type Identifier = string;
 
 type Callback = () => void;
 
 export class Observer {
+  /**
+   * What the actions of events need from the form. Here, because the observer is
+   * what an app passes on when it replaces the contexts.
+   * @internal
+   */
+  form?: FormInternals;
   private subscribers: Map<Identifier, Set<Callback>> = new Map();
 
   subscribe(fieldId: Identifier, callback: Callback): () => void {

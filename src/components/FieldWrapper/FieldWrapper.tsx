@@ -221,7 +221,7 @@ const FieldWrapper: React.FC<FieldWrapperProps> = memo(
 
       return (
         <label
-          {...(shouldAddHtmlFor ? { htmlFor: id } : {})}
+          htmlFor={shouldAddHtmlFor ? id : undefined}
           className={cn("label", styles.label, labelClassName)}
           style={labelStyles}
         >

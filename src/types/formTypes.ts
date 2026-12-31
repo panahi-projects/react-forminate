@@ -1,5 +1,6 @@
 import { Observer } from "@/helpers";
 import { ComponentType, ReactElement } from "react";
+import { OnRequestType } from "./eventTypes";
 import { FormFieldType } from "./fieldTypes";
 import {
   FetchDynamicOptionsType,
@@ -134,20 +135,33 @@ export interface FormContextType {
  */
 export type AllowedOriginsType = string[];
 
-export interface FormProviderType {
+/**
+ * Addresses that the requests in `events` may go to, such as "/api/lookup", or
+ * with a slash at the end, "/api/forms/", for everything below it. Without it,
+ * they go nowhere: a request to the page's own site carries the user's cookies,
+ * so it could change something.
+ */
+export type AllowedEndpointsType = string[];
+
+/** Where a schema may send requests. Counts on the outermost provider. */
+export interface RequestAccessProps {
+  allowedOrigins?: AllowedOriginsType;
+  allowedEndpoints?: AllowedEndpointsType;
+  onRequest?: OnRequestType;
+}
+
+export interface FormProviderType extends RequestAccessProps {
   formId?: FormIdType;
   formSchema: FormDataCollectionType;
-  allowedOrigins?: AllowedOriginsType;
   children: ChildrenType;
 }
 
-export interface DynamicFormType {
+export interface DynamicFormType extends RequestAccessProps {
   formId?: FormIdType;
   formData: FormDataCollectionType;
   onSubmit?: OnSubmitType;
   isLoading?: IsLoadingType;
   customProvider?: CustomProviderType;
-  allowedOrigins?: AllowedOriginsType;
 }
 
 export interface FieldPropContext {
