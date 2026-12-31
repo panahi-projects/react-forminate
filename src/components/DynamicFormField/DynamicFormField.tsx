@@ -210,15 +210,16 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
     const label = asNode(processedProps.label) as TFieldLabel;
     const field = (
       <FieldWrapper
+        // It picks what it knows. Listed below is what has another name or
+        // meaning there; the role belongs to the control.
+        {...processedProps}
+        role={undefined}
+        required={processedProps.required as TFieldRequired}
         id={processedProps.fieldId}
         label={label}
-        required={processedProps.required as TFieldRequired}
         error={fieldErrors}
         className={processedProps.containerClassName}
         styles={processedProps.containerStyles}
-        labelClassName={processedProps.labelClassName}
-        labelStyles={processedProps.labelStyles}
-        type={processedProps.type}
         description={
           // A single checkbox shows it next to the box.
           processedProps.type === "checkbox" &&
@@ -227,7 +228,6 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
             ? undefined
             : processedProps.description
         }
-        classNames={processedProps.classNames}
         ariaDescribedby={aria("Describedby")}
         ariaDisabled={aria("Disabled") || (disabled as TFieldDisabled)}
         ariaLabel={aria("Label") || label}
@@ -236,20 +236,6 @@ const DynamicFormField: FC<ExtendedFormField> = React.memo(
         ariaRequired={aria("Required")}
         ariaHidden={aria("Hidden")}
         ariaLive={aria("Live")}
-        errorClassName={processedProps.errorClassName}
-        errorStyles={processedProps.errorStyles}
-        descriptionClassName={processedProps.descriptionClassName}
-        descriptionStyles={processedProps.descriptionStyles}
-        errorComponent={processedProps.errorComponent}
-        descriptionComponent={processedProps.descriptionComponent}
-        gridColumn={processedProps.gridColumn}
-        gridRow={processedProps.gridRow}
-        offsetColumnStart={processedProps.offsetColumnStart}
-        offsetColumnEnd={processedProps.offsetColumnEnd}
-        offsetColumnStartStyles={processedProps.offsetColumnStartStyles}
-        offsetColumnEndStyles={processedProps.offsetColumnEndStyles}
-        offsetStartChildren={processedProps.offsetStartChildren}
-        offsetEndChildren={processedProps.offsetEndChildren}
         status={Status && <Status field={processedProps} />}
       >
         {fieldElement}
