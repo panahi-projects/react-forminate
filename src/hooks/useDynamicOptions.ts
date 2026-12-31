@@ -30,7 +30,9 @@ const isAllowedUrl = (url: string, allowedOrigins?: string[]) => {
     const { origin } = new URL(url, document.baseURI);
     return (
       origin === location.origin ||
-      allowedOrigins.some((allowed) => new URL(allowed).origin === origin)
+      allowedOrigins.some(
+        (allowed) => new URL(allowed, document.baseURI).origin === origin
+      )
     );
   } catch {
     return false;
@@ -50,7 +52,11 @@ export const useDynamicOptions = (
       (_, value) => value
     ),
   };
-  const { allowedOrigins, onRequest } = access;
+  const { allowedEndpoints, onRequest } = access;
+  // Otherwise a schema could have the headers of onRequest, or the answer to an
+  // event, sent to any site.
+  const allowedOrigins =
+    access.allowedOrigins ?? allowedEndpoints ?? (onRequest && []);
   const [dynamicOptions, setDynamicOptions] = useState<Record<string, any[]>>(
     {}
   );
@@ -132,6 +138,8 @@ export const useDynamicOptions = (
       const response = await fetch(finalUrl, {
         ...init,
         signal: controller.signal,
+        // It would take the headers of onRequest along.
+        redirect: onRequest && "error",
       });
       if (response.ok === false)
         throw new Error(`The server answered with status ${response.status}`);

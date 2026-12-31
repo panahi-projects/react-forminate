@@ -70,7 +70,6 @@ const withValidStyles = <T extends object>(field: T): T => {
   ) as T;
 };
 
-// Anything but a function describes what the event does.
 // The library's own fields whose choices can come from a server.
 type FieldWithOptions = BaseField & {
   options?: OptionsType[];

@@ -11,7 +11,7 @@ const access: Access = {
     "/api/forms/",
     "/api/exact",
     "https://api.test/lookup/",
-    "https://other.test",
+    "https://other.test/",
   ],
 };
 const check = (
@@ -99,6 +99,13 @@ const dots = [
   "%c0%ae%c0%ae",
   "%u002e%u002e",
   "..;",
+  "..%3f",
+  "..%23x",
+  "..%253fx",
+  ".. ",
+  "%e0%80%ae%e0%80%ae",
+  "%f0%80%80%ae%f0%80%80%ae",
+  "%25e0%2580%25ae",
   "..;x=1",
   "a/..;/b",
   "\u0000",
@@ -206,6 +213,13 @@ describe("the lists of the app", () => {
     expect(
       urlOf("https://api.test/a", "", both(["nonsense", "https://api.test/x"]))
     ).toBe("https://api.test/a");
+  });
+
+  it("a site without a slash at the end is only its first page", () => {
+    const given = { allowedEndpoints: ["https://api.test"] };
+    expect(urlOf("https://api.test/", "", given)).toBe("https://api.test/");
+    expect(urlOf("https://api.test?a=1", "", given)).toContain("api.test/?a=1");
+    expect(urlOf("https://api.test/admin", "", given)).toMatch(/^refused/);
   });
 
   it("ignores entries that can't be compared", () => {

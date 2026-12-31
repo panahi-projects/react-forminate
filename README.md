@@ -440,18 +440,21 @@ What happens on an event of a field can be a function, or data that describes it
 
 <DynamicForm
   formData={schema}
+  allowedOrigins={[]} // Sites that dynamicOptions may use, besides your own
   allowedEndpoints={["/api/customers/"]}
   onRequest={() => ({ headers: { Authorization: `Bearer ${token}` } })}
 />
 ```
 
-**`allowedEndpoints` is required.** Without it, no event sends anything, and the console says what to add. An entry that ends in `/` allows everything below it, any other entry only that address. Entries without a site mean the page's own. The list is for events only, not for `dynamicOptions`.
+**`allowedEndpoints` is required.** Without it, no event sends anything, and the console says what to add. An entry that ends in `/` allows everything below it, any other entry only that address. So `https://api.example.com/` allows a whole site, and `https://api.example.com` only its first page. Entries without a site mean the page's own.
+
+The addresses count for events only. `dynamicOptions` can reach every site as long as you set none of these props. With `allowedEndpoints` or `onRequest`, they reach only your own site and the sites in `allowedEndpoints`, at any path. `allowedOrigins` replaces that list of sites.
 
 An event takes one object or a list, which is done in order. An object can hold these actions, and does them in this order:
 
 | Action | What it does |
 | --- | --- |
-| `set` | Sets values by field id, and checks them as a change by the user would |
+| `set` | Sets values by field id, and checks them as a change by the user would. It doesn't call the `onCustomChange` of that field, and doesn't look whether a `select` or `radio` offers the value: your server has to |
 | `setOptions` | Sets the options of a `select`, `multiSelect`, `radio` or `checkbox` field without `dynamicOptions`: a list of texts or `{ value, label, disabled }`. A reset brings the old ones back |
 | `message` | Shows a text below the field until its value changes, and screen readers announce it. `tone` is `info`, `success` or `error`. It never stops a submit |
 | `run` | Calls `({ fieldId, value, values, response, status, signal }) => actions`, and does what it returns. It can be `async`, and a [stored function](#storing-a-schema-with-its-functions) |
@@ -460,13 +463,14 @@ An event takes one object or a list, which is done in order. An object can hold 
 
 A `request` has an `endpoint` and optionally `method`, `query`, `body` (sent as JSON), `headers`, `delay`, `timeout` (30 seconds at most) and `loadingText`.
 
-- **Placeholders**: `"{{fieldId}}"` is the value of a field, `"{{$response.a.b}}"` a part of the answer, `"{{$status}}"` its status. A value that is only a placeholder keeps its type: `"{{age}}"` sends `42`, not `"42"`. In `if`, write the names without braces.
+- **Placeholders**: `"{{fieldId}}"` is the value of a field, `"{{$response.a.b}}"` a part of the answer, `"{{$status}}"` its status. A value that is only a placeholder keeps its type: `"{{age}}"` sends `42`, not `"42"`. It is the value that `onSubmit` gets: a single checkbox sends the text `"true"` or `""`, and an empty number field `""`. In `if`, write the names without braces.
 - **`onError`** follows a network error, a status other than 200 to 299, a timeout, a redirect, a refused address and an answer that is no JSON. Without it, the field shows "The request failed. Please try again."
 - **While typing**: `delay` waits, and each new event starts over. A newer event, a reset, a removed form or a change of a value that was sent cancels the request. The same event again, with nothing changed, is ignored while the first one is at work.
 - **`onRequest(url, init)`** is called before every request of the schema, also those of `dynamicOptions`. What it returns is added to `init`; `false` refuses the request. If you allow several sites, look at `url` before you add a token.
 - **Headers**: a schema can set only `Accept`, `Accept-Language` and `Content-Type` (JSON). Add others in `onRequest`, which wins over the schema.
 - **Cookies** go only to the page's own site. `onRequest` can return other `credentials`.
-- An event sends at most 10 requests.
+- **Limits**: an event sends at most 10 requests, and starts its actions at most 20 times without any input by the user, so an endless chain ends. A text put together from placeholders has at most 100,000 characters, and a list of options 5,000 items.
+- `onRequest` turns off redirects for `dynamicOptions` too.
 
 A `multiSelect` calls `onCustomChangeItems` and `onCustomSearch` when it appears too, so a request there is sent without the user.
 
@@ -566,7 +570,7 @@ const schema = parseSchema(json, { host });
 `{ $host }` also works for React elements and components, such as `icon`, `as`, `errorComponent` or `content`, and for event handlers such as `onClick`, which can't be stored otherwise.
 
 - **Compiled code**: `stringifySchema` stores what your bundler made of a function. Removed types and a minifier do no harm. But if a compiler targets old browsers, it may call helpers outside of the function, which are reported as such, and so are calls that a coverage tool adds. Store from a build for current browsers, or write the text yourself.
-- **Checking**: `validateSchema(stored, { parseSchema, hostNames: Object.keys(host) })` reports texts that can't be used, unknown names and markers in the wrong place. Without `parseSchema` as an option it doesn't check the texts, and says so in one warning. That keeps the code for them out of apps that have no stored functions.
+- **Checking**: `validateSchema(JSON.parse(json), { parseSchema, hostNames: Object.keys(host) })` takes the parsed object, not the text. It reports texts that can't be used, unknown names and markers in the wrong place. Without `parseSchema` as an option it doesn't check the texts, and says so in one warning. That keeps the code for them out of apps that have no stored functions.
 - **Reporting**: `parseSchema` warns in the console about everything that it can't use. `parseSchema(json, { onProblem: (path, problem) => … })` tells your app instead.
 - **Without `parseSchema`**, a rule that holds `{ "$fn" }` or `{ "$host" }` lets no value pass.
 - **Size**: `parseSchema` adds about 14 KB (gzip) to an app that uses it, and nothing to others.
@@ -636,7 +640,7 @@ class FormBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 
 **What it does not prevent**
 
-- Without `allowedOrigins`, a schema can send what the user types to any site. With it, your own server can still be asked for anything, with any method, and a server you allow can redirect elsewhere. A `customProvider` that loads options with its own code is not covered.
+- Without `allowedOrigins`, a schema can send what the user types to any site. With it, or with `allowedEndpoints` or `onRequest`, `dynamicOptions` can still ask your own server for anything, with any method and with what `onRequest` adds, and without a click. Refuse in `onRequest` what a form must not do. Without `onRequest`, a server you allow can redirect elsewhere. A `customProvider` that loads options with its own code is not covered.
 - A schema can send every other value to the addresses in `allowedEndpoints`, with any of the methods GET, POST, PUT, PATCH and DELETE, and without a click, e.g. on focus. List only what a form may do, and let your server check the rights of the user. `onRequest` can refuse single requests.
 - A `visibility` condition can depend on a password, so a request can still give something about it away. Set `allowedOrigins` to keep such requests from other sites.
 - A form can ask for anything. A `text` field labelled "Password" is not a `password` field.

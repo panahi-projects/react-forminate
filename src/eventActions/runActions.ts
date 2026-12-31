@@ -14,8 +14,15 @@ import { msOf, sendRequest } from "./sendRequest";
 
 const MAX_REQUESTS = 10;
 const MAX_ACTIONS = 1000;
-// How often an event may follow from what the actions of another one did.
-const MAX_CHAIN = 10;
+// How often an event may start its actions without any input by the user. What
+// a run leads to can take any time, through options that load or a field that
+// appears and takes the focus, so a clock can't tell an endless chain.
+const MAX_RUNS = 20;
+const INPUTS = ["keydown", "pointerdown", "click", "input", "change"];
+let inputs = 0;
+const countInput = () => void inputs++;
+// More would keep the browser busy for seconds.
+const MAX_ITEMS = 5000;
 
 const ACTIONS: Record<keyof EventAction, 1> = {
   request: 1,
@@ -42,8 +49,6 @@ type Run = {
   values: Values;
   requests: number;
   actions: number;
-  /** How many runs led to this one without the user. */
-  chain: number;
 };
 export type Note = {
   text: string;
@@ -65,7 +70,10 @@ export class FormRuns {
   readonly notes = new Map<string, Note>();
   readonly places = new Map<string, Place>();
   readonly runs = new Map<string, Run>();
-  chain = 0;
+  private counts = new Map<
+    string,
+    { inputs: number; at: string; runs: number }
+  >();
   private listeners = new Set<() => void>();
   private fieldsWithOptions = new Set<string>();
   /** All that the form's own values have been. */
@@ -74,6 +82,8 @@ export class FormRuns {
   constructor(readonly internals: FormInternals) {
     const { store } = internals;
     this.seen.add(store.getState().values);
+    // The same function each time, so it is added only once.
+    for (const type of INPUTS) window.addEventListener(type, countInput, true);
     let { resets } = store;
     store.subscribe(() => {
       this.seen.add(store.getState().values);
@@ -94,6 +104,18 @@ export class FormRuns {
 
   private notify() {
     this.listeners.forEach((listener) => listener());
+  }
+
+  /** Counts a run, and tells whether there were too many without the user. */
+  isEndless(key: string, cause?: any) {
+    // From another window, which the listeners don't cover.
+    if (INPUTS.includes(cause?.type)) countInput();
+    // A field that appears below a resting pointer gets a mouse event as well.
+    const at = `${cause?.screenX} ${cause?.screenY}`;
+    const last = this.counts.get(key);
+    const runs = last?.inputs === inputs && last.at === at ? last.runs + 1 : 1;
+    this.counts.set(key, { inputs, at, runs });
+    return runs > MAX_RUNS;
   }
 
   setNote(fieldId: string, note?: Note) {
@@ -143,6 +165,11 @@ export const runsOf = ({
 const isPrimitive = (value: unknown) =>
   value === null || ["string", "number", "boolean"].includes(typeof value);
 
+const checkLength = (items: unknown[]) => {
+  if (items.length > MAX_ITEMS)
+    throw new Error(`the list has more than ${MAX_ITEMS} items`);
+};
+
 /** The value as the field can show it: some would take the form down. */
 const fitValue = (field: FormFieldType, value: unknown): unknown => {
   const { type, options, dynamicOptions } = field as Values;
@@ -151,6 +178,7 @@ const fitValue = (field: FormFieldType, value: unknown): unknown => {
     type === "multiSelect" ||
     (type === "checkbox" && (options || dynamicOptions));
   const isEmpty = value == null || value === "";
+  if (isList && Array.isArray(value)) checkLength(value);
   if (isList && isEmpty) return [];
   if (isEmpty) return "";
   const fits = isList
@@ -225,12 +253,6 @@ export const runActions = async (
     );
 
   if (isGone()) return;
-  const { chain } = forms;
-  if (chain > MAX_CHAIN)
-    return explain(
-      "It is part of an endless chain of events, which ends here."
-    );
-
   const key = `${event}/${fieldId}`;
   const earlier = forms.runs.get(key);
   // A second click with nothing changed: the first one is still at work.
@@ -241,6 +263,10 @@ export const runActions = async (
   )
     return;
   earlier?.controller.abort();
+  if (forms.isEndless(key, cause))
+    return explain(
+      "It is part of an endless chain of events, which ends here."
+    );
   const controller = new AbortController();
   const { signal } = controller;
   const run: Run = {
@@ -248,7 +274,6 @@ export const runActions = async (
     values: values(),
     requests: 0,
     actions: 0,
-    chain,
   };
   forms.runs.set(key, run);
   if (forms.notes.get(fieldId)?.waiting?.controller.signal.aborted !== false)
@@ -279,9 +304,10 @@ export const runActions = async (
         return undefined;
       }
       const all = values();
-      const value = Object.prototype.hasOwnProperty.call(all, id)
-        ? all[id]
-        : undefined;
+      const isThere = Object.prototype.hasOwnProperty.call(all, id);
+      if (!isThere && !fieldOf(id))
+        explain(`There is no field for "{{${id}}}", so it stays empty.`);
+      const value = isThere ? all[id] : undefined;
       if (used) used[id] = value;
       return value;
     });
@@ -348,9 +374,6 @@ export const runActions = async (
 
   const setValue = (id: string, value: unknown) => {
     const { formContext, actions } = context();
-    // Events that follow at once, before any timer, are not the user's.
-    forms.chain = chain + 1;
-    setTimeout(() => (forms.chain = 0));
     (formContext ?? actions).setValue(id, value);
   };
 
@@ -378,6 +401,7 @@ export const runActions = async (
           throw new Error("its own dynamicOptions would replace them");
         const filled = fill(template);
         if (!Array.isArray(filled)) throw new Error("the options are no list");
+        checkLength(filled);
         const options = filled.map(toOption);
         forms.replaceOptions(id, options);
         // Don't submit a choice that is no longer there.

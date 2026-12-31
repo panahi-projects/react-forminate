@@ -910,10 +910,125 @@ describe("set", () => {
     await sleep(200);
     const calls = run.mock.calls.length;
     expect(calls).toBeGreaterThan(0);
-    expect(calls).toBeLessThanOrEqual(12);
+    expect(calls).toBeLessThanOrEqual(20);
     await sleep(100);
     expect(run.mock.calls.length).toBe(calls);
     expect(errors().join()).toContain("endless chain");
+  });
+
+  it("ends a chain in which every run follows after a while", async () => {
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(JSON.stringify({ n: n++ % 2 ? "a" : "b" }))
+      )
+    );
+    await eventForm([
+      {
+        fieldId: "m",
+        type: "multiSelect",
+        label: "m",
+        options: ["a", "b"],
+        events: {
+          onCustomChangeItems: {
+            ...get("/api/a", { delay: 1 }),
+            onSuccess: { set: { m: ["{{$response.n}}"] } },
+          },
+        },
+      },
+    ]);
+    await vi.waitFor(() => expect(errors().join()).toContain("endless chain"), {
+      timeout: 3000,
+    });
+    const calls = vi.mocked(fetch).mock.calls.length;
+    expect(calls).toBeLessThanOrEqual(20);
+    await sleep(100);
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+  });
+
+  it("ends a chain in which a field appears and takes the focus", async () => {
+    const run = vi.fn(({ values }: any) => ({
+      set: { on: values.on === "x" ? "y" : "x" },
+    }));
+    const field = (fieldId: string, value: string) =>
+      text(fieldId, {
+        autoFocus: true,
+        visibility: { dependsOn: "on", condition: "equals", value },
+        events: { onCustomFocus: { run } },
+      });
+    await eventForm([
+      text("on"),
+      field("x", "x"),
+      field("y", "y"),
+      button({ set: { on: "x" } }),
+    ]);
+    await click();
+    await sleep(300);
+    const calls = run.mock.calls.length;
+    expect(calls).toBeLessThanOrEqual(40);
+    await sleep(100);
+    expect(run.mock.calls.length).toBe(calls);
+  });
+
+  it("counts anew with each input by the user", async () => {
+    await eventForm([
+      text("a", { events: { onCustomChange: { set: { b: "{{a}}" } } } }),
+      text("b"),
+    ]);
+    for (let i = 0; i < 50; i++) type("a", `${i}`);
+    await settle();
+    expect(byId("b").value).toBe("49");
+    expect(errors()).toEqual([]);
+  });
+
+  it("doesn't let a value grow without an end", async () => {
+    registerField("own", () => null);
+    await eventForm([
+      text("a", { _defaultValue: "x".repeat(60_000) }),
+      { fieldId: "o", type: "own", _defaultValue: ["x"] },
+      { fieldId: "m", type: "multiSelect", options: ["a"] },
+      { fieldId: "s", type: "select", options: ["old"] },
+      button([
+        { set: { a: "{{a}}{{a}}" } },
+        ...Array(20).fill({ set: { o: ["{{o}}", "{{o}}"] } }),
+        {
+          ...get(),
+          onSuccess: {
+            set: { m: "{{$response}}" },
+            setOptions: { s: "{{$response}}" },
+          },
+        },
+      ]),
+    ]);
+    await click();
+    expect(byId("a").value).toHaveLength(60_000);
+    expect(errors().join()).toContain("longer than 100000 characters");
+    expect(errors().join()).toContain("more than 100000 parts");
+    await sent[0].answer(Array(5001).fill("a"));
+    expect(
+      errors().filter((e) => e.includes("more than 5000 items"))
+    ).toHaveLength(2);
+    expect(byId("s").options.length).toBeLessThan(5);
+    unregisterField("own");
+  });
+
+  it("doesn't fire the change event of the field", async () => {
+    const onCustomChange = vi.fn();
+    await eventForm([
+      text("a", { events: { onCustomChange } }),
+      button({ set: { a: "x" } }),
+    ]);
+    await click();
+    expect(byId("a").value).toBe("x");
+    expect(onCustomChange).not.toHaveBeenCalled();
+  });
+
+  it("explains a placeholder without a field", async () => {
+    await eventForm([text("a"), button({ message: "{{nope}}{{a}}" })]);
+    await click();
+    expect(errors()).toHaveLength(1);
+    expect(errors()[0]).toContain('There is no field for "{{nope}}"');
   });
 
   it("leaves options alone that the field loads itself", async () => {
