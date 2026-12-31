@@ -8,7 +8,7 @@ import {
   FileValue,
   InputFileType,
 } from "@/types";
-import { warnOnce } from "@/utils";
+import { isAllowedUrl, warnOnce } from "@/utils";
 import React, { useEffect, useMemo, useRef } from "react";
 import "./InputFileStyle.css";
 
@@ -73,14 +73,20 @@ const FilePreviewRenderer: React.FC<{
   storageFormat: FileStorageFormatType;
   onRemove?: () => void;
   field: InputFileType;
-}> = ({ file, position, storageFormat, onRemove, field }) => {
+  sites?: string[];
+}> = ({ file, position, storageFormat, onRemove, field, sites }) => {
   const cn = useClassNames(field);
   const name = isFile(file) || isFileMetadata(file) ? file.name : undefined;
 
   const renderContent = () => {
     if (name !== undefined) return <span>{name}</span>;
     if (typeof file !== "string") return null;
-    return storageFormat === "blobUrl" || storageFormat === "base64" ? (
+    // Another field with the same id can store any text here, also one that a
+    // server sent, and an address would take it to its site.
+    const isShown =
+      (storageFormat === "blobUrl" || storageFormat === "base64") &&
+      (/^(blob|data):/i.test(file) || isAllowedUrl(file, sites));
+    return isShown ? (
       <img src={file} alt="File preview" />
     ) : (
       <span>{file}</span>
@@ -112,6 +118,7 @@ const InputFileField: React.FC<InputFileType> = (props) => {
     fieldErrors,
     isTouched,
     setValue,
+    observer,
   } = useField(props);
   const { setTouched, setBlurred } = useFormActions();
   const { unstyled } = useFormTheme();
@@ -230,6 +237,8 @@ const InputFileField: React.FC<InputFileType> = (props) => {
               file={file}
               position={index + 1}
               storageFormat={storageFormat}
+              // Any site, if a provider without ours has no such list.
+              sites={observer?.form?.latest.current.access.sites}
               onRemove={
                 props.disabled === true
                   ? undefined

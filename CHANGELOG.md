@@ -3,6 +3,12 @@
 All notable changes to `react-forminate` are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **The preview of a `file` field could send an answer to any site.** With `storageFormat` `blobUrl` or `base64`, the value was loaded as an image. A text field or an option with the same id, also in another form with the same `FormProvider`, could put an address with private data there. With `allowedOrigins`, `allowedEndpoints` or `onRequest`, only `blob:` and `data:` addresses and the sites that `dynamicOptions` may use are now loaded; any other address is shown as text. `set` in a field event now refuses a value that does not fit every field with that id.
+<!--next-->
 ## [1.6.0-beta.1] - 2026-12-31
 
 Schemas that come from a server: functions stored with the schema, requests on field events and more validation rules. A beta: names and behaviour can still change.

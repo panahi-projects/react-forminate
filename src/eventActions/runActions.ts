@@ -243,6 +243,16 @@ export const runActions = async (
       if (field) return field;
     }
   };
+  /** The value, if every field that has this id can show it. */
+  const fitAll = (field: FormFieldType, value: unknown) => {
+    const { fieldId: id } = field;
+    // One of another form with the same provider.
+    if (shown.has(`file/${id}`)) fitValue({ type: "file" } as any, value);
+    for (const schema of schemas())
+      for (const other of allFields(schema?.fields))
+        if (String(other.fieldId) === String(id)) fitValue(other, value);
+    return fitValue(field, value);
+  };
   const isPassword = (id: string) =>
     shown.has(`password/${id}`) ||
     schemas().some((schema) =>
@@ -391,7 +401,7 @@ export const runActions = async (
       const { fill, valueOf } = readerFor(answer, isOwn);
 
       each(action.set, (field, template) =>
-        setValue(field.fieldId, fitValue(field, fill(template)))
+        setValue(field.fieldId, fitAll(field, fill(template)))
       );
       each(action.setOptions, (field, template) => {
         const { fieldId: id, type, dynamicOptions } = field as Values;
